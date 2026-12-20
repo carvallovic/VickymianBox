@@ -1,0 +1,12 @@
+node_modules/
+release/
+release-*/
+dist/
+catalogos/
+build-data/
+*.vmb
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
+

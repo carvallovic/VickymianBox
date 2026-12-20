@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data: vickymianbox-cover:; font-src 'self'; connect-src 'self';">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#080b1b">
+  <title>VickymianBox ROM Manager</title>
+  <link rel="icon" href="assets/VickymianBox.ico" type="image/x-icon">
+  <link rel="stylesheet" href="src/styles.css">
+  <script src="src/renderer.js" defer></script>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <a class="brand" href="#" aria-label="VickymianBox ROM Manager, inicio">
+        <img class="brand-logo" src="assets/LogoVickymianBox.png" alt="VickymianBox">
+      </a>
+      <p class="side-label">BIBLIOTECA</p>
+      <nav class="nav" aria-label="Secciones">
+        <button id="all-consoles-nav" type="button" data-action="consoles"><span>▦</span><span class="nav-label">Todas las consolas</span><b id="consoles-nav-count"></b></button>
+        <button id="active-console-nav" class="active" type="button" data-view="all"><span>◉</span><span class="nav-label" id="active-console-nav-label">Consola</span><b id="all-count"></b></button>
+        <button type="button" data-view="favorites"><span>♡</span><span class="nav-label">Favoritos</span><b id="fav-count"></b></button>
+        <button type="button" data-view="recent"><span>◷</span><span class="nav-label">Más recientes</span></button>
+      </nav>
+      <button class="download-nav" id="download-nav" type="button" aria-label="Ver descargas en curso">
+        <span>↓</span>Descargas<b id="download-count"></b>
+      </button>
+      <div class="sidebar-bottom">
+        <div class="collection-note"><div><i></i>COLECCIÓN ACTIVA</div><p>Catálogos integrados de juegos para consolas retro.</p></div>
+        <small class="version">VICKYMIANBOX <span>·</span> ROM MANAGER</small>
+      </div>
+    </aside>
+    <main>
+      <header class="topbar">
+        <div class="breadcrumb"><span class="breadcrumb-root">VICKYMIANBOX</span><span class="breadcrumb-separator">/</span><strong id="crumb">Inicio</strong></div>
+        <div class="catalog-controls">
+          <button class="catalog-button console-menu-button" id="console-menu-button" type="button" hidden>▦ Consolas</button>
+          <button class="catalog-button" id="archive-settings-button" type="button" title="Configurar cuenta de Archive.org"><span aria-hidden="true">◈</span> Archive.org</button>
+          <button class="catalog-button" id="screenscraper-settings-button" type="button" title="Configurar ScreenScraper (2.ª opción automática)"><span aria-hidden="true">❖</span> ScreenScraper</button>
+          <button class="catalog-button" id="artwork-settings-button" type="button" title="Configurar TheGamesDB"><span aria-hidden="true">✦</span> TheGamesDB</button>
+          <button class="catalog-button icon-button" id="reload-catalogs" title="Recargar catálogos" aria-label="Recargar catálogos">↻</button>
+        </div>
+      </header>
+      <section class="console-menu" id="console-menu" aria-labelledby="console-menu-title">
+        <div class="console-menu-heading">
+          <div>
+            <div class="eyebrow">Tu colección retro</div>
+            <h1 id="console-menu-title">Selecciona una consola</h1>
+            <p>Elige un sistema para explorar sus juegos homebrew.</p>
+          </div>
+          <span class="console-count" id="console-count"></span>
+        </div>
+        <label class="console-search" id="console-search-field">
+          <span aria-hidden="true">⌕</span>
+          <input id="console-search" type="search" placeholder="Buscar consola por nombre..." autocomplete="off" aria-label="Buscar consola por nombre">
+        </label>
+        <div class="console-menu-grid" id="console-menu-grid"></div>
+        <div class="console-menu-empty" id="console-menu-empty" hidden>
+          <strong>No hay catálogos incluidos disponibles</strong>
+          <span>Comprueba que la instalación incluya los catálogos.</span>
+        </div>
+      </section>
+      <div id="library-view" hidden>
+      <section class="hero">
+        <div class="hero-content">
+          <div class="eyebrow">Una era, hecha por fans</div>
+          <h1>El siguiente clásico<br>lo haces tú.</h1>
+          <p>Descubre juegos homebrew creados con cariño para tus consolas retro favoritas. Explora la colección y llévate tu próxima aventura.</p>
+          <div class="hero-stats"><div><strong id="hero-count">0</strong> juegos</div><div><strong>1990s</strong> espíritu retro</div><div><strong>100%</strong> independiente</div></div>
+        </div>
+        <div class="hero-art" aria-hidden="true"><img src="assets/LogoVickymianBox.png" alt=""></div>
+      </section>
+      <section class="library">
+        <div class="section-heading">
+          <div><h2 id="list-title">Explora la colección</h2><p id="results-label">Todos los títulos homebrew, en un solo lugar.</p></div>
+          <label class="sort-wrap">Ordenar por
+            <select id="sort-select" aria-label="Ordenar juegos"><option value="featured">Destacados</option><option value="newest">Más nuevos</option><option value="oldest">Más antiguos</option><option value="az">Nombre A–Z</option></select>
+          </label>
+        </div>
+        <form class="search-form" id="search-form">
+          <div class="search-row">
+            <label class="search"><span aria-hidden="true">⌕</span><input id="search-input" type="search" placeholder="Buscar por nombre de juego..." autocomplete="off" aria-label="Buscar por nombre de juego"></label>
+            <button class="search-submit" type="submit"><span aria-hidden="true">⌕</span>Buscar</button>
+          </div>
+          <div class="filters-heading">
+            <div><strong>Filtros</strong><span>Se aplican al instante</span></div>
+            <button class="clear-filters" id="clear-filters" type="button">Limpiar</button>
+          </div>
+          <div class="filter-grid" id="filters" aria-label="Filtros del catálogo">
+            <label class="filter-control">Categoría<select data-filter="category"><option value="">Todas</option></select></label>
+            <label class="filter-control">Género<select data-filter="genre"><option value="">Todos</option></select></label>
+            <label class="filter-control">Idioma<select data-filter="language"><option value="">Todos</option></select></label>
+            <label class="filter-control">Año<select data-filter="year"><option value="">Todos</option></select></label>
+            <label class="filter-control">Jugadores<select data-filter="players"><option value="">Todos</option></select></label>
+          </div>
+        </form>
+        <div class="game-grid" id="game-grid" aria-live="polite"></div>
+        <div class="load-more-wrap"><span id="shown-count"></span><button class="load-more" id="load-more" type="button" hidden>Mostrar más juegos</button></div>
+      </section>
+      <footer>Hecho para quienes siguen jugando.</footer>
+      </div>
+      <section class="downloads-view" id="downloads-view" aria-labelledby="downloads-title" hidden>
+        <div class="downloads-heading">
+          <div>
+            <div class="eyebrow">Actividad</div>
+            <h1 id="downloads-title">Descargas</h1>
+            <p>Controla tus descargas y reanúdalas incluso después de cerrar la app.</p>
+          </div>
+          <button class="clear-downloads" id="clear-finished-downloads" type="button" hidden>Limpiar finalizadas</button>
+        </div>
+        <div class="download-queue" id="download-queue"></div>
+        <div class="downloads-empty" id="downloads-empty">
+          <strong>No hay descargas</strong>
+          <span>Las descargas que inicies aparecerán aquí.</span>
+        </div>
+      </section>
+    </main>
+  </div>
+  <dialog id="game-dialog" aria-labelledby="dialog-title"></dialog>
+  <dialog id="versions-dialog" aria-labelledby="versions-dialog-title">
+    <div class="dialog-content">
+      <div class="dialog-head">
+        <div><div class="genre">Descargas</div><h3 id="versions-dialog-title">Elegir versión</h3></div>
+        <button class="close-btn" id="close-versions-dialog" type="button" aria-label="Cerrar">×</button>
+      </div>
+      <p class="version-dialog-copy" id="versions-dialog-copy"></p>
+      <div class="version-list" id="version-list"></div>
+    </div>
+  </dialog>
+  <dialog id="artwork-dialog" aria-labelledby="artwork-dialog-title">
+    <div class="dialog-content">
+      <div class="dialog-head">
+        <div><div class="genre">Libretro · ScreenScraper · TheGamesDB</div><h3 id="artwork-dialog-title">Buscar portada</h3></div>
+        <button class="close-btn" id="close-artwork-dialog" type="button" aria-label="Cerrar">×</button>
+      </div>
+      <p class="artwork-game-name" id="artwork-game-name"></p>
+      <form class="artwork-search-form" id="artwork-search-form">
+        <label class="artwork-query-label">Nombre para buscar
+          <input id="artwork-query" type="search" maxlength="160" autocomplete="off" required>
+        </label>
+        <button class="search-submit" type="submit">Buscar</button>
+      </form>
+      <div class="artwork-search-actions">
+        <button class="catalog-button" id="refresh-artwork-search" type="button" hidden>Volver a buscar</button>
+        <button class="catalog-button" id="search-screenscraper-artwork" type="button">Buscar en ScreenScraper</button>
+        <button class="catalog-button" id="search-thegamesdb-artwork" type="button">Buscar en TheGamesDB</button>
+        <button class="catalog-button" id="configure-screenscraper" type="button">Configurar ScreenScraper</button>
+        <button class="catalog-button" id="configure-artwork-key" type="button">Configurar API key</button>
+      </div>
+      <p class="artwork-search-status" id="artwork-search-status" role="status" aria-live="polite"></p>
+      <div class="artwork-results" id="artwork-results"></div>
+    </div>
+  </dialog>
+  <dialog id="artwork-settings-dialog" aria-labelledby="artwork-settings-title">
+    <form class="dialog-content" id="artwork-settings-form">
+      <div class="dialog-head">
+        <div><div class="genre">TheGamesDB</div><h3 id="artwork-settings-title">Configurar API key</h3></div>
+        <button class="close-btn" id="close-artwork-settings" type="button" aria-label="Cerrar">×</button>
+      </div>
+      <p class="artwork-settings-copy">La clave se cifra y se guarda solo en este equipo. Las búsquedas y portadas seleccionadas se almacenan localmente para no repetir llamadas.</p>
+      <label class="artwork-query-label" for="artwork-api-key">API key
+        <input id="artwork-api-key" type="password" maxlength="512" autocomplete="off" spellcheck="false" required>
+      </label>
+      <p class="artwork-settings-status" id="artwork-settings-status" role="status"></p>
+      <button class="dialog-download" type="submit">Guardar clave</button>
+    </form>
+  </dialog>
+  <dialog id="archive-settings-dialog" aria-labelledby="archive-settings-title">
+    <form class="dialog-content" id="archive-settings-form">
+      <div class="dialog-head">
+        <div><div class="genre">Archive.org</div><h3 id="archive-settings-title">Conectar cuenta</h3></div>
+        <button class="close-btn" id="close-archive-settings" type="button" aria-label="Cerrar">×</button>
+      </div>
+      <p class="artwork-settings-copy">Cada usuario debe autorizar su propia cuenta una vez. La contraseña se cifra con el almacenamiento seguro de Windows y se usa solo para renovar la sesión de Archive.org. No se incluye en el instalador.</p>
+      <label class="artwork-query-label" for="archive-email">Correo de Archive.org
+        <input id="archive-email" type="email" maxlength="254" autocomplete="username" required>
+      </label>
+      <label class="artwork-query-label" for="archive-password">Contraseña
+        <input id="archive-password" type="password" maxlength="4096" autocomplete="current-password" required>
+      </label>
+      <p class="artwork-settings-status" id="archive-settings-status" role="status" aria-live="polite"></p>
+      <div class="archive-settings-actions">
+        <button class="catalog-button" id="clear-archive-credentials" type="button" hidden>Desvincular cuenta</button>
+        <button class="dialog-download" type="submit">Conectar y guardar cifrado</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="screenscraper-settings-dialog" aria-labelledby="screenscraper-settings-title">
+    <form class="dialog-content" id="screenscraper-settings-form">
+      <div class="dialog-head">
+        <div><div class="genre">ScreenScraper</div><h3 id="screenscraper-settings-title">Configurar 2.ª opción automática</h3></div>
+        <button class="close-btn" id="close-screenscraper-settings" type="button" aria-label="Cerrar">×</button>
+      </div>
+      <p class="artwork-settings-copy">En la grilla se busca primero en Libretro; si no hay coincidencia, se consulta ScreenScraper automáticamente. Si tampoco aparece, la tarjeta queda sin portada para búsqueda manual en TheGamesDB. Las credenciales se cifran localmente en este equipo.</p>
+      <label class="artwork-query-label" for="screenscraper-dev-id">Dev ID
+        <input id="screenscraper-dev-id" type="text" maxlength="128" autocomplete="off" spellcheck="false" required>
+      </label>
+      <label class="artwork-query-label" for="screenscraper-dev-password">Dev Password
+        <input id="screenscraper-dev-password" type="password" maxlength="256" autocomplete="off" spellcheck="false" required>
+      </label>
+      <label class="artwork-query-label" for="screenscraper-username">Usuario de ScreenScraper (opcional)
+        <input id="screenscraper-username" type="text" maxlength="128" autocomplete="username" spellcheck="false">
+      </label>
+      <label class="artwork-query-label" for="screenscraper-password">Contraseña de usuario (opcional)
+        <input id="screenscraper-password" type="password" maxlength="256" autocomplete="current-password">
+      </label>
+      <p class="artwork-settings-status" id="screenscraper-settings-status" role="status" aria-live="polite"></p>
+      <div class="archive-settings-actions">
+        <button class="catalog-button" id="clear-screenscraper-credentials" type="button" hidden>Desvincular</button>
+        <button class="dialog-download" type="submit">Verificar y guardar cifrado</button>
+      </div>
+    </form>
+  </dialog>
+  <div class="toast" id="toast">
+    <span id="toast-message" role="status" aria-live="polite"></span>
+    <button class="toast-action" id="toast-action" type="button" hidden>Abrir carpeta</button>
+  </div>
+</body>
+</html>

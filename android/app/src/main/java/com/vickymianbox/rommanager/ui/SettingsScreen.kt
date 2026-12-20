@@ -1,0 +1,340 @@
+package com.vickymianbox.rommanager.ui
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.vickymianbox.rommanager.BuildConfig
+import com.vickymianbox.rommanager.data.ScreenScraperCredentials
+import com.vickymianbox.rommanager.ui.theme.BgCard
+import com.vickymianbox.rommanager.ui.theme.BgDeep
+import com.vickymianbox.rommanager.ui.theme.BorderSubtle
+import com.vickymianbox.rommanager.ui.theme.ErrorCoral
+import com.vickymianbox.rommanager.ui.theme.NeonCyan
+import com.vickymianbox.rommanager.ui.theme.NeonEmerald
+import com.vickymianbox.rommanager.ui.theme.NeonMagenta
+import com.vickymianbox.rommanager.ui.theme.TextPrimary
+import com.vickymianbox.rommanager.ui.theme.TextSecondary
+
+@Composable
+fun SettingsScreen(
+    state: MainUiState,
+    onPickDownloadFolder: () -> Unit,
+    onResetDownloadFolder: () -> Unit,
+    onSaveArchive: (String, String, (Result<Unit>) -> Unit) -> Unit,
+    onClearArchive: () -> Unit,
+    onSaveScreenScraper: (ScreenScraperCredentials, (Result<Unit>) -> Unit) -> Unit,
+    onClearScreenScraper: () -> Unit,
+    onSaveTheGamesDbKey: (String) -> Unit
+) {
+    var showArchiveDialog by remember { mutableStateOf(false) }
+    var showScreenScraperDialog by remember { mutableStateOf(false) }
+    var showTgdbDialog by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(BgDeep)
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("CONFIGURACIÓN", color = NeonMagenta, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+        Text("Cuentas y descargas", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text(
+            "Todas las credenciales y claves se cifran localmente con Android Keystore.",
+            color = TextSecondary,
+            fontSize = 12.sp
+        )
+
+        SettingsCard(
+            title = "Carpeta de descargas",
+            subtitle = state.downloadFolderDisplay,
+            description = "Elige una carpeta en memoria interna o tarjeta microSD para guardar tus ROMs directamente.",
+            primaryLabel = "Elegir carpeta",
+            onPrimary = onPickDownloadFolder,
+            secondaryLabel = if (state.downloadFolderDisplay.startsWith("Carpeta personalizada")) "Usar predeterminada" else null,
+            onSecondary = onResetDownloadFolder
+        )
+
+        SettingsCard(
+            title = "Archive.org",
+            subtitle = if (state.archiveConfigured) "Conectado (${state.archiveEmail})" else "No configurado (opcional)",
+            subtitleColor = if (state.archiveConfigured) NeonEmerald else TextSecondary,
+            description = "Solo necesario para enlaces restringidos de Archive.org. Las cookies se envían únicamente por HTTPS a archive.org.",
+            primaryLabel = if (state.archiveConfigured) "Actualizar cuenta" else "Conectar cuenta",
+            onPrimary = { showArchiveDialog = true },
+            secondaryLabel = if (state.archiveConfigured) "Desvincular" else null,
+            onSecondary = onClearArchive
+        )
+
+        SettingsCard(
+            title = "ScreenScraper (2.ª opción automática)",
+            subtitle = if (state.screenScraperConfigured) "Configurado (Dev ID: ${state.screenScraperDevId})" else "No configurado (opcional)",
+            subtitleColor = if (state.screenScraperConfigured) NeonEmerald else TextSecondary,
+            description = "Si Libretro no encuentra una portada en la grilla, se consulta ScreenScraper automáticamente.",
+            primaryLabel = if (state.screenScraperConfigured) "Actualizar credenciales" else "Configurar",
+            onPrimary = { showScreenScraperDialog = true },
+            secondaryLabel = if (state.screenScraperConfigured) "Desvincular" else null,
+            onSecondary = onClearScreenScraper
+        )
+
+        SettingsCard(
+            title = "TheGamesDB (búsqueda manual)",
+            subtitle = if (state.theGamesDbConfigured) "API key guardada cifrada" else "No configurado (opcional)",
+            subtitleColor = if (state.theGamesDbConfigured) NeonEmerald else TextSecondary,
+            description = "Permite buscar portadas manualmente desde TheGamesDB usando tu API key gratuita.",
+            primaryLabel = if (state.theGamesDbConfigured) "Cambiar API key" else "Configurar API key",
+            onPrimary = { showTgdbDialog = true },
+            secondaryLabel = if (state.theGamesDbConfigured) "Eliminar clave" else null,
+            onSecondary = { onSaveTheGamesDbKey("") }
+        )
+
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "VickymianBox ROM Manager v${BuildConfig.VERSION_NAME} · Android",
+            color = TextSecondary,
+            fontSize = 11.sp
+        )
+    }
+
+    if (showArchiveDialog) {
+        ArchiveDialog(
+            initialEmail = state.archiveEmail,
+            busy = state.settingsBusy,
+            onDismiss = { showArchiveDialog = false },
+            onSave = { email, password, onError ->
+                onSaveArchive(email, password) { result ->
+                    if (result.isSuccess) showArchiveDialog = false
+                    else onError(result.exceptionOrNull()?.message ?: "No se pudo conectar.")
+                }
+            }
+        )
+    }
+
+    if (showScreenScraperDialog) {
+        ScreenScraperDialog(
+            initialDevId = state.screenScraperDevId,
+            initialUser = state.screenScraperUsername,
+            busy = state.settingsBusy,
+            onDismiss = { showScreenScraperDialog = false },
+            onSave = { creds, onError ->
+                onSaveScreenScraper(creds) { result ->
+                    if (result.isSuccess) showScreenScraperDialog = false
+                    else onError(result.exceptionOrNull()?.message ?: "No se pudo verificar ScreenScraper.")
+                }
+            }
+        )
+    }
+
+    if (showTgdbDialog) {
+        TheGamesDbDialog(
+            onDismiss = { showTgdbDialog = false },
+            onSave = { key ->
+                onSaveTheGamesDbKey(key)
+                showTgdbDialog = false
+            }
+        )
+    }
+}
+
+@Composable
+private fun SettingsCard(
+    title: String,
+    subtitle: String,
+    subtitleColor: Color = NeonCyan,
+    description: String,
+    primaryLabel: String,
+    onPrimary: () -> Unit,
+    secondaryLabel: String? = null,
+    onSecondary: (() -> Unit)? = null
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = BgCard,
+        border = BorderStroke(1.dp, BorderSubtle),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Text(title, color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text(subtitle, color = subtitleColor, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(6.dp))
+            Text(description, color = TextSecondary, fontSize = 12.sp)
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = onPrimary,
+                    colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = Color(0xFF041320))
+                ) {
+                    Text(primaryLabel, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+                if (secondaryLabel != null && onSecondary != null) {
+                    OutlinedButton(onClick = onSecondary, border = BorderStroke(1.dp, BorderSubtle)) {
+                        Text(secondaryLabel, color = TextPrimary, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ArchiveDialog(
+    initialEmail: String,
+    busy: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (String, String, (String) -> Unit) -> Unit
+) {
+    var email by remember { mutableStateOf(initialEmail) }
+    var password by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = BgCard,
+        title = { Text("Conectar Archive.org", color = TextPrimary, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("Correo") }, singleLine = true)
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text("Contraseña") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true
+                )
+                if (error.isNotEmpty()) Text(error, color = ErrorCoral, fontSize = 12.sp)
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSave(email, password) { error = it } },
+                enabled = !busy && email.isNotBlank() && password.isNotBlank(),
+                colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = Color(0xFF041320))
+            ) {
+                Text(if (busy) "Verificando…" else "Conectar y cifrar", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancelar", color = TextSecondary) }
+        }
+    )
+}
+
+@Composable
+private fun ScreenScraperDialog(
+    initialDevId: String,
+    initialUser: String,
+    busy: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (ScreenScraperCredentials, (String) -> Unit) -> Unit
+) {
+    var devId by remember { mutableStateOf(initialDevId) }
+    var devPass by remember { mutableStateOf("") }
+    var user by remember { mutableStateOf(initialUser) }
+    var userPass by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = BgCard,
+        title = { Text("Configurar ScreenScraper", color = TextPrimary, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(value = devId, onValueChange = { devId = it }, label = { Text("Dev ID") }, singleLine = true)
+                OutlinedTextField(
+                    value = devPass,
+                    onValueChange = { devPass = it },
+                    label = { Text("Dev Password") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true
+                )
+                OutlinedTextField(value = user, onValueChange = { user = it }, label = { Text("Usuario (opcional)") }, singleLine = true)
+                OutlinedTextField(
+                    value = userPass,
+                    onValueChange = { userPass = it },
+                    label = { Text("Contraseña usuario (opcional)") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true
+                )
+                if (error.isNotEmpty()) Text(error, color = ErrorCoral, fontSize = 12.sp)
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    onSave(ScreenScraperCredentials(devId, devPass, user, userPass)) { error = it }
+                },
+                enabled = !busy && devId.isNotBlank() && devPass.isNotBlank(),
+                colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = Color(0xFF041320))
+            ) {
+                Text(if (busy) "Verificando…" else "Guardar cifrado", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancelar", color = TextSecondary) }
+        }
+    )
+}
+
+@Composable
+private fun TheGamesDbDialog(
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit
+) {
+    var apiKey by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = BgCard,
+        title = { Text("API key de TheGamesDB", color = TextPrimary, fontWeight = FontWeight.Bold) },
+        text = {
+            OutlinedTextField(
+                value = apiKey,
+                onValueChange = { apiKey = it },
+                label = { Text("API key") },
+                visualTransformation = PasswordVisualTransformation(),
+                singleLine = true
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSave(apiKey) },
+                enabled = apiKey.isNotBlank(),
+                colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = Color(0xFF041320))
+            ) {
+                Text("Guardar clave", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancelar", color = TextSecondary) }
+        }
+    )
+}

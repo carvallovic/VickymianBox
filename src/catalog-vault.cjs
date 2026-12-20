@@ -60,6 +60,36 @@ function generateVaultKeyMaterial(existingSecret = null) {
   return { secret, moduleSource };
 }
 
+function generateAndroidVaultKeyMaterial(existingSecret) {
+  const secret = normalizeSecret(existingSecret);
+  const maskA = crypto.randomBytes(KEY_BYTES);
+  const maskB = crypto.randomBytes(KEY_BYTES);
+  const payload = Buffer.alloc(KEY_BYTES);
+  for (let i = 0; i < KEY_BYTES; i += 1) {
+    payload[i] = secret[i] ^ maskA[i] ^ maskB[i] ^ ((i * 53 + 29) & 0xff);
+  }
+  const toKtIntArray = buf => [...buf].join(", ");
+  return [
+    "package com.vickymianbox.rommanager.data",
+    "",
+    "// Archivo generado automáticamente al compilar catálogos. No subir a Git.",
+    "internal object VaultKeyMaterial {",
+    `    private val a = intArrayOf(${toKtIntArray(maskA)})`,
+    `    private val b = intArrayOf(${toKtIntArray(maskB)})`,
+    `    private val c = intArrayOf(${toKtIntArray(payload)})`,
+    "",
+    "    fun getVaultSecret(): ByteArray {",
+    "        val out = ByteArray(c.size)",
+    "        for (i in c.indices) {",
+    "            out[i] = (c[i] xor a[i] xor b[i] xor ((i * 53 + 29) and 0xff)).toByte()",
+    "        }",
+    "        return out",
+    "    }",
+    "}",
+    ""
+  ].join("\n");
+}
+
 function encryptChunk(key, aadLabel, plainBuffer, brotliQuality = 6) {
   const compressed = zlib.brotliCompressSync(plainBuffer, {
     params: {
@@ -336,6 +366,7 @@ module.exports = {
   CatalogVaultReader,
   VAULT_MAGIC,
   VAULT_VERSION,
+  generateAndroidVaultKeyMaterial,
   generateVaultKeyMaterial,
   packCatalogVault
 };

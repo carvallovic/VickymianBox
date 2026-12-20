@@ -1,0 +1,38 @@
+package com.vickymianbox.rommanager.artwork
+
+import com.vickymianbox.rommanager.data.GameEntry
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Test
+
+class ArtworkRepositoryLibretroTest {
+    @Test
+    fun parsesGitmodulesRepoWithUnderscoresAndBuildsValidRawUrl() {
+        val gitmodules = """
+            [submodule "Nintendo - Super Nintendo Entertainment System"]
+                path = Nintendo - Super Nintendo Entertainment System
+                url = https://github.com/libretro-thumbnails/Nintendo_-_Super_Nintendo_Entertainment_System.git
+                branch = master
+            [submodule "Nintendo - Nintendo 3DS"]
+                path = Nintendo - Nintendo 3DS
+                url = https://github.com/libretro-thumbnails/Nintendo_-_Nintendo_3DS.git
+        """.trimIndent()
+
+        val modules = ArtworkRepository.parseLibretroModules(gitmodules)
+        assertEquals(2, modules.size)
+        assertEquals("Nintendo_-_Super_Nintendo_Entertainment_System", modules[0].repo)
+        assertEquals("Nintendo - Super Nintendo Entertainment System", modules[0].path)
+        assertEquals("master", modules[0].branch)
+
+        val snesGame = GameEntry(id = "snes:1", name = "Super Mario World", consoleId = "snes", consoleName = "Super Nintendo")
+        val matched = ArtworkRepository.findLibretroModule(snesGame, modules)
+        assertNotNull(matched)
+        assertEquals("Nintendo_-_Super_Nintendo_Entertainment_System", matched!!.repo)
+
+        val url = ArtworkRepository.buildLibretroImageUrl(matched, "Named_Boxarts/Super Mario World (USA).png")
+        assertEquals(
+            "https://raw.githubusercontent.com/libretro-thumbnails/Nintendo_-_Super_Nintendo_Entertainment_System/master/Named_Boxarts/Super%20Mario%20World%20(USA).png",
+            url
+        )
+    }
+}

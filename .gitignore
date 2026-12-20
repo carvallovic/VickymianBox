@@ -5,8 +5,19 @@ dist/
 catalogos/
 build-data/
 *.vmb
+*.jks
+*.keystore
 *.log
 *.tmp
 .DS_Store
 Thumbs.db
+android/local.properties
+android/.gradle/
+android/.idea/
+android/build/
+android/app/build/
+android/app/src/main/assets/catalogs.vmb
+android/app/src/main/assets/consolas/
+android/app/src/main/java/com/vickymianbox/rommanager/data/VaultKeyMaterial.kt
+
 

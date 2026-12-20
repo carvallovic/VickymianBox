@@ -6,11 +6,13 @@
   "main": "src/main.cjs",
   "scripts": {
     "start": "electron .",
-    "check": "node --check src/main.cjs && node --check src/preload.cjs && node --check src/renderer.js && node --check src/catalog-loader.cjs && node --check src/catalog-vault.cjs && node --check scripts/pack-catalogs.cjs && node --check src/download.cjs && node --check src/torrent-download.cjs && node --check src/download-manager.cjs && node --check src/user-data-migration.cjs && node --check src/archive-auth.cjs && node --check src/artwork-store.cjs && node --check src/game-groups.cjs",
+    "check": "node --check src/main.cjs && node --check src/preload.cjs && node --check src/renderer.js && node --check src/catalog-loader.cjs && node --check src/catalog-vault.cjs && node --check scripts/pack-catalogs.cjs && node --check scripts/build-android.cjs && node --check src/download.cjs && node --check src/torrent-download.cjs && node --check src/download-manager.cjs && node --check src/user-data-migration.cjs && node --check src/archive-auth.cjs && node --check src/artwork-store.cjs && node --check src/game-groups.cjs",
     "test": "node --test",
     "build:catalogs": "node scripts/pack-catalogs.cjs",
     "dist": "node scripts/pack-catalogs.cjs --reuse-if-missing && electron-builder --win portable",
-    "dist:portable": "node scripts/pack-catalogs.cjs --reuse-if-missing && electron-builder --win portable"
+    "dist:portable": "node scripts/pack-catalogs.cjs --reuse-if-missing && electron-builder --win portable",
+    "dist:android": "node scripts/build-android.cjs",
+    "dist:all": "npm run dist:portable && npm run dist:android"
   },
   "devDependencies": {
     "electron": "^39.2.7",

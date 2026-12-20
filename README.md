@@ -1,13 +1,12 @@
 # VickymianBox ROM Manager
 
-Aplicación portátil de escritorio para Windows diseñada para explorar, organizar y descargar juegos retro y modernos en múltiples consolas. Ofrece arranque instantáneo, búsqueda y filtros avanzados, agrupación inteligente de versiones, portadas bajo demanda y un gestor de descargas HTTP y BitTorrent a prueba de cortes de luz.
+Aplicación multiplataforma (**Windows portable** y **Android APK nativo en Kotlin/Jetpack Compose**) diseñada para explorar, organizar y descargar juegos retro y modernos en múltiples consolas. Ofrece arranque instantáneo, búsqueda y filtros avanzados, agrupación inteligente de versiones, portadas bajo demanda y un gestor de descargas HTTP y BitTorrent a prueba de cortes de luz.
 
 ## Cómo usar la aplicación
 
-### 1. Descargar y abrir (versión portable)
-1. Descarga el ejecutable portable **`VickymianBox ROM Manager 1.0.0.exe`** desde la sección **Releases** de este repositorio.
-2. Ejecútalo directamente: **no requiere instalación**.
-3. Tus preferencias, favoritos, portadas guardadas, credenciales cifradas y cola de descargas se almacenan en tu perfil local de Windows (`%APPDATA%\VickymianBox ROM Manager`).
+### 1. Descargar e instalar
+- **Windows (portable):** descarga **`VickymianBox ROM Manager 1.0.0.exe`** desde **Releases** y ejecútalo directamente (sin instalador). Tus datos locales quedan en `%APPDATA%\VickymianBox ROM Manager`.
+- **Android (APK nativo):** descarga **`VickymianBox ROM Manager 1.0.0.apk`** desde **Releases** en tu teléfono, tablet o consola portátil Android (Android 8.0+), habilita *"Instalar apps de orígenes desconocidos"* si Android lo solicita e instálalo. En **Ajustes → Carpeta de descargas** puedes elegir memoria interna o tarjeta microSD.
 
 ### 2. Explorar consolas y juegos
 - Al abrir la app verás de inmediato la pantalla **Selecciona una consola** con el buscador por nombre.
@@ -77,29 +76,34 @@ npm.cmd run check
 npm.cmd test
 ```
 
-### Generar ejecutable portable para Windows
+### Generar ejecutables para Windows y Android (monorepo)
+
+Un solo comando de catálogos (`npm.cmd run build:catalogs`) genera el almacén cifrado `catalogs.vmb` y las claves ofuscadas para **ambas plataformas** sin guardar secretos en Git. La versión de Android se sincroniza automáticamente con `version` de `package.json`.
 
 ```powershell
+# Solo Windows portable (.exe)
 npm.cmd run dist:portable
+
+# Solo Android APK firmado (.apk) — requiere JDK 17/21 y Android SDK
+npm.cmd run dist:android
+
+# Ambos en un solo paso (.exe + .apk en release\)
+npm.cmd run dist:all
 ```
 
-El comando compila automáticamente el almacén cifrado de catálogos y genera el ejecutable **solo portable** dentro de `release\`, sin incluir archivos `.txt` en texto plano.
+Ambos archivos quedan en `release\` listos para adjuntar en el mismo Release de GitHub, sin incluir archivos `.txt` en texto plano.
 
 ---
 
 ## Estructura del proyecto
 
-- `src/main.cjs`: proceso principal de Electron, IPC, seguridad y lector del almacén cifrado.
-- `src/preload.cjs`: puente seguro `contextBridge` entre el proceso principal y la interfaz.
-- `src/renderer.js` y `src/styles.css`: interfaz synthwave, carga bajo demanda por consola, filtros, portadas y cola de descargas.
-- `src/catalog-loader.cjs`: normalización y carga perezosa de catálogos JSONL.
-- `src/catalog-vault.cjs` y `scripts/pack-catalogs.cjs`: compilación, compresión Brotli y cifrado AES-256-GCM de catálogos con índice de acceso aleatorio.
-- `src/game-groups.cjs`: agrupación de versiones y títulos similares (≥ 90%) protegiendo secuelas numéricas y romanas.
-- `src/download.cjs`: descargas HTTP(S) con reanudación por rangos, reintentos ante errores 5xx y reconexión automática ante bloqueos.
-- `src/torrent-download.cjs`: descargas BitTorrent selectivas por archivo con verificación SHA-1 de piezas y recuperación ante cortes de luz.
-- `src/download-manager.cjs`: cola persistente cifrada, estimador de velocidad/ETA con ventana móvil de 10 s y pulso de actualización.
-- `src/archive-auth.cjs`: autenticación segura para Archive.org.
-- `src/artwork-store.cjs`: búsqueda y caché local de portadas (Libretro, ScreenScraper y TheGamesDB).
-- `src/user-data-migration.cjs`: migración segura del perfil de usuario y portadas locales.
+- `src/`: aplicación de escritorio Electron (Windows).
+  - `src/main.cjs`, `src/preload.cjs`, `src/renderer.js`, `src/styles.css`
+  - `src/catalog-vault.cjs` y `src/catalog-loader.cjs`: almacén binario cifrado AES-256-GCM + Brotli y carga bajo demanda.
+  - `src/game-groups.cjs`: agrupación de versiones y títulos similares (≥ 90%) protegiendo secuelas.
+  - `src/download.cjs`, `src/torrent-download.cjs`, `src/download-manager.cjs`: descargas HTTP y BitTorrent selectivas a prueba de fallos.
+  - `src/archive-auth.cjs`, `src/artwork-store.cjs`, `src/user-data-migration.cjs`
+- `android/`: aplicación nativa de Android en **Kotlin + Jetpack Compose** (lectura aleatoria del mismo `catalogs.vmb`, Android Keystore, `OkHttp`, `libtorrent4j` selectivo, `ForegroundService` y selector de carpeta SAF/microSD).
+- `scripts/pack-catalogs.cjs` y `scripts/build-android.cjs`: compilación cifrada compartida y empaquetado firmado del APK.
 - `consolas/` y `assets/`: iconos de consolas e identidad visual de VickymianBox.
 - `test/`: pruebas unitarias y de integración (`node --test`).

@@ -1,0 +1,143 @@
+package com.vickymianbox.rommanager.data
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.security.KeyStore
+import java.util.Base64
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+class SecurePrefsStore(context: Context) {
+    private val prefs = context.getSharedPreferences("vickymianbox_prefs", Context.MODE_PRIVATE)
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
+    private fun getOrCreateKey(): SecretKey {
+        val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+        val existing = keyStore.getKey(KEY_ALIAS, null) as? SecretKey
+        if (existing != null) return existing
+
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
+        val spec = KeyGenParameterSpec.Builder(
+            KEY_ALIAS,
+            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+        )
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setKeySize(256)
+            .build()
+        generator.init(spec)
+        return generator.generateKey()
+    }
+
+    private fun encrypt(plainText: String): String {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+        val iv = cipher.iv
+        val encrypted = cipher.doFinal(plainText.toByteArray(Charsets.UTF_8))
+        val packed = ByteArray(1 + iv.size + encrypted.size)
+        packed[0] = iv.size.toByte()
+        System.arraycopy(iv, 0, packed, 1, iv.size)
+        System.arraycopy(encrypted, 0, packed, 1 + iv.size, encrypted.size)
+        return Base64.getEncoder().encodeToString(packed)
+    }
+
+    private fun decrypt(encoded: String): String? {
+        return try {
+            val packed = Base64.getDecoder().decode(encoded)
+            val ivLen = packed[0].toInt() and 0xff
+            val iv = packed.copyOfRange(1, 1 + ivLen)
+            val ciphertext = packed.copyOfRange(1 + ivLen, packed.size)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(128, iv))
+            cipher.doFinal(ciphertext).toString(Charsets.UTF_8)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun getTheGamesDbApiKey(): String {
+        val raw = prefs.getString(KEY_TGDB, null) ?: return ""
+        return decrypt(raw) ?: ""
+    }
+
+    fun saveTheGamesDbApiKey(apiKey: String) {
+        val cleaned = apiKey.trim()
+        if (cleaned.isEmpty()) {
+            prefs.edit().remove(KEY_TGDB).apply()
+        } else {
+            prefs.edit().putString(KEY_TGDB, encrypt(cleaned)).apply()
+        }
+    }
+
+    fun getArchiveCredentials(): ArchiveCredentials? {
+        val raw = prefs.getString(KEY_ARCHIVE, null) ?: return null
+        val plain = decrypt(raw) ?: return null
+        return runCatching { json.decodeFromString<ArchiveCredentials>(plain) }.getOrNull()
+    }
+
+    fun saveArchiveCredentials(credentials: ArchiveCredentials?) {
+        if (credentials == null) {
+            prefs.edit().remove(KEY_ARCHIVE).apply()
+        } else {
+            prefs.edit().putString(KEY_ARCHIVE, encrypt(json.encodeToString(credentials))).apply()
+        }
+    }
+
+    fun getScreenScraperCredentials(): ScreenScraperCredentials? {
+        val raw = prefs.getString(KEY_SCREENSCRAPER, null) ?: return null
+        val plain = decrypt(raw) ?: return null
+        return runCatching { json.decodeFromString<ScreenScraperCredentials>(plain) }.getOrNull()
+    }
+
+    fun saveScreenScraperCredentials(credentials: ScreenScraperCredentials?) {
+        if (credentials == null) {
+            prefs.edit().remove(KEY_SCREENSCRAPER).apply()
+        } else {
+            prefs.edit().putString(KEY_SCREENSCRAPER, encrypt(json.encodeToString(credentials))).apply()
+        }
+    }
+
+    fun getFavorites(): Set<String> {
+        val raw = prefs.getString(KEY_FAVORITES, null) ?: return emptySet()
+        return runCatching { json.decodeFromString<Set<String>>(raw) }.getOrDefault(emptySet())
+    }
+
+    fun saveFavorites(favorites: Set<String>) {
+        prefs.edit().putString(KEY_FAVORITES, json.encodeToString(favorites)).apply()
+    }
+
+    fun getDownloadTreeUri(): String? = prefs.getString(KEY_DOWNLOAD_TREE_URI, null)
+
+    fun saveDownloadTreeUri(uri: String?) {
+        if (uri.isNullOrBlank()) {
+            prefs.edit().remove(KEY_DOWNLOAD_TREE_URI).apply()
+        } else {
+            prefs.edit().putString(KEY_DOWNLOAD_TREE_URI, uri).apply()
+        }
+    }
+
+    fun getDownloadQueue(): List<DownloadRecord> {
+        val raw = prefs.getString(KEY_DOWNLOADS, null) ?: return emptyList()
+        return runCatching { json.decodeFromString<List<DownloadRecord>>(raw) }.getOrDefault(emptyList())
+    }
+
+    fun saveDownloadQueue(records: List<DownloadRecord>) {
+        prefs.edit().putString(KEY_DOWNLOADS, json.encodeToString(records)).apply()
+    }
+
+    companion object {
+        private const val ANDROID_KEYSTORE = "AndroidKeyStore"
+        private const val KEY_ALIAS = "vickymianbox_master_aes_key"
+        private const val KEY_TGDB = "enc_tgdb_key"
+        private const val KEY_ARCHIVE = "enc_archive_creds"
+        private const val KEY_SCREENSCRAPER = "enc_screenscraper_creds"
+        private const val KEY_FAVORITES = "favorites_json"
+        private const val KEY_DOWNLOAD_TREE_URI = "download_tree_uri"
+        private const val KEY_DOWNLOADS = "downloads_queue_json"
+    }
+}

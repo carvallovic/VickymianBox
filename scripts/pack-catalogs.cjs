@@ -1,12 +1,24 @@
 const fs = require("node:fs/promises");
 const path = require("node:path");
-const { generateVaultKeyMaterial, packCatalogVault } = require("../src/catalog-vault.cjs");
+const {
+  generateAndroidVaultKeyMaterial,
+  generateVaultKeyMaterial,
+  packCatalogVault
+} = require("../src/catalog-vault.cjs");
 
 const rootDir = path.join(__dirname, "..");
 const defaultSourceDir = path.join(rootDir, "catalogos");
 const buildDataDir = path.join(rootDir, "build-data");
 const defaultVaultPath = path.join(buildDataDir, "catalogs.vmb");
 const defaultKeyModulePath = path.join(buildDataDir, "vault-key.cjs");
+const androidDir = path.join(rootDir, "android");
+const androidAssetsDir = path.join(androidDir, "app", "src", "main", "assets");
+const androidVaultPath = path.join(androidAssetsDir, "catalogs.vmb");
+const androidConsolesDir = path.join(androidAssetsDir, "consolas");
+const androidKeyKotlinPath = path.join(
+  androidDir, "app", "src", "main", "java", "com", "vickymianbox", "rommanager", "data", "VaultKeyMaterial.kt"
+);
+const sourceConsolesDir = path.join(rootDir, "consolas");
 
 async function exists(filePath) {
   try {
@@ -14,6 +26,48 @@ async function exists(filePath) {
     return true;
   } catch {
     return false;
+  }
+}
+
+async function writeAtomic(targetPath, content) {
+  await fs.mkdir(path.dirname(targetPath), { recursive: true });
+  const tempPath = `${targetPath}.${process.pid}.${Date.now()}.tmp`;
+  await fs.writeFile(tempPath, content, "utf8");
+  await fs.rename(tempPath, targetPath);
+}
+
+async function syncAndroidAssets(secret) {
+  if (!(await exists(androidDir))) return;
+
+  await fs.mkdir(androidAssetsDir, { recursive: true });
+  const tempVaultPath = `${androidVaultPath}.${process.pid}.${Date.now()}.tmp`;
+  await fs.copyFile(defaultVaultPath, tempVaultPath);
+  await fs.rename(tempVaultPath, androidVaultPath);
+
+  const kotlinKeySource = generateAndroidVaultKeyMaterial(secret);
+  await writeAtomic(androidKeyKotlinPath, kotlinKeySource);
+
+  if (await exists(sourceConsolesDir)) {
+    await fs.mkdir(androidConsolesDir, { recursive: true });
+    const icons = await fs.readdir(sourceConsolesDir, { withFileTypes: true });
+    for (const entry of icons) {
+      if (!entry.isFile()) continue;
+      const src = path.join(sourceConsolesDir, entry.name);
+      const dst = path.join(androidConsolesDir, entry.name);
+      const srcStat = await fs.stat(src);
+      let needsCopy = true;
+      try {
+        const dstStat = await fs.stat(dst);
+        if (dstStat.size === srcStat.size && dstStat.mtimeMs >= srcStat.mtimeMs) {
+          needsCopy = false;
+        }
+      } catch {
+        needsCopy = true;
+      }
+      if (needsCopy) {
+        await fs.copyFile(src, dst);
+      }
+    }
   }
 }
 
@@ -28,6 +82,8 @@ async function main() {
   if (!hasSource) {
     if (reuseIfSourceMissing && await exists(defaultVaultPath) && await exists(defaultKeyModulePath)) {
       console.log("Carpeta local de catálogos no presente; reutilizando build-data/catalogs.vmb existente.");
+      const keyModule = require(defaultKeyModulePath);
+      await syncAndroidAssets(keyModule.getVaultSecret());
       return;
     }
     throw new Error(
@@ -54,10 +110,8 @@ async function main() {
     throw new Error("No se encontró ningún catálogo válido para empaquetar.");
   }
 
-  await fs.mkdir(buildDataDir, { recursive: true });
-  const tempKeyPath = `${defaultKeyModulePath}.${process.pid}.${Date.now()}.tmp`;
-  await fs.writeFile(tempKeyPath, moduleSource, "utf8");
-  await fs.rename(tempKeyPath, defaultKeyModulePath);
+  await writeAtomic(defaultKeyModulePath, moduleSource);
+  await syncAndroidAssets(secret);
 
   const elapsedSeconds = ((Date.now() - startedAt) / 1000).toFixed(2);
   const inputMB = (stats.inputBytes / (1024 * 1024)).toFixed(2);

@@ -92,6 +92,7 @@ import coil.request.ImageRequest
 import com.swordfish.libretrodroid.GLRetroView
 import com.swordfish.libretrodroid.GLRetroViewData
 import com.swordfish.libretrodroid.ShaderConfig
+import com.swordfish.libretrodroid.Variable
 import com.swordfish.libretrodroid.ViewportAlignment
 import com.vickymianbox.rommanager.emulator.GamepadLayoutFactory
 import com.vickymianbox.rommanager.emulator.GamepadLayoutProfile
@@ -227,6 +228,7 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                 systemDirectory = File(biosDirPath).apply { mkdirs() }.absolutePath
                 savesDirectory = saveManager.savesDir.absolutePath
                 saveRAMState = existingSrm
+                variables = defaultCoreVariables(coreLibrary)
                 shader = ShaderConfig.Sharp
                 viewportAlignment = ViewportAlignment.CENTER
                 preferLowLatencyAudio = true
@@ -345,6 +347,18 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
     override fun onDestroy() {
         inputManager?.unregisterInputDeviceListener(this)
         super.onDestroy()
+        // Lanzar el nuevo core únicamente DESPUÉS de que super.onDestroy() haya ejecutado LibretroDroid.destroy()
+        val relaunch = pendingCoreSwitchIntent
+        if (relaunch != null && isFinishing) {
+            pendingCoreSwitchIntent = null
+            Handler(Looper.getMainLooper()).postDelayed({
+                runCatching {
+                    applicationContext.startActivity(
+                        relaunch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                }
+            }, 120L)
+        }
     }
 
     override fun onInputDeviceAdded(deviceId: Int) {
@@ -538,7 +552,7 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                 }
             }
             val relaunch = createIntent(
-                context = this@PlayerActivity,
+                context = applicationContext,
                 romPath = romPath,
                 consoleId = consoleId,
                 gameTitle = gameTitle,
@@ -549,8 +563,8 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                 statesDir = statesDirPath,
                 logsDir = logsDirPath
             )
+            pendingCoreSwitchIntent = relaunch
             finish()
-            startActivity(relaunch)
         }
     }
 
@@ -635,6 +649,8 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
 
     companion object {
         private const val TAG = "VickymianPlayer"
+        @Volatile
+        private var pendingCoreSwitchIntent: Intent? = null
         private const val EXTRA_ROM_PATH = "extra_rom_path"
         private const val EXTRA_CONSOLE_ID = "extra_console_id"
         private const val EXTRA_GAME_TITLE = "extra_game_title"
@@ -644,6 +660,16 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
         private const val EXTRA_SAVES_DIR = "extra_saves_dir"
         private const val EXTRA_STATES_DIR = "extra_states_dir"
         private const val EXTRA_LOGS_DIR = "extra_logs_dir"
+
+        fun defaultCoreVariables(coreLibrary: String): Array<Variable> {
+            return when {
+                coreLibrary.contains("mame2003_plus", ignoreCase = true) -> arrayOf(
+                    Variable("mame2003-plus_skip_disclaimer", "enabled"),
+                    Variable("mame2003-plus_skip_warnings", "enabled")
+                )
+                else -> emptyArray()
+            }
+        }
 
         fun formatCoreDisplayName(coreLibrary: String): String {
             return coreLibrary
@@ -727,8 +753,9 @@ private fun PlayerOverlay(
     LaunchedEffect(isLandscape, showTouchControls, firstFrameReady) {
         if (!firstFrameReady) return@LaunchedEffect
         val targetViewport = if (!isLandscape && showTouchControls) {
-            // En vertical: pantalla limpia bajo la barra superior y completamente encima del gamepad + L/R
-            RectF(0f, 0.08f, 1f, 0.56f)
+            // En vertical: área limpia bajo la barra superior y por encima del bloque completo de controles
+            val bottomFraction = if (profile.showAnalogStick) 0.51f else 0.56f
+            RectF(0f, 0.08f, 1f, bottomFraction)
         } else {
             RectF(0f, 0f, 1f, 1f)
         }
@@ -900,36 +927,147 @@ private fun VirtualGamepadOverlay(
             hostView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         }
     }
-    val dpadSize = if (isLandscape) 132.dp else 148.dp
-    val faceButtonSize = if (isLandscape) 50.dp else 56.dp
-    val faceClusterSize = if (isLandscape) 152.dp else 168.dp
     val baseAlpha = if (isLandscape) 0.28f else 0.38f
+    val l2Label = if (profile.consoleId.equals("n64", ignoreCase = true)) "Z" else "L2"
+
+    if (!isLandscape) {
+        // Layout vertical estructurado en 3 filas (gatillos -> controles principales -> SELECT/START):
+        // impide cualquier superposición incluso en consolas con D-Pad + stick analógico (N64, PS1, PSP, Dreamcast)
+        val dpadSize = if (profile.showAnalogStick) 118.dp else 144.dp
+        val analogSize = 78.dp
+        val faceButtonSize = 54.dp
+        val faceClusterSize = 162.dp
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.BottomCenter),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (profile.showShoulders) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ShoulderTouchButton("L", KeyEvent.KEYCODE_BUTTON_L1, baseAlpha, triggerHaptic, onKeyEvent)
+                            if (profile.showL2R2) {
+                                ShoulderTouchButton(l2Label, KeyEvent.KEYCODE_BUTTON_L2, baseAlpha, triggerHaptic, onKeyEvent)
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (profile.showL2R2) {
+                                ShoulderTouchButton("R2", KeyEvent.KEYCODE_BUTTON_R2, baseAlpha, triggerHaptic, onKeyEvent)
+                            }
+                            ShoulderTouchButton("R", KeyEvent.KEYCODE_BUTTON_R1, baseAlpha, triggerHaptic, onKeyEvent)
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        TouchDPad(sizeDp = dpadSize, baseAlpha = baseAlpha, onHaptic = triggerHaptic, onKeyEvent = onKeyEvent)
+                        if (profile.showAnalogStick) {
+                            TouchAnalogPad(sizeDp = analogSize, onAnalogEvent = onAnalogEvent)
+                        }
+                    }
+
+                    Box(modifier = Modifier.size(faceClusterSize)) {
+                        if (profile.showXYButtons) {
+                            ActionTouchButton(
+                                label = profile.topButton.label,
+                                keyCode = profile.topButton.keyCode,
+                                accent = NeonCyan,
+                                sizeDp = faceButtonSize,
+                                baseAlpha = baseAlpha,
+                                modifier = Modifier.align(Alignment.TopCenter),
+                                onHaptic = triggerHaptic,
+                                onKeyEvent = onKeyEvent
+                            )
+                            ActionTouchButton(
+                                label = profile.leftButton.label,
+                                keyCode = profile.leftButton.keyCode,
+                                accent = NeonEmerald,
+                                sizeDp = faceButtonSize,
+                                baseAlpha = baseAlpha,
+                                modifier = Modifier.align(Alignment.CenterStart),
+                                onHaptic = triggerHaptic,
+                                onKeyEvent = onKeyEvent
+                            )
+                        }
+                        ActionTouchButton(
+                            label = profile.bottomButton.label,
+                            keyCode = profile.bottomButton.keyCode,
+                            accent = NeonAmber,
+                            sizeDp = faceButtonSize,
+                            baseAlpha = baseAlpha,
+                            modifier = Modifier.align(if (profile.showXYButtons) Alignment.BottomCenter else Alignment.CenterStart),
+                            onHaptic = triggerHaptic,
+                            onKeyEvent = onKeyEvent
+                        )
+                        ActionTouchButton(
+                            label = profile.rightButton.label,
+                            keyCode = profile.rightButton.keyCode,
+                            accent = NeonMagenta,
+                            sizeDp = faceButtonSize,
+                            baseAlpha = baseAlpha,
+                            modifier = Modifier.align(Alignment.CenterEnd),
+                            onHaptic = triggerHaptic,
+                            onKeyEvent = onKeyEvent
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally)
+                ) {
+                    if (profile.showSelect) {
+                        PillTouchButton("SELECT", KeyEvent.KEYCODE_BUTTON_SELECT, baseAlpha, triggerHaptic, onKeyEvent)
+                    }
+                    PillTouchButton("START", KeyEvent.KEYCODE_BUTTON_START, baseAlpha, triggerHaptic, onKeyEvent)
+                }
+            }
+        }
+        return
+    }
+
+    // Modo horizontal (landscape): esquinas superiores para L/R y laterales inferiores para D-Pad/Stick y ABXY
+    val dpadSize = if (profile.showAnalogStick) 114.dp else 132.dp
+    val faceButtonSize = 50.dp
+    val faceClusterSize = 152.dp
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = if (isLandscape) 20.dp else 16.dp, vertical = 12.dp)
+            .padding(horizontal = 20.dp, vertical = 12.dp)
     ) {
-        // Botones L / R: en horizontal arriba en las esquinas; en vertical justo sobre el pad para no tapar el juego ni HIGH SCORE
         if (profile.showShoulders) {
             Row(
-                modifier = if (isLandscape) {
-                    Modifier
-                        .fillMaxWidth()
-                        .align(Alignment.TopCenter)
-                        .padding(top = 10.dp)
-                } else {
-                    Modifier
-                        .fillMaxWidth()
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 204.dp)
-                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.TopCenter)
+                    .padding(top = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ShoulderTouchButton("L", KeyEvent.KEYCODE_BUTTON_L1, baseAlpha, triggerHaptic, onKeyEvent)
                     if (profile.showL2R2) {
-                        ShoulderTouchButton("L2", KeyEvent.KEYCODE_BUTTON_L2, baseAlpha, triggerHaptic, onKeyEvent)
+                        ShoulderTouchButton(l2Label, KeyEvent.KEYCODE_BUTTON_L2, baseAlpha, triggerHaptic, onKeyEvent)
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -941,21 +1079,19 @@ private fun VirtualGamepadOverlay(
             }
         }
 
-        // Lado izquierdo: D-Pad (+ stick analógico opcional)
-        Column(
+        Row(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(bottom = if (isLandscape) 16.dp else 22.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .padding(bottom = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.Bottom
         ) {
             TouchDPad(sizeDp = dpadSize, baseAlpha = baseAlpha, onHaptic = triggerHaptic, onKeyEvent = onKeyEvent)
             if (profile.showAnalogStick) {
-                TouchAnalogPad(onAnalogEvent = onAnalogEvent)
+                TouchAnalogPad(sizeDp = 82.dp, onAnalogEvent = onAnalogEvent)
             }
         }
 
-        // Centro inferior: Select / Start
         Row(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -968,11 +1104,10 @@ private fun VirtualGamepadOverlay(
             PillTouchButton("START", KeyEvent.KEYCODE_BUTTON_START, baseAlpha, triggerHaptic, onKeyEvent)
         }
 
-        // Lado derecho: botones de acción
         Box(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(bottom = if (isLandscape) 16.dp else 22.dp)
+                .padding(bottom = 14.dp)
                 .size(faceClusterSize)
         ) {
             if (profile.showXYButtons) {
@@ -1087,10 +1222,13 @@ private fun TouchDPad(
 }
 
 @Composable
-private fun TouchAnalogPad(onAnalogEvent: (Float, Float) -> Unit) {
+private fun TouchAnalogPad(
+    sizeDp: Dp = 84.dp,
+    onAnalogEvent: (Float, Float) -> Unit
+) {
     Box(
         modifier = Modifier
-            .size(86.dp)
+            .size(sizeDp)
             .clip(CircleShape)
             .background(Color.Black.copy(alpha = 0.34f))
             .border(1.dp, NeonCyan.copy(alpha = 0.35f), CircleShape)

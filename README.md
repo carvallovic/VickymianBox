@@ -3,7 +3,7 @@
 Aplicación multiplataforma (**Windows portable** y **Android APK nativo en Kotlin/Jetpack Compose**) diseñada para explorar, descargar, organizar y **ejecutar juegos retro y modernos mediante emuladores nativos integrados**.
 
 > [!NOTE]
-> **Estado del proyecto:** pre-lanzamiento **`v0.2.0`** con la integración completa de emuladores nativos en **Android (`arm64-v8a`, `com.vickymianbox.app`)** y base/backend de emulación en **Windows x64** (la interfaz de escritorio de emuladores continuará en la siguiente versión).
+> **Estado del proyecto:** pre-lanzamiento **`v0.2.1`** con la integración completa de emuladores nativos en **Android (`arm64-v8a`, `com.vickymianbox.app`)** y base/backend de emulación en **Windows x64** (la interfaz de escritorio de emuladores continuará en la siguiente versión).
 
 ---
 

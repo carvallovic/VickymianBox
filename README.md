@@ -1,71 +1,52 @@
-# VickymianBox ROM Manager
+# VickymianBox
 
-Aplicación multiplataforma (**Windows portable** y **Android APK nativo en Kotlin/Jetpack Compose**) diseñada para explorar, organizar y descargar juegos retro y modernos en múltiples consolas. Ofrece arranque instantáneo, búsqueda y filtros avanzados, agrupación inteligente de versiones, portadas bajo demanda y un gestor de descargas HTTP y BitTorrent a prueba de cortes de luz.
+Aplicación multiplataforma (**Windows portable** y **Android APK nativo en Kotlin/Jetpack Compose**) diseñada para explorar, descargar, organizar y **ejecutar juegos retro y modernos mediante emuladores nativos integrados**.
 
-## Cómo usar la aplicación
-
-### 1. Descargar e instalar
-- **Windows (portable):** descarga **`VickymianBox ROM Manager 1.2.0.exe`** desde **Releases** y ejecútalo directamente (sin instalador). Tus datos locales quedan en `%APPDATA%\VickymianBox ROM Manager`.
-- **Android (APK nativo):** descarga **`VickymianBox ROM Manager 1.2.0.apk`** desde **Releases** en tu teléfono, tablet o consola portátil Android (Android 8.0+), habilita *"Instalar apps de orígenes desconocidos"* si Android lo solicita e instálalo. En **Ajustes → Carpeta de descargas** o al pulsar **Descargar** puedes elegir memoria interna o tarjeta microSD.
-
-### 2. Explorar consolas y juegos
-- Al abrir la app verás de inmediato la pantalla **Selecciona una consola** con el buscador por nombre.
-- Haz clic en una consola para cargar su catálogo al instante.
-- En la barra lateral izquierda puedes volver en cualquier momento mediante **Todas las consolas**, consultar el total de títulos de la consola activa, ver **Favoritos**, **Más recientes** o abrir la cola de **Descargas**.
-- Usa la barra de búsqueda (atajo `Ctrl + K`) y los filtros instantáneos por **Categoría**, **Género**, **Idioma**, **Año** y **Jugadores**, además del ordenamiento (*Destacados*, *Más nuevos*, *Más antiguos*, *Nombre A–Z*).
-- Las distintas regiones o revisiones de un mismo título se agrupan automáticamente (similitud ≥ 90% sin mezclar secuelas) para mantener la grilla limpia.
-
-### 3. Descargar juegos (HTTP y BitTorrent selectivo)
-1. Haz clic en **↓ Descargar** en la tarjeta o en la ficha del juego. Si existen varias versiones/regiones, elige cuál deseas bajar.
-2. Selecciona la carpeta donde quieres guardar el archivo.
-3. Abre la pestaña **Descargas** para monitorear:
-   - Progreso exacto y porcentaje.
-   - Velocidad real promediada en ventana móvil de 10 segundos y **tiempo restante estimado (ETA)**.
-   - Cantidad de *peers* en descargas BitTorrent.
-   - Estados visuales claros (verde al completarse, atenuado al cancelarse y aviso si el servidor tarda en responder).
-4. **Control total y tolerancia a fallos:**
-   - Puedes **Pausar**, **Reanudar**, **Cancelar** (conservando historial para reintentar) y **Abrir carpeta** al finalizar.
-   - **Catálogos con BitTorrent** (consolas modernas como Switch, Windows, PS3, PS4, etc.): descarga únicamente el archivo del juego elegido dentro del torrent, sin bajar el paquete completo.
-   - **A prueba de cortes de luz y cierres inesperados:** al volver a abrir la app puedes reanudar tus descargas desde el punto guardado (verificando piezas SHA-1 en BitTorrent y usando rangos HTTP con reconexión automática si el servidor se bloquea o devuelve errores transitorios 5xx).
-
-### 4. Configurar cuentas opcionales (cifradas en tu equipo)
-Todas las claves y contraseñas se cifran localmente con el almacenamiento seguro de Windows (`safeStorage` / DPAPI) y nunca salen de tu equipo salvo hacia el servicio correspondiente:
-
-- **Archive.org:** los enlaces públicos funcionan sin cuenta. Si un archivo requiere sesión de Archive.org, haz clic en **◈ Archive.org**, inicia sesión una vez y la app renovará la sesión automáticamente.
-- **ScreenScraper (2.ª opción automática de portadas):** haz clic en **❖ ScreenScraper** e ingresa tu `Dev ID` y `Dev Password` (usuario/contraseña son opcionales).
-- **TheGamesDB (búsqueda manual alternativa):** haz clic en **✦ TheGamesDB** y pega tu API key gratuita.
-
-### 5. Portadas automáticas y búsqueda manual
-Las portadas se cargan solo para los juegos visibles en pantalla y se guardan localmente para no repetir descargas:
-1. **1.ª opción automática:** **Cloudflare R2** (resolución directa O(1) en formato `.webp` mediante el hash `img` del catálogo, sin consultas a APIs de terceros ni límites de tasa).
-2. **2.ª opción automática:** **ScreenScraper** (si está configurado, para títulos sin portada en el CDN propio).
-3. **Búsqueda manual:** si no aparece portada o quieres cambiarla, pulsa **Buscar portada / Cambiar portada** en cualquier juego para elegir manualmente desde **ScreenScraper**, **TheGamesDB** o **Libretro**.
-
-### 6. Actualizaciones automáticas sin pérdida de datos (Cloudflare R2)
-Tanto la versión **Windows portable** como la **APK nativa de Android** consultan automáticamente `releases/latest.json` en Cloudflare R2 al iniciar (y también bajo demanda desde **↑ Actualizar** en Windows o **Ajustes → Actualizaciones automáticas** en Android):
-- **Integridad verificada:** solo aceptan descargas HTTPS desde el CDN oficial de Cloudflare R2 y validan la firma criptográfica **SHA-256** antes de aplicar cualquier binario.
-- **Datos intactos en Windows:** al pulsar **Reiniciar y actualizar**, el `.exe` portable se reemplaza automáticamente con respaldo `.bak` de seguridad y se vuelve a abrir sin tocar `%APPDATA%\VickymianBox ROM Manager` (credenciales cifradas, favoritos, carátulas en caché y ROMs descargadas).
-- **Datos intactos en Android:** cuando detecta una versión nueva, abre la descarga directa HTTPS en el navegador del sistema (sin requerir `REQUEST_INSTALL_PACKAGES`). Al abrir el APK descargado con la misma firma de lanzamiento se actualiza encima preservando credenciales en Android Keystore, favoritos, portadas, carpeta SAF y descargas.
+> [!NOTE]
+> **Estado del proyecto:** fase inicial en desarrollo activo (sin *release* publicado aún). Este repositorio nace a partir de la base probada de catálogo, descargas y portadas de VickymianBox para evolucionar hacia una experiencia completa de **gestión + emulación nativa** tanto en Windows como en Android.
 
 ---
 
-## Catálogos cifrados y desarrollo
+## Visión del proyecto
 
-> [!NOTE]
-> Este repositorio **no contiene archivos de catálogo ni claves de cifrado**. Los catálogos se mantienen únicamente en el entorno local del mantenedor y se compilan en un almacén binario comprimido y cifrado al construir la aplicación.
+**VickymianBox** combina en una sola interfaz para **Windows** y **Android**:
+
+1. **Biblioteca y catálogos instantáneos:** almacén binario comprimido (Brotli) y cifrado (AES-256-GCM) con acceso aleatorio por consola, búsqueda instantánea, filtros por categoría/género/idioma/año/jugadores y agrupación inteligente de versiones/regiones.
+2. **Gestor de descargas HTTP y BitTorrent selectivo:** soporte para descargas directas y archivos individuales dentro de torrents multiparte, con pausa/reanudación, cálculo de velocidad real y tiempo estimado (ETA), tolerancia a cortes de luz y selección de carpeta (incluida microSD vía SAF en Android).
+3. **Portadas rápidas bajo demanda:** resolución directa en **Cloudflare R2** (`.webp` en O(1)), respaldo automático en **ScreenScraper** y búsqueda manual alternativa en **ScreenScraper**, **TheGamesDB** y **Libretro**.
+4. **Actualizaciones sin pérdida de datos:** verificación desde Cloudflare R2 conservando configuraciones, credenciales cifradas, favoritos, carátulas en caché y ROMs descargadas.
+5. **Integración de emuladores nativos *(en desarrollo)*:**
+   - Asociación de emuladores/núcleos nativos por consola en **Windows** y **Android**.
+   - Lanzamiento directo de ROMs descargados desde la biblioteca con un solo toque/clic (**Jugar**).
+   - Detección automática de juegos ya descargados y organización de bibliotecas locales, BIOS y partidas guardadas (*saves* / *save states*).
+   - Experiencia optimizada para teclado, mouse, pantalla táctil y mandos (*gamepads*).
+
+---
+
+## Plataformas soportadas
+
+- **Windows (Electron portable x64):** ejecutable sin instalador, credenciales cifradas con `safeStorage` / DPAPI de Windows y datos locales en `%APPDATA%\VickymianBox`.
+- **Android (Kotlin + Jetpack Compose, Android 8.0+):** aplicación 100% nativa con Android Keystore, `OkHttp`, `libtorrent4j`, `ForegroundService` y almacenamiento en memoria interna o tarjeta microSD mediante *Storage Access Framework* (SAF).
+
+---
+
+## Catálogos cifrados y desarrollo local
+
+> [!IMPORTANT]
+> Este repositorio **no contiene archivos de catálogo, ROMs, BIOS ni claves de cifrado**. Los catálogos se mantienen únicamente en el entorno local del mantenedor y se compilan en un almacén binario comprimido y cifrado (`catalogs.vmb`) al construir la aplicación.
 
 ### Formato de catálogos locales (JSONL)
-Para compilar la app con tus propios catálogos, coloca los archivos `.txt` (uno por consola, por ejemplo `snes.txt`, `3ds.txt`, `switch.txt`) dentro de una carpeta local `catalogos/` (ignorada por Git). Cada línea debe ser un objeto JSON completo:
+Para compilar **VickymianBox** con catálogos locales, coloca los archivos `.txt` (uno por consola, por ejemplo `snes.txt`, `3ds.txt`, `switch.txt`) dentro de una carpeta local `catalogos/` (ignorada por Git). Cada línea corresponde a un objeto JSON:
 
 ```text
 {"p":"Traducidas/juego.zip","n":"Nombre del juego","ext":".zip","urls":[{"u":"https://example.net/juego.zip"}],"desc":"Descripción","jugadores":"1-2","genero":"Acción","desarrollador":"Estudio","editor":"Independiente","region":"us","idioma":"es","anio":"2024"}
 ```
 
-Para entradas BitTorrent, el registro incluye `"torrent": 1`, la URL del `.torrent` (o enlace de descarga) y `"t"` con la ruta del archivo específico dentro del torrent.
+Para entradas BitTorrent, el registro incluye `"torrent": 1`, la URL del `.torrent` y `"t"` con la ruta del archivo específico dentro del torrent.
 
 ### Compilar catálogos y ejecutar en desarrollo
 
-Requisitos: Windows 10 o superior, Node.js LTS y npm.
+Requisitos: Windows 10 o superior, Node.js LTS y npm (y JDK 17/21 + Android SDK para compilar Android).
 
 ```powershell
 npm.cmd install
@@ -73,46 +54,56 @@ npm.cmd run build:catalogs
 npm.cmd start
 ```
 
-`npm.cmd run build:catalogs` agrupa los juegos y genera `build-data/catalogs.vmb` (comprimido con Brotli y cifrado con AES-256-GCM por consola) junto con `build-data/vault-key.cjs` (ambos ignorados por Git).
+`npm.cmd run build:catalogs` agrupa los títulos y genera `build-data/catalogs.vmb` (comprimido con Brotli y cifrado con AES-256-GCM por consola) junto con las claves ofuscadas para Windows y Android (todo ignorado por Git).
 
 ### Validación y pruebas
 
 ```powershell
+# Sintaxis y pruebas unitarias/integración (Windows / Node)
 npm.cmd run check
 npm.cmd test
 ```
 
-### Generar ejecutables para Windows y Android (monorepo)
-
-Un solo comando de catálogos (`npm.cmd run build:catalogs`) genera el almacén cifrado `catalogs.vmb` y las claves ofuscadas para **ambas plataformas** sin guardar secretos en Git. La versión de Android se sincroniza automáticamente con `version` de `package.json`.
-
 ```powershell
-# Solo Windows portable (.exe)
-npm.cmd run dist:portable
-
-# Solo Android APK firmado (.apk) — requiere JDK 17/21 y Android SDK
-npm.cmd run dist:android
-
-# Ambos en un solo paso (.exe + .apk en release\)
-npm.cmd run dist:all
-
-# Generar manifiesto SHA-256 (latest.json) y publicar actualización en Cloudflare R2
-npm.cmd run publish:update -- --manifest-only
+# Pruebas unitarias de Android (Kotlin / JUnit)
+Set-Location android
+.\gradlew.bat testDebugUnitTest --no-daemon
 ```
 
-Ambos archivos quedan en `release\` listos para adjuntar en el mismo Release de GitHub, sin incluir archivos `.txt` en texto plano.
+### Empaquetado (cuando se preparen versiones)
+
+```powershell
+# Windows portable (.exe)
+npm.cmd run dist:portable
+
+# Android APK firmado (.apk)
+npm.cmd run dist:android
+
+# Ambas plataformas (.exe + .apk en release\)
+npm.cmd run dist:all
+```
+
+---
+
+## Cuentas opcionales (cifradas localmente)
+
+Todas las credenciales se almacenan cifradas en el equipo/dispositivo (`safeStorage`/DPAPI en Windows y Android Keystore en Android) y nunca se incluyen en el repositorio ni en los ejecutables:
+
+- **Archive.org:** opcional, solo para enlaces restringidos que requieran sesión.
+- **ScreenScraper:** 2.ª opción automática de portadas cuando un título no está en Cloudflare R2.
+- **TheGamesDB:** fuente adicional para búsqueda manual de portadas.
 
 ---
 
 ## Estructura del proyecto
 
-- `src/`: aplicación de escritorio Electron (Windows).
+- `src/`: aplicación de escritorio Electron (**Windows**).
   - `src/main.cjs`, `src/preload.cjs`, `src/renderer.js`, `src/styles.css`
   - `src/catalog-vault.cjs` y `src/catalog-loader.cjs`: almacén binario cifrado AES-256-GCM + Brotli y carga bajo demanda.
-  - `src/game-groups.cjs`: agrupación de versiones y títulos similares (≥ 90%) protegiendo secuelas.
+  - `src/game-groups.cjs`: agrupación inteligente de versiones/regiones protegiendo secuelas.
   - `src/download.cjs`, `src/torrent-download.cjs`, `src/download-manager.cjs`: descargas HTTP y BitTorrent selectivas a prueba de fallos.
   - `src/archive-auth.cjs`, `src/artwork-store.cjs`, `src/auto-updater.cjs`, `src/user-data-migration.cjs`
-- `android/`: aplicación nativa de Android en **Kotlin + Jetpack Compose** (lectura aleatoria del mismo `catalogs.vmb`, Android Keystore, `OkHttp`, `libtorrent4j` selectivo, `ForegroundService`, aviso de actualizaciones en Cloudflare R2 y selector de carpeta SAF/microSD).
-- `scripts/pack-catalogs.cjs`, `scripts/build-android.cjs` y `scripts/publish-update-r2.cjs`: compilación cifrada compartida, empaquetado firmado del APK y publicación multiparte en Cloudflare R2.
-- `consolas/` y `assets/`: iconos de consolas e identidad visual de VickymianBox.
+- `android/`: aplicación nativa de **Android** en **Kotlin + Jetpack Compose** (lectura aleatoria del mismo `catalogs.vmb`, Android Keystore, `OkHttp`, `libtorrent4j` selectivo, `ForegroundService`, verificación de actualizaciones y selector de carpeta SAF/microSD).
+- `scripts/`: compilación cifrada compartida (`pack-catalogs.cjs`), empaquetado firmado de Android (`build-android.cjs`) y publicación en Cloudflare R2 (`publish-update-r2.cjs`).
+- `consolas/` y `assets/`: iconos de consolas e identidad visual de **VickymianBox**.
 - `test/`: pruebas unitarias y de integración (`node --test`).

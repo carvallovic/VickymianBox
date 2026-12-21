@@ -137,7 +137,7 @@ fun SettingsScreen(
 
         Spacer(Modifier.height(6.dp))
         Text(
-            text = "VickymianBox ROM Manager v${BuildConfig.VERSION_NAME} · Android",
+            text = "VickymianBox v${BuildConfig.VERSION_NAME} · Android",
             color = TextSecondary,
             fontSize = 11.sp
         )

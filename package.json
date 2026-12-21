@@ -1,7 +1,7 @@
 {
-  "name": "vickymianbox-rom-manager",
-  "version": "1.2.0",
-  "description": "Catalogos de juegos homebrew para consolas retro",
+  "name": "vickymianbox",
+  "version": "0.1.0",
+  "description": "VickymianBox — Biblioteca, descarga y ejecución de juegos con emuladores nativos para Windows y Android",
   "private": true,
   "main": "src/main.cjs",
   "scripts": {
@@ -21,7 +21,7 @@
   },
   "build": {
     "appId": "com.pixelvault.snes",
-    "productName": "VickymianBox ROM Manager",
+    "productName": "VickymianBox",
     "npmRebuild": false,
     "directories": {
       "output": "release"

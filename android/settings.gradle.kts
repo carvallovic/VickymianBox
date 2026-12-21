@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "VickymianBoxRM"
+rootProject.name = "VickymianBox"
 include(":app")

@@ -25,6 +25,7 @@ data class AndroidRuntimeSpec(
     val core: String = "",
     val fallbackCore: String = "",
     val coreLibrary: String = "",
+    val fallbackCoreLibrary: String = "",
     val packagedInApk: Boolean = false,
     val appName: String = "",
     val packageNames: List<String> = emptyList(),

@@ -138,7 +138,12 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
     private var consoleId: String = ""
     private var gameTitle: String = ""
     private var coreLibrary: String = ""
+    private var fallbackCoreLibrary: String = ""
     private var romPath: String = ""
+    private var biosDirPath: String = ""
+    private var savesDirPath: String = ""
+    private var statesDirPath: String = ""
+    private var logsDirPath: String = ""
 
     private var menuOpen by mutableStateOf(false)
     private var fastForward by mutableStateOf(false)
@@ -162,10 +167,11 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
         consoleId = intent.getStringExtra(EXTRA_CONSOLE_ID).orEmpty().ifBlank { "snes" }
         gameTitle = intent.getStringExtra(EXTRA_GAME_TITLE).orEmpty().ifBlank { File(romPath).name }
         coreLibrary = intent.getStringExtra(EXTRA_CORE_LIBRARY).orEmpty()
-        val biosDirPath = intent.getStringExtra(EXTRA_BIOS_DIR).orEmpty().ifBlank { File(filesDir, "bios/$consoleId").absolutePath }
-        val savesDirPath = intent.getStringExtra(EXTRA_SAVES_DIR).orEmpty().ifBlank { File(filesDir, "saves/$consoleId").absolutePath }
-        val statesDirPath = intent.getStringExtra(EXTRA_STATES_DIR).orEmpty().ifBlank { File(filesDir, "states/$consoleId").absolutePath }
-        val logsDirPath = intent.getStringExtra(EXTRA_LOGS_DIR).orEmpty().ifBlank { File(filesDir, "logs").absolutePath }
+        fallbackCoreLibrary = intent.getStringExtra(EXTRA_FALLBACK_CORE_LIBRARY).orEmpty()
+        biosDirPath = intent.getStringExtra(EXTRA_BIOS_DIR).orEmpty().ifBlank { File(filesDir, "bios/$consoleId").absolutePath }
+        savesDirPath = intent.getStringExtra(EXTRA_SAVES_DIR).orEmpty().ifBlank { File(filesDir, "saves/$consoleId").absolutePath }
+        statesDirPath = intent.getStringExtra(EXTRA_STATES_DIR).orEmpty().ifBlank { File(filesDir, "states/$consoleId").absolutePath }
+        logsDirPath = intent.getStringExtra(EXTRA_LOGS_DIR).orEmpty().ifBlank { File(filesDir, "logs").absolutePath }
 
         layoutProfile = GamepadLayoutFactory.forConsole(consoleId)
         saveManager = SaveStateManager(
@@ -273,9 +279,14 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
             )
             setContent {
                 VickymianBoxTheme {
+                    val hasFallbackCore = fallbackCoreLibrary.isNotBlank() &&
+                        fallbackCoreLibrary != coreLibrary &&
+                        File(applicationInfo.nativeLibraryDir, fallbackCoreLibrary).exists()
                     PlayerOverlay(
                         gameTitle = gameTitle,
                         consoleId = consoleId,
+                        activeCoreName = formatCoreDisplayName(coreLibrary),
+                        fallbackCoreName = if (hasFallbackCore) formatCoreDisplayName(fallbackCoreLibrary) else "",
                         profile = layoutProfile,
                         showTouchControls = forceTouchControls ?: !physicalGamepadDetected,
                         physicalGamepadConnected = physicalGamepadDetected,
@@ -302,6 +313,7 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                             val current = forceTouchControls ?: !physicalGamepadDetected
                             forceTouchControls = !current
                         },
+                        onSwitchCore = ::switchToFallbackCore,
                         onViewportChange = { rect ->
                             if (framesRendered > 0) {
                                 retroView?.viewport = rect
@@ -512,6 +524,36 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
         }
     }
 
+    private fun switchToFallbackCore() {
+        val nextCore = fallbackCoreLibrary.takeIf { it.isNotBlank() && it != coreLibrary } ?: return
+        val prevCore = coreLibrary
+        lifecycleScope.launch {
+            val view = retroView
+            if (view != null && framesRendered > 0) {
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        val srm = view.serializeSRAM()
+                        if (srm.isNotEmpty()) saveManager.writeSrmBytes(srm)
+                    }
+                }
+            }
+            val relaunch = createIntent(
+                context = this@PlayerActivity,
+                romPath = romPath,
+                consoleId = consoleId,
+                gameTitle = gameTitle,
+                coreLibrary = nextCore,
+                fallbackCoreLibrary = prevCore,
+                biosDir = biosDirPath,
+                savesDir = savesDirPath,
+                statesDir = statesDirPath,
+                logsDir = logsDirPath
+            )
+            finish()
+            startActivity(relaunch)
+        }
+    }
+
     private fun saveSrmAndExit() {
         val view = retroView
         if (view == null || framesRendered <= 0) {
@@ -597,10 +639,24 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
         private const val EXTRA_CONSOLE_ID = "extra_console_id"
         private const val EXTRA_GAME_TITLE = "extra_game_title"
         private const val EXTRA_CORE_LIBRARY = "extra_core_library"
+        private const val EXTRA_FALLBACK_CORE_LIBRARY = "extra_fallback_core_library"
         private const val EXTRA_BIOS_DIR = "extra_bios_dir"
         private const val EXTRA_SAVES_DIR = "extra_saves_dir"
         private const val EXTRA_STATES_DIR = "extra_states_dir"
         private const val EXTRA_LOGS_DIR = "extra_logs_dir"
+
+        fun formatCoreDisplayName(coreLibrary: String): String {
+            return coreLibrary
+                .removePrefix("lib")
+                .removeSuffix("_libretro_android.so")
+                .replace("mame2003_plus", "MAME 2003+")
+                .replace("fbneo", "FBNeo")
+                .replace("snes9x", "Snes9x")
+                .replace("pcsx_rearmed", "PCSX-ReARMed")
+                .replace("genesis_plus_gx", "Genesis Plus GX")
+                .replace("mupen64plus_next_gles3", "Mupen64Plus")
+                .ifBlank { coreLibrary }
+        }
 
         fun createIntent(
             context: Context,
@@ -608,6 +664,7 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
             consoleId: String,
             gameTitle: String,
             coreLibrary: String,
+            fallbackCoreLibrary: String = "",
             biosDir: String,
             savesDir: String,
             statesDir: String,
@@ -618,6 +675,7 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                 putExtra(EXTRA_CONSOLE_ID, consoleId)
                 putExtra(EXTRA_GAME_TITLE, gameTitle)
                 putExtra(EXTRA_CORE_LIBRARY, coreLibrary)
+                putExtra(EXTRA_FALLBACK_CORE_LIBRARY, fallbackCoreLibrary)
                 putExtra(EXTRA_BIOS_DIR, biosDir)
                 putExtra(EXTRA_SAVES_DIR, savesDir)
                 putExtra(EXTRA_STATES_DIR, statesDir)
@@ -631,6 +689,8 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
 private fun PlayerOverlay(
     gameTitle: String,
     consoleId: String,
+    activeCoreName: String,
+    fallbackCoreName: String,
     profile: GamepadLayoutProfile,
     showTouchControls: Boolean,
     physicalGamepadConnected: Boolean,
@@ -651,6 +711,7 @@ private fun PlayerOverlay(
     onToggleHaptics: () -> Unit,
     onSelectVideoFilter: (VideoFilterOption) -> Unit,
     onToggleTouchControls: () -> Unit,
+    onSwitchCore: () -> Unit,
     onViewportChange: (RectF) -> Unit,
     onResetGame: () -> Unit,
     onSaveSlot: (Int) -> Unit,
@@ -666,8 +727,8 @@ private fun PlayerOverlay(
     LaunchedEffect(isLandscape, showTouchControls, firstFrameReady) {
         if (!firstFrameReady) return@LaunchedEffect
         val targetViewport = if (!isLandscape && showTouchControls) {
-            // En vertical con pad táctil: ubica el juego en la mitad superior sin taparlo con los dedos
-            RectF(0f, 0.11f, 1f, 0.58f)
+            // En vertical: pantalla limpia bajo la barra superior y completamente encima del gamepad + L/R
+            RectF(0f, 0.08f, 1f, 0.56f)
         } else {
             RectF(0f, 0f, 1f, 1f)
         }
@@ -729,7 +790,7 @@ private fun PlayerOverlay(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = consoleId.uppercase(),
+                        text = activeCoreName.ifBlank { consoleId.uppercase() },
                         color = NeonCyan,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold
@@ -798,6 +859,8 @@ private fun PlayerOverlay(
         if (menuOpen) {
             InGameQuickMenu(
                 gameTitle = gameTitle,
+                activeCoreName = activeCoreName,
+                fallbackCoreName = fallbackCoreName,
                 fastForward = fastForward,
                 audioEnabled = audioEnabled,
                 hapticsEnabled = hapticsEnabled,
@@ -813,6 +876,7 @@ private fun PlayerOverlay(
                 onToggleHaptics = onToggleHaptics,
                 onSelectVideoFilter = onSelectVideoFilter,
                 onToggleTouchControls = onToggleTouchControls,
+                onSwitchCore = onSwitchCore,
                 onResetGame = onResetGame,
                 onSaveSlot = onSaveSlot,
                 onLoadSlot = onLoadSlot,
@@ -846,13 +910,20 @@ private fun VirtualGamepadOverlay(
             .fillMaxSize()
             .padding(horizontal = if (isLandscape) 20.dp else 16.dp, vertical = 12.dp)
     ) {
-        // Botones L / R superiores
+        // Botones L / R: en horizontal arriba en las esquinas; en vertical justo sobre el pad para no tapar el juego ni HIGH SCORE
         if (profile.showShoulders) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .align(Alignment.TopCenter)
-                    .padding(top = if (isLandscape) 10.dp else 54.dp),
+                modifier = if (isLandscape) {
+                    Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.TopCenter)
+                        .padding(top = 10.dp)
+                } else {
+                    Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 204.dp)
+                },
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1183,6 +1254,8 @@ private fun PillTouchButton(
 @Composable
 private fun InGameQuickMenu(
     gameTitle: String,
+    activeCoreName: String,
+    fallbackCoreName: String,
     fastForward: Boolean,
     audioEnabled: Boolean,
     hapticsEnabled: Boolean,
@@ -1198,6 +1271,7 @@ private fun InGameQuickMenu(
     onToggleHaptics: () -> Unit,
     onSelectVideoFilter: (VideoFilterOption) -> Unit,
     onToggleTouchControls: () -> Unit,
+    onSwitchCore: () -> Unit,
     onResetGame: () -> Unit,
     onSaveSlot: (Int) -> Unit,
     onLoadSlot: (Int) -> Unit,
@@ -1232,7 +1306,7 @@ private fun InGameQuickMenu(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("MENÚ EN PARTIDA", color = NeonMagenta, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                        Text("MENÚ EN PARTIDA · $activeCoreName", color = NeonMagenta, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                         Text(gameTitle, color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     IconButton(onClick = onResume) {
@@ -1412,6 +1486,21 @@ private fun InGameQuickMenu(
                         ) {
                             Text(opt.label, color = if (selected) NeonCyan else TextSecondary, fontSize = 11.sp)
                         }
+                    }
+                }
+
+                if (fallbackCoreName.isNotBlank()) {
+                    OutlinedButton(
+                        onClick = onSwitchCore,
+                        modifier = Modifier.fillMaxWidth(),
+                        border = BorderStroke(1.dp, NeonAmber.copy(alpha = 0.75f))
+                    ) {
+                        Text(
+                            "Cambiar core alternativo → $fallbackCoreName",
+                            color = NeonAmber,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
                 }
 

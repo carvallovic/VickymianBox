@@ -3,7 +3,7 @@
 Aplicación multiplataforma (**Windows portable** y **Android APK nativo en Kotlin/Jetpack Compose**) diseñada para explorar, descargar, organizar y **ejecutar juegos retro y modernos mediante emuladores nativos integrados**.
 
 > [!NOTE]
-> **Estado del proyecto:** pre-lanzamiento **`v0.1.0`** con la integración completa de emuladores nativos en **Android (`arm64-v8a`, `com.vickymianbox.app`)** y base/backend de emulación en **Windows x64** (la interfaz de escritorio de emuladores continuará en la siguiente versión).
+> **Estado del proyecto:** pre-lanzamiento **`v0.2.0`** con la integración completa de emuladores nativos en **Android (`arm64-v8a`, `com.vickymianbox.app`)** y base/backend de emulación en **Windows x64** (la interfaz de escritorio de emuladores continuará en la siguiente versión).
 
 ---
 
@@ -18,7 +18,7 @@ Aplicación multiplataforma (**Windows portable** y **Android APK nativo en Kotl
 5. **Integración de emuladores nativos:**
    - **Tabla declarativa compartida (`config/systems-runtime.json`):** asocia cada consola a su motor (`libretro` o `standalone_intent`/`standalone_exe`), core/paquete, extensiones soportadas, política de descompresión y BIOS con hash MD5.
    - **Biblioteca local y vista *Mis juegos*:** seguimiento automático de ROMs descargados (en `roms/<consola>/`), escaneo de carpetas locales/microSD (SAF), cambio automático de **`↓ Descargar` → `▶ Jugar`** y descompresión automática `.zip`/`.7z` con caché temporal LRU.
-   - **Motor Libretro integrado en Android (`LibretroDroid` + 12 cores `arm64-v8a`):** `PlayerActivity` nativa (OpenGL ES + Oboe), gamepad táctil adaptado por consola (con vibración háptica y ocultación automática al detectar mando Bluetooth/USB), menú rápido en partida, *saves* `.srm` en `saves/<consola>/` y 4 slots de *save states* con miniatura en `states/<consola>/`.
+   - **Motor Libretro integrado en Android (`LibretroDroid` + 13 cores `arm64-v8a`):** `PlayerActivity` nativa (OpenGL ES + Oboe), gamepad táctil adaptado por consola (con vibración háptica, `L`/`R` despejando el marcador en vertical y ocultación automática al detectar mando Bluetooth/USB), menú rápido en partida con cambio rápido de core alternativo (FBNeo ↔ MAME 2003+), *saves* `.srm` en `saves/<consola>/` y 4 slots de *save states* con miniatura en `states/<consola>/`.
    - **Gestor de BIOS y emuladores standalone en Android:** validador MD5 e importación de BIOS en Ajustes hacia `bios/<consola>/`, y lanzador por `Intent` para PS2 (NetherSX2), GameCube/Wii (Dolphin), 3DS (Azahar), PS Vita (Vita3K) y Switch (Eden/Citron).
    - **Backend de emuladores en Windows:** `emulator-runtime.cjs`, `LibretroRunner` (`*_libretro.dll`) y gestor portable `.exe` con verificación **SHA-256** (`standalone-emulator-manager.cjs`).
 

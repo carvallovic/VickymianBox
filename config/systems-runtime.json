@@ -483,8 +483,8 @@
       "bios": []
     },
     "fbneo": {
-      "name": "FinalBurn Neo",
-      "aliases": ["arcade", "mame", "cave"],
+      "name": "FinalBurn Neo / Arcade",
+      "aliases": ["arcade", "cave"],
       "storageFolder": "fbneo",
       "extensions": [".zip", ".7z"],
       "extractArchives": false,
@@ -492,12 +492,35 @@
       "android": {
         "engine": "libretro",
         "core": "fbneo",
+        "fallbackCore": "mame2003_plus",
         "coreLibrary": "libfbneo_libretro_android.so",
+        "fallbackCoreLibrary": "libmame2003_plus_libretro_android.so",
         "packagedInApk": true
       },
       "windows": {
         "engine": "libretro",
         "core": "fbneo"
+      },
+      "bios": []
+    },
+    "mame": {
+      "name": "MAME Arcade",
+      "aliases": ["mame2003", "mame2003plus"],
+      "storageFolder": "mame",
+      "extensions": [".zip", ".7z"],
+      "extractArchives": false,
+      "archiveExtensions": [".zip", ".7z"],
+      "android": {
+        "engine": "libretro",
+        "core": "mame2003_plus",
+        "fallbackCore": "fbneo",
+        "coreLibrary": "libmame2003_plus_libretro_android.so",
+        "fallbackCoreLibrary": "libfbneo_libretro_android.so",
+        "packagedInApk": true
+      },
+      "windows": {
+        "engine": "libretro",
+        "core": "mame2003_plus"
       },
       "bios": []
     },

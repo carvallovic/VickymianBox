@@ -55,6 +55,7 @@ class SystemRuntimeRegistryTest {
             "ps1" to "pcsx_rearmed",
             "psp" to "ppsspp",
             "fbneo" to "fbneo",
+            "mame" to "mame2003_plus",
             "neogeo" to "fbneo",
             "cps1" to "fbneo",
             "cps2" to "fbneo",

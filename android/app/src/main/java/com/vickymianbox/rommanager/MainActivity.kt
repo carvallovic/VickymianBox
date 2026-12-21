@@ -92,6 +92,7 @@ class MainActivity : ComponentActivity() {
             consoleId = plan.entry.consoleId,
             gameTitle = plan.entry.title,
             coreLibrary = coreLib,
+            fallbackCoreLibrary = plan.runtime?.spec?.android?.fallbackCoreLibrary.orEmpty(),
             biosDir = plan.biosDir.absolutePath,
             savesDir = plan.savesDir.absolutePath,
             statesDir = plan.statesDir.absolutePath,

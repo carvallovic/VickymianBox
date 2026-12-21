@@ -8,7 +8,7 @@ Documento base de decisiones técnicas para la integración de emuladores nativo
 
 - **Orden de implementación:** **Android primero** → **Windows después** (compartiendo el mismo esquema de sistemas, carpetas de partidas `.srm` y metadatos).
 - **ABI Android:** exclusivamente **`arm64-v8a`** (dispositivos Android modernos de 64 bits) para mantener el APK liviano incluyendo los cores nativos principales y `libtorrent4j`.
-- **Identidad independiente:** **VickymianBox** vivirá en su propio `applicationId` (por definir al compilar la primera build, ej. `com.vickymianbox.app`) y su propia llave de firma para poder coexistir instalado junto a `VickymianBox ROM Manager`.
+- **Identidad independiente:** **VickymianBox** usa el `applicationId` **`com.vickymianbox.app`**, keystore independiente (`build-data/vickymianbox-app-release.jks`) y canal de actualizaciones propio en R2 (`releases/vickymianbox/latest.json`) para coexistir instalado junto a `VickymianBox ROM Manager`.
 - **Almacenamiento modular compatible entre PC y Android:**
   - `roms/<consola>/`: biblioteca local de ROMs descargados o escaneados.
   - `bios/<consola>/`: archivos BIOS verificados por hash antes de lanzar.
@@ -54,9 +54,9 @@ Documento base de decisiones técnicas para la integración de emuladores nativo
 
 ---
 
-## 4. Hitos de implementación
+## 4. Hitos de implementación (Estado `v0.1.0`)
 
-1. **Hito 1 (Android — Base de ejecución):** `systems-runtime.json`, biblioteca local (`▶ Jugar` + pestaña/filtro **Mis juegos**), filtro `arm64-v8a` y extractor `.zip`/`.7z`.
-2. **Hito 2 (Android — Motor Libretro nativo):** integración de `LibretroDroid`, `PlayerActivity`, pack inicial de cores `arm64-v8a`, controles táctiles + mando físico, menú in-game, *saves* `.srm` y *save states*.
-3. **Hito 3 (Android — BIOS + Standalone):** gestor/validador de BIOS en Ajustes y lanzador por `Intent` para PS2, GC/Wii, 3DS, Vita y Switch.
-4. **Hito 4 (Windows — Emuladores):** portar biblioteca local + `LibretroRunner` + gestor de emuladores `.exe` portables con SHA-256.
+1. **Hito 1 (Android — Base de ejecución) ✅ Completado:** `config/systems-runtime.json`, almacenamiento modular (`roms/`, `bios/`, `saves/`, `states/`, `logs/`), biblioteca local (`▶ Jugar` + pestaña y filtro **Mis juegos**), filtro `arm64-v8a` y extractor automático `.zip`/`.7z` con caché temporal LRU para SAF y protección Zip Slip.
+2. **Hito 2 (Android — Motor Libretro nativo) ✅ Completado:** integración de `LibretroDroid 0.14.0`, `PlayerActivity` con `viewport` dinámico vertical/horizontal, descarga automatizada del pack de 12 cores `arm64-v8a` (`scripts/fetch-libretro-cores.cjs`), controles táctiles con háptica + auto-ocultamiento con mando físico, menú rápido in-game, guardado automático `.srm` y 4 slots de *save states* con miniatura.
+3. **Hito 3 (Android — BIOS + Standalone) ✅ Completado:** gestor y validador MD5 de BIOS en Ajustes con importación SAF hacia `bios/<consola>/`, y lanzador por `Intent` (`FileProvider`) para PS2 (NetherSX2), GC/Wii (Dolphin), 3DS (Azahar), PS Vita (Vita3K) y Switch (Eden/Citron) con guía de instalación si faltan.
+4. **Hito 4 (Windows — Emuladores) 🚧 Backend completado (UI pendiente):** portados el registro compartido `systems-runtime.json`, biblioteca local, validador BIOS, `LibretroRunner` (`*_libretro.dll`) y gestor portable `.exe` con verificación **SHA-256** (`src/emulator-runtime.cjs`, `src/libretro-runner.cjs`, `src/standalone-emulator-manager.cjs` + IPC). Pendiente conectar las vistas **Mis juegos**, **`▶ Jugar`** y el gestor de BIOS en `src/renderer.js` / `index.html`.

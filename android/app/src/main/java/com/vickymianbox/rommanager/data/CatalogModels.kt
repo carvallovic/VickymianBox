@@ -112,6 +112,8 @@ enum class DownloadStatus {
 @Serializable
 data class DownloadRecord(
     val id: String,
+    val gameId: String = "",
+    val consoleId: String = "",
     val name: String,
     val filename: String,
     val url: String,

@@ -1,0 +1,106 @@
+package com.vickymianbox.rommanager.emulator
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+class SystemRuntimeRegistryTest {
+    private fun loadRealRegistry(): SystemRuntimeRegistry {
+        val candidates = listOf(
+            File("../config/systems-runtime.json"),
+            File("../../config/systems-runtime.json"),
+            File("config/systems-runtime.json")
+        )
+        val file = candidates.firstOrNull { it.exists() }
+            ?: error("No se encontró config/systems-runtime.json desde ${File(".").absolutePath}")
+        return file.inputStream().use { SystemRuntimeRegistry.fromInputStream(it) }
+    }
+
+    @Test
+    fun loadsSharedManifestAndModularStorageLayout() {
+        val registry = loadRealRegistry()
+        assertEquals(1, registry.manifest.schemaVersion)
+        assertEquals("roms", registry.storageConfig.romsDir)
+        assertEquals("bios", registry.storageConfig.biosDir)
+        assertEquals("saves", registry.storageConfig.savesDir)
+        assertEquals("states", registry.storageConfig.statesDir)
+        assertEquals("logs", registry.storageConfig.logsDir)
+        assertTrue(registry.allSystems().size >= 25)
+    }
+
+    @Test
+    fun resolvesPackagedLibretroCoresAndAliases() {
+        val registry = loadRealRegistry()
+
+        val expectedLibretro = mapOf(
+            "nes" to "fceumm",
+            "snes" to "snes9x",
+            "gb" to "mgba",
+            "gameboy" to "mgba",
+            "gbc" to "mgba",
+            "gba" to "mgba",
+            "n64" to "mupen64plus_next_gles3",
+            "nds" to "melonds",
+            "ds" to "melonds",
+            "mastersystem" to "genesis_plus_gx",
+            "gamegear" to "genesis_plus_gx",
+            "megadrive" to "genesis_plus_gx",
+            "genesis" to "genesis_plus_gx",
+            "megacd" to "genesis_plus_gx",
+            "dreamcast" to "flycast",
+            "psx" to "pcsx_rearmed",
+            "ps1" to "pcsx_rearmed",
+            "psp" to "ppsspp",
+            "fbneo" to "fbneo",
+            "neogeo" to "fbneo",
+            "cps1" to "fbneo",
+            "cps2" to "fbneo",
+            "cps3" to "fbneo",
+            "arcade" to "fbneo",
+            "pcengine" to "mednafen_pce_fast",
+            "atari2600" to "stella"
+        )
+
+        for ((id, core) in expectedLibretro) {
+            val resolved = registry.resolve(id)
+            assertNotNull("Debe resolver sistema $id", resolved)
+            assertEquals("Motor libretro esperado para $id", AndroidEngineType.LIBRETRO, resolved!!.engineType)
+            assertEquals("Core esperado para $id", core, resolved.spec.android.core)
+            assertTrue("Core $core debe estar marcado packagedInApk", resolved.spec.android.packagedInApk)
+            assertTrue("coreLibrary debe terminar en _libretro_android.so", resolved.spec.android.coreLibrary.endsWith("_libretro_android.so"))
+        }
+
+        assertEquals("psx", registry.canonicalConsoleId("ps1"))
+        assertEquals("megadrive", registry.canonicalConsoleId("genesis"))
+        assertEquals("gamecube", registry.canonicalConsoleId("gc"))
+    }
+
+    @Test
+    fun resolvesStandaloneAndroidEmulatorsAndArchiveExtractionRules() {
+        val registry = loadRealRegistry()
+
+        for (id in listOf("ps2", "gamecube", "wii", "3ds", "psvita", "switch")) {
+            val resolved = registry.resolve(id)
+            assertNotNull("Debe resolver sistema standalone $id", resolved)
+            assertEquals(AndroidEngineType.STANDALONE_INTENT, resolved!!.engineType)
+            assertTrue(resolved.spec.android.packageNames.isNotEmpty())
+            assertTrue(resolved.spec.android.installUrl.startsWith("https://"))
+        }
+
+        val snes = registry.resolve("snes")!!
+        assertTrue(snes.shouldExtractArchive("Super Mario World.zip"))
+        assertTrue(snes.shouldExtractArchive("Super Mario World.7z"))
+        assertFalse(snes.shouldExtractArchive("Super Mario World.sfc"))
+
+        val fbneo = registry.resolve("fbneo")!!
+        assertFalse("Arcade/FBNeo debe conservar el .zip sin extraer", fbneo.shouldExtractArchive("mslug.zip"))
+        assertTrue(fbneo.isSupportedRomExtension("mslug.zip"))
+
+        val neogeo = registry.resolve("neogeo")!!
+        assertFalse("Neo Geo debe conservar el .zip sin extraer", neogeo.shouldExtractArchive("kof98.zip"))
+        assertTrue(neogeo.spec.bios.any { it.filename == "neogeo.zip" && it.required })
+    }
+}

@@ -1,0 +1,938 @@
+{
+  "schemaVersion": 1,
+  "storage": {
+    "romsDir": "roms",
+    "biosDir": "bios",
+    "savesDir": "saves",
+    "statesDir": "states",
+    "logsDir": "logs"
+  },
+  "systems": {
+    "nes": {
+      "name": "Nintendo Entertainment System",
+      "aliases": ["famicom", "nes3d"],
+      "storageFolder": "nes",
+      "extensions": [".nes", ".unf", ".unif"],
+      "extractArchives": true,
+      "archiveExtensions": [".zip", ".7z"],
+      "android": {
+        "engine": "libretro",
+        "core": "fceumm",
+        "coreLibrary": "libfceumm_libretro_android.so",
+        "packagedInApk": true
+      },
+      "windows": {
+        "engine": "libretro",
+        "core": "fceumm"
+      },
+      "bios": []
+    },
+    "fds": {
+      "name": "Famicom Disk System",
+      "aliases": [],
+      "storageFolder": "fds",
+      "extensions": [".fds"],
+      "extractArchives": true,
+      "archiveExtensions": [".zip", ".7z"],
+      "android": {
+        "engine": "libretro",
+        "core": "fceumm",
+        "coreLibrary": "libfceumm_libretro_android.so",
+        "packagedInApk": true
+      },
+      "windows": {
+        "engine": "libretro",
+        "core": "fceumm"
+      },
+      "bios": [
+        {
+          "filename": "disksys.rom",
+          "required": true,
+          "md5": "ca30b50f880eb660a320674ed365ef7a",
+          "description": "BIOS oficial de Famicom Disk System"
+        }
+      ]
+    },
+    "snes": {
+      "name": "Super Nintendo",
+      "aliases": ["sfc", "snes-msu1", "sufami", "satellaview"],
+      "storageFolder": "snes",
+      "extensions": [".sfc", ".smc", ".swc", ".fig", ".bs", ".st"],
+      "extractArchives": true,
+      "archiveExtensions": [".zip", ".7z"],
+      "android": {
+        "engine": "libretro",
+        "core": "snes9x",
+        "coreLibrary": "libsnes9x_libretro_android.so",
+        "packagedInApk": true
+      },
+      "windows": {
+        "engine": "libretro",
+        "core": "snes9x"
+      },
+      "bios": []
+    },
+    "gb": {
+      "name": "Game Boy",
+      "aliases": ["gameboy"],
+      "storageFolder": "gb",
+      "extensions": [".gb"],
+      "extractArchives": true,
+      "archiveExtensions": [".zip", ".7z"],
+      "android": {
+        "engine": "libretro",
+        "core": "mgba",
+        "coreLibrary": "libmgba_libretro_android.so",
+        "packagedInApk": true
+      },
+      "windows": {
+        "engine": "libretro",
+        "core": "mgba"
+      },
+      "bios": [
+        {
+          "filename": "gb_bios.bin",
+          "required": false,
+          "md5": "32fbbd84168d3482956eb3c5051637f5",
+          "description": "BIOS opcional de arranque Game Boy"
+        }
+      ]
+    },
+    "gbc": {
+      "name": "Game Boy Color",
+      "aliases": [],
+      "storageFolder": "gbc",
+      "extensions": [".gbc", ".gb"],
+      "extractArchives": true,
+      "archiveExtensions": [".zip", ".7z"],
+      "android": {
+        "engine": "libretro",
+        "core": "mgba",
+        "coreLibrary": "libmgba_libretro_android.so",
+        "packagedInApk": true
+      },
+      "windows": {
+        "engine": "libretro",
+        "core": "mgba"
+      },
+      "bios": [
+        {
+          "filename": "gbc_bios.bin",
+          "required": false,
+          "md5": "dbfce9db9deaa2567f6a84fde55f9680",
+          "description": "BIOS opcional de arranque Game Boy Color"
+        }
+      ]
+    },
+    "gba": {
+      "name": "Game Boy Advance",
+      "aliases": [],
+      "storageFolder": "gba",
+      "extensions": [".gba"],
+      "extractArchives": true,
+      "archiveExtensions": [".zip", ".7z"],
+      "android": {
+        "engine": "libretro",
+        "core": "mgba",
+        "coreLibrary": "libmgba_libretro_android.so",
+        "packagedInApk": true
+      },
+      "windows": {
+        "engine": "libretro",
+        "core": "mgba"
+      },
+      "bios": [
+        {
+          "filename": "gba_bios.bin",
+          "required": false,
+          "md5": "a860e8c0b6d573d191e4ec7db1b1e4f6",
+          "description": "BIOS opcional de Game Boy Advance (mGBA incluye HLE)"
+        }
+      ]
+    },
+    "n64": {
+      "name": "Nintendo 64",
+      "aliases": ["n64dd"],
+      "storageFolder": "n64",
+      "extensions": [".z64", ".n64", ".v64", ".ndd"],
+      "extractArchives": true,
+      "archiveExtensions": [".zip", ".7z"],
+      "android": {
+        "engine": "libretro",
+        "core": "mupen64plus_next_gles3",
+        "coreLibrary": "libmupen64plus_next_gles3_libretro_android.so",
+        "packagedInApk": true
+      },
+      "windows": {
+        "engine": "libretro",
+        "core": "mupen64plus_next"
+      },
+      "bios": []
+    },
+    "nds": {
+      "name": "Nintendo DS",
+      "aliases": ["ds", "dsi"],
+      "storageFolder": "nds",
+      "extensions": [".nds", ".dsi"],
+      "extractArchives": true,
+      "archiveExtensions": [".zip", ".7z"],
+      "android": {
+        "engine": "libretro",
+        "core": "melonds",
+        "coreLibrary": "libmelonds_libretro_android.so",
+        "packagedInApk": true
+      },
+      "windows": {
+        "engine": "libretro",
+        "core": "melonds"
+      },
+      "bios": [
+        {
+          "filename": "bios7.bin",
+          "required": false,
+          "md5": "df692a80a5b1bc90728bc3dfc76cd948",
+          "description": "BIOS ARM7 de Nintendo DS (recomendada)"
+        },
+        {
+          "filename": "bios9.bin",
+          "required": false,
+          "md5": "a392174eb3e572fed6447e956bde4b25",
+          "description": "BIOS ARM9 de Nintendo DS (recomendada)"
+        },
+        {
+          "filename": "firmware.bin",
+          "required": false,
+          "md5": "",
+          "description": "Firmware de Nintendo DS (opcional)"
+        }
+      ]
+    },
+    "mastersystem": {
+      "name": "Sega Master System",
+      "aliases": ["sms"],
+      "storageFolder": "mastersystem",
+      "extensions": [".sms", ".sg"],
+      "extractArchives": true,
+      "archiveExtensions": [".zip", ".7z"],
+      "android": {
+        "engine": "libretro",
+        "core": "genesis_plus_gx",
+        "coreLibrary": "libgenesis_plus_gx_libretro_android.so",
+        "packagedInApk": true
+      },
+      "windows": {
+        "engine": "libretro",
+        "core": "genesis_plus_gx"
+      },
+      "bios": []
+    },
+    "sg1000": {
+      "name": "Sega SG-1000",
+      "aliases": [],
+      "storageFolder": "sg1000",
+      "extensions": [".sg", ".sc"],
+      "extractArchives": true,
+      "archiveExtensions": [".zip", ".7z"],
+      "android": {
+        "engine": "libretro",
+        "core": "genesis_plus_gx",
+        "coreLibrary": "libgenesis_plus_gx_libretro_android.so",
+        "packagedInApk": true
+      },
+      "windows": {
+        "engine": "libretro",
+        "core": "genesis_plus_gx"
+      },
+      "bios": []
+    },
+    "gamegear": {
+      "name": "Sega Game Gear",
+      "aliases": ["gg"],
+      "storageFolder": "gamegear",
+      "extensions": [".gg"],
+      "extractArchives": true,
+      "archiveExtensions": [".zip", ".7z"],
+      "android": {
+        "engine": "libretro",
+        "core": "genesis_plus_gx",
+        "coreLibrary": "libgenesis_plus_gx_libretro_android.so",
+        "packagedInApk": true
+      },
+      "windows": {
+        "engine": "libretro",
+        "core": "genesis_plus_gx"
+      },
+      "bios": []
+    },
+    "megadrive": {
+      "name": "Sega Mega Drive / Genesis",
+      "aliases": ["genesis", "md", "megadrive-msu"],
+      "storageFolder": "megadrive",
+      "extensions": [".md", ".gen", ".smd", ".bin"],
+      "extractArchives": true,
+      "archiveExtensions": [".zip", ".7z"],
+      "android": {
+        "engine": "libretro",
+        "core": "genesis_plus_gx",
+        "coreLibrary": "libgenesis_plus_gx_libretro_android.so",
+        "packagedInApk": true
+      },
+      "windows": {
+        "engine": "libretro",
+        "core": "genesis_plus_gx"
+      },
+      "bios": []
+    },
+    "megacd": {
+      "name": "Sega CD / Mega-CD",
+      "aliases": ["segacd"],
+      "storageFolder": "megacd",
+      "extensions": [".chd", ".m3u", ".cue", ".iso", ".bin"],
+      "extractArchives": true,
+      "archiveExtensions": [".zip", ".7z"],
+      "android": {
+        "engine": "libretro",
+        "core": "genesis_plus_gx",
+        "coreLibrary": "libgenesis_plus_gx_libretro_android.so",
+        "packagedInApk": true
+      },
+      "windows": {
+        "engine": "libretro",
+        "core": "genesis_plus_gx"
+      },
+      "bios": [
+        {
+          "filename": "bios_CD_U.bin",
+          "required": true,
+          "md5": "2efd74e3232ff260e371b99f84024f7f",
+          "description": "BIOS Sega CD (USA)"
+        },
+        {
+          "filename": "bios_CD_E.bin",
+          "required": false,
+          "md5": "e66fa1dc5820d254611fdcdba0662372",
+          "description": "BIOS Mega-CD (Europa)"
+        },
+        {
+          "filename": "bios_CD_J.bin",
+          "required": false,
+          "md5": "278a9397d192149e84e820ac621a8edd",
+          "description": "BIOS Mega-CD (Japón)"
+        }
+      ]
+    },
+    "sega32x": {
+      "name": "Sega 32X",
+      "aliases": ["32x"],
+      "storageFolder": "sega32x",
+      "extensions": [".32x", ".md", ".bin"],
+      "extractArchives": true,
+      "archiveExtensions": [".zip", ".7z"],
+      "android": {
+        "engine": "libretro",
+        "core": "picodrive",
+        "coreLibrary": "libpicodrive_libretro_android.so",
+        "packagedInApk": false
+      },
+      "windows": {
+        "engine": "libretro",
+        "core": "picodrive"
+      },
+      "bios": []
+    },
+    "dreamcast": {
+      "name": "Sega Dreamcast",
+      "aliases": ["dc"],
+      "storageFolder": "dreamcast",
+      "extensions": [".chd", ".gdi", ".cdi", ".m3u", ".cue"],
+      "extractArchives": true,
+      "archiveExtensions": [".zip", ".7z"],
+      "android": {
+        "engine": "libretro",
+        "core": "flycast",
+        "coreLibrary": "libflycast_libretro_android.so",
+        "packagedInApk": true
+      },
+      "windows": {
+        "engine": "libretro",
+        "core": "flycast"
+      },
+      "bios": [
+        {
+          "filename": "dc_boot.bin",
+          "required": false,
+          "md5": "e10c53c2f8b90bab96ead2d368858623",
+          "description": "BIOS de Dreamcast (Flycast incluye HLE)"
+        },
+        {
+          "filename": "dc_flash.bin",
+          "required": false,
+          "md5": "",
+          "description": "Flash de configuración Dreamcast (opcional)"
+        }
+      ]
+    },
+    "naomi": {
+      "name": "Sega NAOMI",
+      "aliases": ["naomigd", "naomi2"],
+      "storageFolder": "naomi",
+      "extensions": [".zip", ".7z", ".lst", ".chd"],
+      "extractArchives": false,
+      "archiveExtensions": [".zip", ".7z"],
+      "android": {
+        "engine": "libretro",
+        "core": "flycast",
+        "coreLibrary": "libflycast_libretro_android.so",
+        "packagedInApk": true
+      },
+      "windows": {
+        "engine": "libretro",
+        "core": "flycast"
+      },
+      "bios": [
+        {
+          "filename": "naomi.zip",
+          "required": true,
+          "md5": "",
+          "description": "BIOS Arcade Sega NAOMI"
+        }
+      ]
+    },
+    "atomiswave": {
+      "name": "Sammy Atomiswave",
+      "aliases": [],
+      "storageFolder": "atomiswave",
+      "extensions": [".zip", ".7z", ".lst"],
+      "extractArchives": false,
+      "archiveExtensions": [".zip", ".7z"],
+      "android": {
+        "engine": "libretro",
+        "core": "flycast",
+        "coreLibrary": "libflycast_libretro_android.so",
+        "packagedInApk": true
+      },
+      "windows": {
+        "engine": "libretro",
+        "core": "flycast"
+      },
+      "bios": [
+        {
+          "filename": "awbios.zip",
+          "required": true,
+          "md5": "",
+          "description": "BIOS Arcade Atomiswave"
+        }
+      ]
+    },
+    "psx": {
+      "name": "PlayStation",
+      "aliases": ["ps1", "playstation"],
+      "storageFolder": "psx",
+      "extensions": [".chd", ".pbp", ".m3u", ".cue", ".bin", ".img", ".iso"],
+      "extractArchives": true,
+      "archiveExtensions": [".zip", ".7z"],
+      "android": {
+        "engine": "libretro",
+        "core": "pcsx_rearmed",
+        "fallbackCore": "swanstation",
+        "coreLibrary": "libpcsx_rearmed_libretro_android.so",
+        "packagedInApk": true
+      },
+      "windows": {
+        "engine": "libretro",
+        "core": "swanstation"
+      },
+      "bios": [
+        {
+          "filename": "scph5501.bin",
+          "required": false,
+          "md5": "490f666e1afb15b7362b406ed1cea246",
+          "description": "BIOS PlayStation USA (recomendada para máxima compatibilidad)"
+        },
+        {
+          "filename": "scph5502.bin",
+          "required": false,
+          "md5": "32736f17079d0b2b7024407c39bd3050",
+          "description": "BIOS PlayStation Europa (opcional)"
+        },
+        {
+          "filename": "scph5500.bin",
+          "required": false,
+          "md5": "8dd7d5296a650fac7319bce665a6a53c",
+          "description": "BIOS PlayStation Japón (opcional)"
+        }
+      ]
+    },
+    "psp": {
+      "name": "PlayStation Portable",
+      "aliases": [],
+      "storageFolder": "psp",
+      "extensions": [".iso", ".cso", ".pbp", ".chd"],
+      "extractArchives": true,
+      "archiveExtensions": [".zip", ".7z"],
+      "android": {
+        "engine": "libretro",
+        "core": "ppsspp",
+        "coreLibrary": "libppsspp_libretro_android.so",
+        "packagedInApk": true
+      },
+      "windows": {
+        "engine": "libretro",
+        "core": "ppsspp"
+      },
+      "bios": []
+    },
+    "fbneo": {
+      "name": "FinalBurn Neo",
+      "aliases": ["arcade", "mame", "cave"],
+      "storageFolder": "fbneo",
+      "extensions": [".zip", ".7z"],
+      "extractArchives": false,
+      "archiveExtensions": [".zip", ".7z"],
+      "android": {
+        "engine": "libretro",
+        "core": "fbneo",
+        "coreLibrary": "libfbneo_libretro_android.so",
+        "packagedInApk": true
+      },
+      "windows": {
+        "engine": "libretro",
+        "core": "fbneo"
+      },
+      "bios": []
+    },
+    "neogeo": {
+      "name": "SNK Neo Geo",
+      "aliases": ["neogeocd"],
+      "storageFolder": "neogeo",
+      "extensions": [".zip", ".7z"],
+      "extractArchives": false,
+      "archiveExtensions": [".zip", ".7z"],
+      "android": {
+        "engine": "libretro",
+        "core": "fbneo",
+        "coreLibrary": "libfbneo_libretro_android.so",
+        "packagedInApk": true
+      },
+      "windows": {
+        "engine": "libretro",
+        "core": "fbneo"
+      },
+      "bios": [
+        {
+          "filename": "neogeo.zip",
+          "required": true,
+          "md5": "",
+          "description": "BIOS Neo Geo MVS/AES"
+        }
+      ]
+    },
+    "cps1": {
+      "name": "Capcom Play System 1",
+      "aliases": [],
+      "storageFolder": "cps1",
+      "extensions": [".zip", ".7z"],
+      "extractArchives": false,
+      "archiveExtensions": [".zip", ".7z"],
+      "android": {
+        "engine": "libretro",
+        "core": "fbneo",
+        "coreLibrary": "libfbneo_libretro_android.so",
+        "packagedInApk": true
+      },
+      "windows": {
+        "engine": "libretro",
+        "core": "fbneo"
+      },
+      "bios": []
+    },
+    "cps2": {
+      "name": "Capcom Play System 2",
+      "aliases": [],
+      "storageFolder": "cps2",
+      "extensions": [".zip", ".7z"],
+      "extractArchives": false,
+      "archiveExtensions": [".zip", ".7z"],
+      "android": {
+        "engine": "libretro",
+        "core": "fbneo",
+        "coreLibrary": "libfbneo_libretro_android.so",
+        "packagedInApk": true
+      },
+      "windows": {
+        "engine": "libretro",
+        "core": "fbneo"
+      },
+      "bios": []
+    },
+    "cps3": {
+      "name": "Capcom Play System 3",
+      "aliases": [],
+      "storageFolder": "cps3",
+      "extensions": [".zip", ".7z"],
+      "extractArchives": false,
+      "archiveExtensions": [".zip", ".7z"],
+      "android": {
+        "engine": "libretro",
+        "core": "fbneo",
+        "coreLibrary": "libfbneo_libretro_android.so",
+        "packagedInApk": true
+      },
+      "windows": {
+        "engine": "libretro",
+        "core": "fbneo"
+      },
+      "bios": []
+    },
+    "pcengine": {
+      "name": "PC Engine / TurboGrafx-16",
+      "aliases": ["pce", "tg16"],
+      "storageFolder": "pcengine",
+      "extensions": [".pce", ".sgx"],
+      "extractArchives": true,
+      "archiveExtensions": [".zip", ".7z"],
+      "android": {
+        "engine": "libretro",
+        "core": "mednafen_pce_fast",
+        "coreLibrary": "libmednafen_pce_fast_libretro_android.so",
+        "packagedInApk": true
+      },
+      "windows": {
+        "engine": "libretro",
+        "core": "mednafen_pce_fast"
+      },
+      "bios": []
+    },
+    "pcenginecd": {
+      "name": "PC Engine CD / TurboGrafx-CD",
+      "aliases": ["pcecd"],
+      "storageFolder": "pcenginecd",
+      "extensions": [".chd", ".m3u", ".cue", ".ccd", ".pce"],
+      "extractArchives": true,
+      "archiveExtensions": [".zip", ".7z"],
+      "android": {
+        "engine": "libretro",
+        "core": "mednafen_pce_fast",
+        "coreLibrary": "libmednafen_pce_fast_libretro_android.so",
+        "packagedInApk": true
+      },
+      "windows": {
+        "engine": "libretro",
+        "core": "mednafen_pce_fast"
+      },
+      "bios": [
+        {
+          "filename": "syscard3.pce",
+          "required": true,
+          "md5": "38179df8f4ac870017db21ebcbf53114",
+          "description": "BIOS Super CD-ROM2 System v3.0"
+        }
+      ]
+    },
+    "atari2600": {
+      "name": "Atari 2600",
+      "aliases": ["2600"],
+      "storageFolder": "atari2600",
+      "extensions": [".a26", ".bin"],
+      "extractArchives": true,
+      "archiveExtensions": [".zip", ".7z"],
+      "android": {
+        "engine": "libretro",
+        "core": "stella",
+        "coreLibrary": "libstella_libretro_android.so",
+        "packagedInApk": true
+      },
+      "windows": {
+        "engine": "libretro",
+        "core": "stella"
+      },
+      "bios": []
+    },
+    "ps2": {
+      "name": "PlayStation 2",
+      "aliases": [],
+      "storageFolder": "ps2",
+      "extensions": [".chd", ".iso", ".cso", ".gz", ".bin"],
+      "extractArchives": true,
+      "archiveExtensions": [".zip", ".7z"],
+      "android": {
+        "engine": "standalone_intent",
+        "appName": "NetherSX2",
+        "packageNames": ["xyz.aethersx2.android"],
+        "activityClass": "xyz.aethersx2.android.EmulationActivity",
+        "installUrl": "https://github.com/Trixarian/NetherSX2-patch"
+      },
+      "windows": {
+        "engine": "standalone_exe",
+        "emulatorId": "pcsx2",
+        "appName": "PCSX2"
+      },
+      "bios": [
+        {
+          "filename": "ps2_bios.bin",
+          "required": true,
+          "md5": "",
+          "description": "BIOS de PlayStation 2 (ej. SCPH-39001 o SCPH-70012)"
+        }
+      ]
+    },
+    "gamecube": {
+      "name": "Nintendo GameCube",
+      "aliases": ["gc"],
+      "storageFolder": "gamecube",
+      "extensions": [".rvz", ".iso", ".gcm", ".ciso", ".gcz", ".dol", ".m3u"],
+      "extractArchives": true,
+      "archiveExtensions": [".zip", ".7z"],
+      "android": {
+        "engine": "standalone_intent",
+        "appName": "Dolphin Emulator",
+        "packageNames": ["org.dolphinemu.dolphinemu", "org.dolphinemu.dolphinemu.debug"],
+        "activityClass": "org.dolphinemu.dolphinemu.ui.main.MainActivity",
+        "installUrl": "https://dolphin-emu.org/download/"
+      },
+      "windows": {
+        "engine": "standalone_exe",
+        "emulatorId": "dolphin",
+        "appName": "Dolphin"
+      },
+      "bios": []
+    },
+    "wii": {
+      "name": "Nintendo Wii",
+      "aliases": ["wiiware"],
+      "storageFolder": "wii",
+      "extensions": [".rvz", ".wbfs", ".iso", ".ciso", ".gcz", ".wad", ".dol"],
+      "extractArchives": true,
+      "archiveExtensions": [".zip", ".7z"],
+      "android": {
+        "engine": "standalone_intent",
+        "appName": "Dolphin Emulator",
+        "packageNames": ["org.dolphinemu.dolphinemu", "org.dolphinemu.dolphinemu.debug"],
+        "activityClass": "org.dolphinemu.dolphinemu.ui.main.MainActivity",
+        "installUrl": "https://dolphin-emu.org/download/"
+      },
+      "windows": {
+        "engine": "standalone_exe",
+        "emulatorId": "dolphin",
+        "appName": "Dolphin"
+      },
+      "bios": []
+    },
+    "3ds": {
+      "name": "Nintendo 3DS",
+      "aliases": ["n3ds"],
+      "storageFolder": "3ds",
+      "extensions": [".3ds", ".cci", ".cxi", ".cia", ".app"],
+      "extractArchives": true,
+      "archiveExtensions": [".zip", ".7z"],
+      "android": {
+        "engine": "standalone_intent",
+        "appName": "Azahar",
+        "packageNames": [
+          "io.github.lime3ds.android",
+          "org.azahar_emu.azahar",
+          "org.citra.citra_emu"
+        ],
+        "activityClass": "org.citra.citra_emu.activities.EmulationActivity",
+        "installUrl": "https://azahar-emu.org/"
+      },
+      "windows": {
+        "engine": "standalone_exe",
+        "emulatorId": "azahar",
+        "appName": "Azahar"
+      },
+      "bios": []
+    },
+    "psvita": {
+      "name": "PlayStation Vita",
+      "aliases": ["vita"],
+      "storageFolder": "psvita",
+      "extensions": [".zip", ".vpk", ".pkg"],
+      "extractArchives": false,
+      "archiveExtensions": [".zip", ".7z"],
+      "android": {
+        "engine": "standalone_intent",
+        "appName": "Vita3K",
+        "packageNames": ["org.vita3k.emulator"],
+        "activityClass": "org.vita3k.emulator.Emulator",
+        "installUrl": "https://vita3k.org/"
+      },
+      "windows": {
+        "engine": "standalone_exe",
+        "emulatorId": "vita3k",
+        "appName": "Vita3K"
+      },
+      "bios": []
+    },
+    "switch": {
+      "name": "Nintendo Switch",
+      "aliases": ["nsw"],
+      "storageFolder": "switch",
+      "extensions": [".nsp", ".xci", ".nca", ".nro"],
+      "extractArchives": true,
+      "archiveExtensions": [".zip", ".7z"],
+      "android": {
+        "engine": "standalone_intent",
+        "appName": "Eden / Citron",
+        "packageNames": [
+          "dev.eden.eden_emulator",
+          "org.citron.citron_emu",
+          "org.yuzu.yuzu_emu"
+        ],
+        "activityClass": "org.yuzu.yuzu_emu.activities.EmulationActivity",
+        "installUrl": "https://eden-emu.dev/"
+      },
+      "windows": {
+        "engine": "standalone_exe",
+        "emulatorId": "ryujinx",
+        "appName": "Ryujinx"
+      },
+      "bios": []
+    },
+    "saturn": {
+      "name": "Sega Saturn",
+      "aliases": [],
+      "storageFolder": "saturn",
+      "extensions": [".chd", ".cue", ".iso", ".bin", ".m3u"],
+      "extractArchives": true,
+      "archiveExtensions": [".zip", ".7z"],
+      "android": {
+        "engine": "libretro",
+        "core": "yabasanshiro",
+        "coreLibrary": "libyabasanshiro_libretro_android.so",
+        "packagedInApk": false
+      },
+      "windows": {
+        "engine": "libretro",
+        "core": "mednafen_saturn"
+      },
+      "bios": [
+        {
+          "filename": "saturn_bios.bin",
+          "required": false,
+          "md5": "af5828fdff51384f99b3c4926be27762",
+          "description": "BIOS Sega Saturn"
+        }
+      ]
+    },
+    "wiiu": {
+      "name": "Nintendo Wii U",
+      "aliases": [],
+      "storageFolder": "wiiu",
+      "extensions": [".wua", ".wux", ".wud", ".rpx"],
+      "extractArchives": true,
+      "archiveExtensions": [".zip", ".7z"],
+      "android": {
+        "engine": "unsupported"
+      },
+      "windows": {
+        "engine": "standalone_exe",
+        "emulatorId": "cemu",
+        "appName": "Cemu"
+      },
+      "bios": []
+    },
+    "ps3": {
+      "name": "PlayStation 3",
+      "aliases": [],
+      "storageFolder": "ps3",
+      "extensions": [".iso", ".pkg", ".bin"],
+      "extractArchives": true,
+      "archiveExtensions": [".zip", ".7z"],
+      "android": {
+        "engine": "unsupported"
+      },
+      "windows": {
+        "engine": "standalone_exe",
+        "emulatorId": "rpcs3",
+        "appName": "RPCS3"
+      },
+      "bios": []
+    },
+    "ps4": {
+      "name": "PlayStation 4",
+      "aliases": [],
+      "storageFolder": "ps4",
+      "extensions": [".pkg"],
+      "extractArchives": true,
+      "archiveExtensions": [".zip", ".7z"],
+      "android": {
+        "engine": "unsupported"
+      },
+      "windows": {
+        "engine": "standalone_exe",
+        "emulatorId": "shadps4",
+        "appName": "shadPS4"
+      },
+      "bios": []
+    },
+    "xbox": {
+      "name": "Microsoft Xbox",
+      "aliases": [],
+      "storageFolder": "xbox",
+      "extensions": [".xiso", ".iso"],
+      "extractArchives": true,
+      "archiveExtensions": [".zip", ".7z"],
+      "android": {
+        "engine": "unsupported"
+      },
+      "windows": {
+        "engine": "standalone_exe",
+        "emulatorId": "xemu",
+        "appName": "xemu"
+      },
+      "bios": []
+    },
+    "xbox360": {
+      "name": "Microsoft Xbox 360",
+      "aliases": [],
+      "storageFolder": "xbox360",
+      "extensions": [".iso", ".xex", ".zar"],
+      "extractArchives": true,
+      "archiveExtensions": [".zip", ".7z"],
+      "android": {
+        "engine": "unsupported"
+      },
+      "windows": {
+        "engine": "standalone_exe",
+        "emulatorId": "xenia",
+        "appName": "Xenia"
+      },
+      "bios": []
+    },
+    "model2": {
+      "name": "Sega Model 2",
+      "aliases": [],
+      "storageFolder": "model2",
+      "extensions": [".zip"],
+      "extractArchives": false,
+      "archiveExtensions": [".zip"],
+      "android": {
+        "engine": "unsupported"
+      },
+      "windows": {
+        "engine": "standalone_exe",
+        "emulatorId": "model2",
+        "appName": "Model 2 Emulator"
+      },
+      "bios": []
+    },
+    "model3": {
+      "name": "Sega Model 3",
+      "aliases": [],
+      "storageFolder": "model3",
+      "extensions": [".zip"],
+      "extractArchives": false,
+      "archiveExtensions": [".zip"],
+      "android": {
+        "engine": "unsupported"
+      },
+      "windows": {
+        "engine": "standalone_exe",
+        "emulatorId": "supermodel",
+        "appName": "Supermodel"
+      },
+      "bios": []
+    }
+  }
+}

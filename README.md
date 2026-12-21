@@ -3,7 +3,7 @@
 Aplicación multiplataforma (**Windows portable** y **Android APK nativo en Kotlin/Jetpack Compose**) diseñada para explorar, descargar, organizar y **ejecutar juegos retro y modernos mediante emuladores nativos integrados**.
 
 > [!NOTE]
-> **Estado del proyecto:** fase inicial en desarrollo activo (sin *release* publicado aún). Este repositorio nace a partir de la base probada de catálogo, descargas y portadas de VickymianBox para evolucionar hacia una experiencia completa de **gestión + emulación nativa** tanto en Windows como en Android.
+> **Estado del proyecto:** pre-lanzamiento **`v0.1.0`** con la integración completa de emuladores nativos en **Android (`arm64-v8a`, `com.vickymianbox.app`)** y base/backend de emulación en **Windows x64** (la interfaz de escritorio de emuladores continuará en la siguiente versión).
 
 ---
 
@@ -15,18 +15,19 @@ Aplicación multiplataforma (**Windows portable** y **Android APK nativo en Kotl
 2. **Gestor de descargas HTTP y BitTorrent selectivo:** soporte para descargas directas y archivos individuales dentro de torrents multiparte, con pausa/reanudación, cálculo de velocidad real y tiempo estimado (ETA), tolerancia a cortes de luz y selección de carpeta (incluida microSD vía SAF en Android).
 3. **Portadas rápidas bajo demanda:** resolución directa en **Cloudflare R2** (`.webp` en O(1)), respaldo automático en **ScreenScraper** y búsqueda manual alternativa en **ScreenScraper**, **TheGamesDB** y **Libretro**.
 4. **Actualizaciones sin pérdida de datos:** verificación desde Cloudflare R2 conservando configuraciones, credenciales cifradas, favoritos, carátulas en caché y ROMs descargadas.
-5. **Integración de emuladores nativos *(en desarrollo)*:**
-   - Asociación de emuladores/núcleos nativos por consola en **Windows** y **Android**.
-   - Lanzamiento directo de ROMs descargados desde la biblioteca con un solo toque/clic (**Jugar**).
-   - Detección automática de juegos ya descargados y organización de bibliotecas locales, BIOS y partidas guardadas (*saves* / *save states*).
-   - Experiencia optimizada para teclado, mouse, pantalla táctil y mandos (*gamepads*).
+5. **Integración de emuladores nativos:**
+   - **Tabla declarativa compartida (`config/systems-runtime.json`):** asocia cada consola a su motor (`libretro` o `standalone_intent`/`standalone_exe`), core/paquete, extensiones soportadas, política de descompresión y BIOS con hash MD5.
+   - **Biblioteca local y vista *Mis juegos*:** seguimiento automático de ROMs descargados (en `roms/<consola>/`), escaneo de carpetas locales/microSD (SAF), cambio automático de **`↓ Descargar` → `▶ Jugar`** y descompresión automática `.zip`/`.7z` con caché temporal LRU.
+   - **Motor Libretro integrado en Android (`LibretroDroid` + 12 cores `arm64-v8a`):** `PlayerActivity` nativa (OpenGL ES + Oboe), gamepad táctil adaptado por consola (con vibración háptica y ocultación automática al detectar mando Bluetooth/USB), menú rápido en partida, *saves* `.srm` en `saves/<consola>/` y 4 slots de *save states* con miniatura en `states/<consola>/`.
+   - **Gestor de BIOS y emuladores standalone en Android:** validador MD5 e importación de BIOS en Ajustes hacia `bios/<consola>/`, y lanzador por `Intent` para PS2 (NetherSX2), GameCube/Wii (Dolphin), 3DS (Azahar), PS Vita (Vita3K) y Switch (Eden/Citron).
+   - **Backend de emuladores en Windows:** `emulator-runtime.cjs`, `LibretroRunner` (`*_libretro.dll`) y gestor portable `.exe` con verificación **SHA-256** (`standalone-emulator-manager.cjs`).
 
 ---
 
 ## Plataformas soportadas
 
 - **Windows (Electron portable x64):** ejecutable sin instalador, credenciales cifradas con `safeStorage` / DPAPI de Windows y datos locales en `%APPDATA%\VickymianBox`.
-- **Android (Kotlin + Jetpack Compose, Android 8.0+):** aplicación 100% nativa con Android Keystore, `OkHttp`, `libtorrent4j`, `ForegroundService` y almacenamiento en memoria interna o tarjeta microSD mediante *Storage Access Framework* (SAF).
+- **Android (Kotlin + Jetpack Compose, Android 8.0+, `arm64-v8a`, `com.vickymianbox.app`):** aplicación 100% nativa con Android Keystore, `OkHttp`, `libtorrent4j`, `LibretroDroid`, 12 cores Libretro `arm64-v8a`, extractor `.zip`/`.7z`, `ForegroundService` y almacenamiento en memoria interna o tarjeta microSD mediante *Storage Access Framework* (SAF). Convive instalada junto a `VickymianBox ROM Manager`.
 
 ---
 
@@ -73,10 +74,13 @@ Set-Location android
 ### Empaquetado (cuando se preparen versiones)
 
 ```powershell
+# Descargar cores oficiales Libretro arm64-v8a (opcional: dist:android lo ejecuta automáticamente)
+npm.cmd run fetch:cores
+
 # Windows portable (.exe)
 npm.cmd run dist:portable
 
-# Android APK firmado (.apk)
+# Android APK firmado arm64-v8a (.apk)
 npm.cmd run dist:android
 
 # Ambas plataformas (.exe + .apk en release\)
@@ -97,13 +101,16 @@ Todas las credenciales se almacenan cifradas en el equipo/dispositivo (`safeStor
 
 ## Estructura del proyecto
 
+- `config/systems-runtime.json`: tabla declarativa compartida (Android y Windows) de sistemas, cores Libretro, emuladores standalone, extensiones y BIOS con MD5.
 - `src/`: aplicación de escritorio Electron (**Windows**).
   - `src/main.cjs`, `src/preload.cjs`, `src/renderer.js`, `src/styles.css`
   - `src/catalog-vault.cjs` y `src/catalog-loader.cjs`: almacén binario cifrado AES-256-GCM + Brotli y carga bajo demanda.
   - `src/game-groups.cjs`: agrupación inteligente de versiones/regiones protegiendo secuelas.
   - `src/download.cjs`, `src/torrent-download.cjs`, `src/download-manager.cjs`: descargas HTTP y BitTorrent selectivas a prueba de fallos.
+  - `src/emulator-runtime.cjs`, `src/libretro-runner.cjs`, `src/standalone-emulator-manager.cjs`: registro de sistemas, biblioteca local, validador BIOS, `LibretroRunner` y gestor portable `.exe` con verificación SHA-256.
   - `src/archive-auth.cjs`, `src/artwork-store.cjs`, `src/auto-updater.cjs`, `src/user-data-migration.cjs`
-- `android/`: aplicación nativa de **Android** en **Kotlin + Jetpack Compose** (lectura aleatoria del mismo `catalogs.vmb`, Android Keystore, `OkHttp`, `libtorrent4j` selectivo, `ForegroundService`, verificación de actualizaciones y selector de carpeta SAF/microSD).
-- `scripts/`: compilación cifrada compartida (`pack-catalogs.cjs`), empaquetado firmado de Android (`build-android.cjs`) y publicación en Cloudflare R2 (`publish-update-r2.cjs`).
+- `android/`: aplicación nativa de **Android (`arm64-v8a`, `com.vickymianbox.app`)** en **Kotlin + Jetpack Compose** (lectura aleatoria de `catalogs.vmb`, Android Keystore, `OkHttp`, `libtorrent4j`, `LibretroDroid`, `PlayerActivity`, `RomExtractor` `.zip`/`.7z`, `LocalLibraryRepository`, `BiosManager`, `StandaloneEmulatorLauncher`, `ForegroundService`, actualizaciones R2 y selector SAF/microSD).
+- `scripts/`: compilación cifrada compartida (`pack-catalogs.cjs`), descarga de cores oficiales (`fetch-libretro-cores.cjs`), empaquetado firmado de Android (`build-android.cjs`) y publicación en Cloudflare R2 (`publish-update-r2.cjs`).
+- `docs/`: documentación técnica ([ARQUITECTURA_EMULADORES.md](docs/ARQUITECTURA_EMULADORES.md)).
 - `consolas/` y `assets/`: iconos de consolas e identidad visual de **VickymianBox**.
 - `test/`: pruebas unitarias y de integración (`node --test`).

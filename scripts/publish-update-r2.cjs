@@ -168,15 +168,15 @@ async function main() {
   const notesFile = getArg("--notes-file");
   const notes = notesFile
     ? (await fsp.readFile(notesFile, "utf8")).trim()
-    : (getArg("--notes") || `VickymianBox ROM Manager v${version}`);
+    : (getArg("--notes") || `VickymianBox v${version}`);
 
-  const winFilename = `VickymianBox ROM Manager ${version}.exe`;
-  const apkFilename = `VickymianBox ROM Manager ${version}.apk`;
+  const winFilename = `VickymianBox ${version}.exe`;
+  const apkFilename = `VickymianBox ${version}.apk`;
   const winPath = path.join(releaseDir, winFilename);
   const apkPath = path.join(releaseDir, apkFilename);
 
-  const winKey = `releases/VickymianBox-ROM-Manager-${version}.exe`;
-  const apkKey = `releases/VickymianBox-ROM-Manager-${version}.apk`;
+  const winKey = `releases/vickymianbox/VickymianBox-${version}.exe`;
+  const apkKey = `releases/vickymianbox/VickymianBox-${version}.apk`;
 
   const manifest = {
     version,
@@ -249,16 +249,16 @@ async function main() {
     });
   }
 
-  console.log("Publicando releases/latest.json en Cloudflare R2…");
+  console.log("Publicando releases/vickymianbox/latest.json en Cloudflare R2…");
   await uploadSmallViaWorker({
     workerUrl,
     secret,
-    key: "releases/latest.json",
+    key: "releases/vickymianbox/latest.json",
     body: manifestBuffer,
     contentType: "application/json; charset=utf-8",
     cacheControl: "no-cache, no-store, must-revalidate"
   });
-  console.log(`¡Actualización v${version} publicada en ${baseUrl}/releases/latest.json!`);
+  console.log(`¡Actualización v${version} publicada en ${baseUrl}/releases/vickymianbox/latest.json!`);
 }
 
 main().catch(error => {

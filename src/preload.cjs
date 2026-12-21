@@ -34,6 +34,10 @@ contextBridge.exposeInMainWorld("pixelVault", {
   checkForUpdate: () => ipcRenderer.invoke("update:check"),
   downloadUpdate: () => ipcRenderer.invoke("update:download"),
   applyUpdate: () => ipcRenderer.invoke("update:apply"),
+  listLocalRoms: () => ipcRenderer.invoke("emulator:list-local"),
+  scanLocalRoms: extraRoots => ipcRenderer.invoke("emulator:scan-local", extraRoots),
+  checkBiosStatus: consoleId => ipcRenderer.invoke("emulator:check-bios", consoleId),
+  launchEmulator: payload => ipcRenderer.invoke("emulator:launch", payload),
   onUpdateProgress: callback => {
     const listener = (_event, progress) => callback(progress);
     ipcRenderer.on("update:progress", listener);

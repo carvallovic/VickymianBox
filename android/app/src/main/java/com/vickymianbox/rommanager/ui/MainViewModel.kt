@@ -15,6 +15,17 @@ import com.vickymianbox.rommanager.data.DownloadRecord
 import com.vickymianbox.rommanager.data.GameEntry
 import com.vickymianbox.rommanager.data.GameGroup
 import com.vickymianbox.rommanager.data.ScreenScraperCredentials
+import com.vickymianbox.rommanager.emulator.AndroidEngineType
+import com.vickymianbox.rommanager.emulator.BiosManager
+import com.vickymianbox.rommanager.emulator.BiosRequirement
+import com.vickymianbox.rommanager.emulator.ConsoleBiosSummary
+import com.vickymianbox.rommanager.emulator.LocalLibraryIndex
+import com.vickymianbox.rommanager.emulator.LocalRomEntry
+import com.vickymianbox.rommanager.emulator.ResolvedSystemRuntime
+import com.vickymianbox.rommanager.emulator.RomLaunchPlan
+import com.vickymianbox.rommanager.emulator.RomPreparationStage
+import com.vickymianbox.rommanager.emulator.StandaloneEmulatorLauncher
+import com.vickymianbox.rommanager.emulator.StandaloneLaunchResult
 import com.vickymianbox.rommanager.update.AndroidArtifact
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -32,6 +43,7 @@ import java.util.Collections
 
 enum class AppTab {
     CONSOLES,
+    MY_GAMES,
     LIBRARY,
     DOWNLOADS,
     SETTINGS
@@ -39,6 +51,7 @@ enum class AppTab {
 
 enum class LibrarySubView(val label: String) {
     ALL("Todos"),
+    MY_GAMES("Mis juegos"),
     FAVORITES("Favoritos"),
     RECENT("Recientes")
 }
@@ -92,6 +105,21 @@ data class UpdateUiState(
     val isError: Boolean = false
 )
 
+data class LaunchUiState(
+    val active: Boolean = false,
+    val loading: Boolean = false,
+    val title: String = "",
+    val stageLabel: String = "",
+    val plan: RomLaunchPlan? = null,
+    val standaloneMissingApp: StandaloneLaunchResult.NotInstalled? = null,
+    val error: String = ""
+)
+
+data class PendingBiosImport(
+    val consoleFolder: String,
+    val requirement: BiosRequirement
+)
+
 data class MainUiState(
     val currentTab: AppTab = AppTab.CONSOLES,
     val consolesLoading: Boolean = true,
@@ -110,6 +138,11 @@ data class MainUiState(
     val filterOptions: FilterOptions = FilterOptions(),
     val sortOption: SortOption = SortOption.FEATURED,
     val favorites: Set<String> = emptySet(),
+    val localRoms: List<LocalRomEntry> = emptyList(),
+    val localScanBusy: Boolean = false,
+    val myGamesSearch: String = "",
+    val myGamesConsoleFilter: String = "",
+    val launchState: LaunchUiState = LaunchUiState(),
     val detailGroup: GameGroup? = null,
     val versionPickerGroup: GameGroup? = null,
     val manualArtwork: ManualArtworkUiState = ManualArtworkUiState(),
@@ -120,6 +153,11 @@ data class MainUiState(
     val screenScraperConfigured: Boolean = false,
     val theGamesDbConfigured: Boolean = false,
     val downloadFolderDisplay: String = "Descargas/VickymianBox (predeterminada)",
+    val localRomsFolderDisplay: String = "No configurada (usa carpeta de descargas + roms/)",
+    val localRomsFolderConfigured: Boolean = false,
+    val romCacheSizeBytes: Long = 0L,
+    val biosSummaries: List<ConsoleBiosSummary> = emptyList(),
+    val showBiosDialog: Boolean = false,
     val settingsBusy: Boolean = false,
     val update: UpdateUiState = UpdateUiState()
 )
@@ -130,10 +168,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val vault = app.vaultReader
     private val artwork = app.artworkRepository
     private val archiveAuth = app.archiveAuthClient
+    private val runtimeRegistry = app.systemRuntimeRegistry
+    private val storageLayout = app.storageLayout
+    private val localLibrary = app.localLibraryRepository
+    private val romExtractor = app.romExtractor
     private val downloadRepo = app.downloadRepository
     private val updateRepo = app.updateRepository
 
     val downloads: StateFlow<List<DownloadRecord>> = downloadRepo.downloads
+
+    private val _launchPlayer = MutableSharedFlow<RomLaunchPlan>(extraBufferCapacity = 2)
+    val launchPlayer: SharedFlow<RomLaunchPlan> = _launchPlayer.asSharedFlow()
+
+    private val _pickBiosFile = MutableSharedFlow<Unit>(extraBufferCapacity = 2)
+    val pickBiosFile: SharedFlow<Unit> = _pickBiosFile.asSharedFlow()
+
+    private var pendingBiosImport: PendingBiosImport? = null
+
+    @Volatile
+    private var localIndex: LocalLibraryIndex = localLibrary.buildIndex()
 
     private val _uiState = MutableStateFlow(MainUiState())
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
@@ -152,8 +205,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         loadSavedSettings()
+        observeLocalLibrary()
         loadConsoleIndex()
         checkForAppUpdate(silent = true)
+    }
+
+    private fun observeLocalLibrary() {
+        viewModelScope.launch {
+            localLibrary.entries.collect { entries ->
+                localIndex = localLibrary.buildIndex(entries)
+                _uiState.update { state ->
+                    val next = state.copy(
+                        localRoms = entries,
+                        romCacheSizeBytes = romExtractor.getCacheSizeBytes()
+                    )
+                    if (next.subView == LibrarySubView.MY_GAMES) {
+                        next.copy(filteredGroups = computeFilteredGroups(next))
+                    } else {
+                        next
+                    }
+                }
+            }
+        }
     }
 
     fun checkForAppUpdate(silent: Boolean = false) {
@@ -221,6 +294,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val tgdbKey = prefs.getTheGamesDbApiKey()
         val favorites = prefs.getFavorites()
         val folderDisplay = resolveDownloadFolderLabel(prefs.getDownloadTreeUri())
+        val localRomsUri = prefs.getLocalRomsTreeUri()
+        val localRomsDisplay = resolveLocalRomsFolderLabel(localRomsUri)
         _uiState.update {
             it.copy(
                 favorites = favorites,
@@ -230,7 +305,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 screenScraperUsername = ssCreds?.username.orEmpty(),
                 screenScraperConfigured = ssCreds != null,
                 theGamesDbConfigured = tgdbKey.isNotBlank(),
-                downloadFolderDisplay = folderDisplay
+                downloadFolderDisplay = folderDisplay,
+                localRomsFolderDisplay = localRomsDisplay,
+                localRomsFolderConfigured = !localRomsUri.isNullOrBlank(),
+                romCacheSizeBytes = romExtractor.getCacheSizeBytes(),
+                biosSummaries = BiosManager.listAllBiosStatuses(runtimeRegistry, storageLayout)
             )
         }
     }
@@ -241,6 +320,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val doc = DocumentFile.fromTreeUri(app, Uri.parse(uriString))
             doc?.name?.takeIf { it.isNotBlank() }?.let { "Carpeta personalizada: $it" }
         }.getOrNull() ?: "Carpeta personalizada seleccionada"
+    }
+
+    private fun resolveLocalRomsFolderLabel(uriString: String?): String {
+        if (uriString.isNullOrBlank()) return "No configurada (usa carpeta de descargas + roms/)"
+        return runCatching {
+            val doc = DocumentFile.fromTreeUri(app, Uri.parse(uriString))
+            doc?.name?.takeIf { it.isNotBlank() }?.let { "Carpeta local: $it" }
+        }.getOrNull() ?: "Carpeta local seleccionada"
     }
 
     fun loadConsoleIndex(force: Boolean = false) {
@@ -428,11 +515,303 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun applyUpdatedCover(groupId: String, coverPath: String) {
+        val group = _uiState.value.allGroups.firstOrNull { it.id == groupId }
+        if (group != null) {
+            localIndex.findForGroup(group)?.let { localEntry ->
+                localLibrary.updateEntryCover(localEntry.id, coverPath)
+            }
+        }
         _uiState.update { state ->
             val updatedAll = state.allGroups.map { if (it.id == groupId) it.copy(coverPath = coverPath) else it }
             val updatedFiltered = state.filteredGroups.map { if (it.id == groupId) it.copy(coverPath = coverPath) else it }
             val updatedDetail = state.detailGroup?.let { if (it.id == groupId) it.copy(coverPath = coverPath) else it }
             state.copy(allGroups = updatedAll, filteredGroups = updatedFiltered, detailGroup = updatedDetail)
+        }
+    }
+
+    fun resolveRuntime(consoleId: String): ResolvedSystemRuntime? {
+        return runtimeRegistry.resolve(consoleId)
+    }
+
+    fun findLocalRomForGroup(group: GameGroup): LocalRomEntry? {
+        return localIndex.findForGroup(group)
+    }
+
+    fun findLocalRomsForGroup(group: GameGroup): Map<String, LocalRomEntry> {
+        return localIndex.findAllForGroup(group)
+    }
+
+    fun countLocalGroupsInActiveConsole(groups: List<GameGroup>): Int {
+        return groups.count { localIndex.findForGroup(it) != null }
+    }
+
+    fun setMyGamesSearch(query: String) {
+        _uiState.update { it.copy(myGamesSearch = query) }
+    }
+
+    fun setMyGamesConsoleFilter(consoleId: String) {
+        _uiState.update { it.copy(myGamesConsoleFilter = consoleId) }
+    }
+
+    fun scanLocalLibrary(showMessage: Boolean = true) {
+        if (_uiState.value.localScanBusy) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(localScanBusy = true) }
+            try {
+                val summary = localLibrary.scanLocalFolders(
+                    downloadTreeUri = prefs.getDownloadTreeUri(),
+                    localRomsTreeUri = prefs.getLocalRomsTreeUri()
+                )
+                if (showMessage) {
+                    val msg = if (summary.addedCount > 0) {
+                        "Escaneo completado: ${summary.addedCount} nuevos ROMs (${summary.totalCount} en total)."
+                    } else {
+                        "Biblioteca local al día (${summary.totalCount} juegos)."
+                    }
+                    _messages.tryEmit(msg)
+                }
+            } catch (e: Exception) {
+                _messages.tryEmit(e.message ?: "No se pudieron escanear las carpetas locales.")
+            } finally {
+                _uiState.update { it.copy(localScanBusy = false) }
+            }
+        }
+    }
+
+    fun setLocalRomsFolderUri(uri: Uri?) {
+        prefs.saveLocalRomsTreeUri(uri?.toString())
+        val label = resolveLocalRomsFolderLabel(uri?.toString())
+        _uiState.update {
+            it.copy(
+                localRomsFolderDisplay = label,
+                localRomsFolderConfigured = uri != null
+            )
+        }
+        if (uri != null) {
+            scanLocalLibrary(showMessage = true)
+        } else {
+            _messages.tryEmit("Carpeta local opcional restablecida.")
+        }
+    }
+
+    fun clearRomExtractCache() {
+        viewModelScope.launch {
+            val freed = withContext(Dispatchers.IO) { romExtractor.clearCache() }
+            _uiState.update { it.copy(romCacheSizeBytes = romExtractor.getCacheSizeBytes()) }
+            _messages.tryEmit(
+                if (freed > 0L) "Caché liberada (${formatBytesEs(freed)})."
+                else "La caché temporal ya estaba vacía."
+            )
+        }
+    }
+
+    fun removeLocalRomEntry(entry: LocalRomEntry) {
+        localLibrary.removeEntry(entry.id)
+        _messages.tryEmit("${entry.title} quitado de Mis juegos.")
+    }
+
+    fun playGameGroup(group: GameGroup) {
+        val local = localIndex.findForGroup(group)
+        if (local == null) {
+            onDownloadGroupClicked(group)
+            return
+        }
+        if (group.coverPath != null && local.coverPath != group.coverPath) {
+            localLibrary.updateEntryCover(local.id, group.coverPath)
+        }
+        _uiState.update { it.copy(detailGroup = null, versionPickerGroup = null) }
+        playLocalRom(local)
+    }
+
+    fun playCompletedDownload(record: DownloadRecord) {
+        val entry = localLibrary.registerDownloadedRom(record)
+        if (entry == null) {
+            _messages.tryEmit("No se encontró el archivo descargado para ejecutar.")
+            return
+        }
+        playLocalRom(entry)
+    }
+
+    fun playLocalRom(entry: LocalRomEntry) {
+        _uiState.update {
+            it.copy(
+                detailGroup = null,
+                versionPickerGroup = null,
+                launchState = LaunchUiState(
+                    active = true,
+                    loading = true,
+                    title = entry.title,
+                    stageLabel = RomPreparationStage.CHECKING_CACHE.label
+                )
+            )
+        }
+        viewModelScope.launch {
+            try {
+                val plan = localLibrary.prepareRomForLaunch(entry) { stage ->
+                    _uiState.update { state ->
+                        state.copy(launchState = state.launchState.copy(stageLabel = stage.label))
+                    }
+                }
+                val runtime = plan.runtime
+                _uiState.update { state ->
+                    state.copy(
+                        romCacheSizeBytes = romExtractor.getCacheSizeBytes(),
+                        biosSummaries = BiosManager.listAllBiosStatuses(runtimeRegistry, storageLayout)
+                    )
+                }
+
+                when (runtime?.engineType) {
+                    AndroidEngineType.LIBRETRO -> {
+                        if (plan.missingRequiredBios.isEmpty()) {
+                            _uiState.update { it.copy(launchState = LaunchUiState()) }
+                            _launchPlayer.tryEmit(plan)
+                        } else {
+                            _uiState.update { state ->
+                                state.copy(
+                                    launchState = LaunchUiState(
+                                        active = true,
+                                        loading = false,
+                                        title = entry.title,
+                                        stageLabel = RomPreparationStage.READY.label,
+                                        plan = plan
+                                    )
+                                )
+                            }
+                        }
+                    }
+
+                    AndroidEngineType.STANDALONE_INTENT -> {
+                        when (val res = StandaloneEmulatorLauncher.launch(app, plan)) {
+                            is StandaloneLaunchResult.Launched -> {
+                                _uiState.update { it.copy(launchState = LaunchUiState()) }
+                                _messages.tryEmit("Abriendo en ${res.appName}…")
+                            }
+                            is StandaloneLaunchResult.NotInstalled -> {
+                                _uiState.update { state ->
+                                    state.copy(
+                                        launchState = LaunchUiState(
+                                            active = true,
+                                            loading = false,
+                                            title = entry.title,
+                                            stageLabel = RomPreparationStage.READY.label,
+                                            plan = plan,
+                                            standaloneMissingApp = res
+                                        )
+                                    )
+                                }
+                            }
+                            is StandaloneLaunchResult.Failed -> {
+                                _uiState.update { state ->
+                                    state.copy(
+                                        launchState = LaunchUiState(
+                                            active = true,
+                                            loading = false,
+                                            title = entry.title,
+                                            plan = plan,
+                                            error = res.message
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    else -> {
+                        _uiState.update { state ->
+                            state.copy(
+                                launchState = LaunchUiState(
+                                    active = true,
+                                    loading = false,
+                                    title = entry.title,
+                                    stageLabel = RomPreparationStage.READY.label,
+                                    plan = plan
+                                )
+                            )
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                _uiState.update { state ->
+                    state.copy(
+                        launchState = LaunchUiState(
+                            active = true,
+                            loading = false,
+                            title = entry.title,
+                            error = e.message ?: "No se pudo preparar el ROM para ejecutar."
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    fun forceLaunchPreparedLibretroPlan() {
+        val plan = _uiState.value.launchState.plan ?: return
+        _uiState.update { it.copy(launchState = LaunchUiState()) }
+        _launchPlayer.tryEmit(plan)
+    }
+
+    fun dismissLaunchDialog() {
+        _uiState.update { it.copy(launchState = LaunchUiState()) }
+    }
+
+    fun openBiosManager() {
+        refreshBiosSummaries()
+        _uiState.update { it.copy(launchState = LaunchUiState(), showBiosDialog = true) }
+    }
+
+    fun dismissBiosManager() {
+        _uiState.update { it.copy(showBiosDialog = false) }
+    }
+
+    fun refreshBiosSummaries() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val summaries = BiosManager.listAllBiosStatuses(runtimeRegistry, storageLayout)
+            _uiState.update { it.copy(biosSummaries = summaries) }
+        }
+    }
+
+    fun requestImportBios(consoleFolder: String, requirement: BiosRequirement) {
+        pendingBiosImport = PendingBiosImport(consoleFolder, requirement)
+        _pickBiosFile.tryEmit(Unit)
+    }
+
+    fun completeImportBios(uri: Uri?) {
+        val pending = pendingBiosImport ?: return
+        pendingBiosImport = null
+        if (uri == null) return
+
+        viewModelScope.launch {
+            try {
+                val res = BiosManager.importBiosFromUri(
+                    context = app,
+                    sourceUri = uri,
+                    consoleFolder = pending.consoleFolder,
+                    targetFilename = pending.requirement.filename,
+                    expectedMd5 = pending.requirement.md5,
+                    storageLayout = storageLayout
+                )
+                refreshBiosSummaries()
+                val msg = when {
+                    pending.requirement.md5.isBlank() -> "BIOS ${res.file.name} importada correctamente."
+                    res.md5Matches -> "BIOS ${res.file.name} verificada (MD5 correcto)."
+                    else -> "BIOS ${res.file.name} importada, pero su MD5 (${res.md5Actual.take(8)}…) no coincide con el esperado."
+                }
+                _messages.tryEmit(msg)
+            } catch (e: Exception) {
+                _messages.tryEmit(e.message ?: "No se pudo importar el archivo BIOS.")
+            }
+        }
+    }
+
+    fun deleteBiosFile(file: java.io.File) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val deleted = BiosManager.deleteBios(file)
+            if (deleted) {
+                val summaries = BiosManager.listAllBiosStatuses(runtimeRegistry, storageLayout)
+                _uiState.update { it.copy(biosSummaries = summaries) }
+                _messages.tryEmit("BIOS ${file.name} eliminada.")
+            }
         }
     }
 
@@ -688,6 +1067,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val matched = state.allGroups.filter { group ->
             val subOk = when (state.subView) {
                 LibrarySubView.ALL -> true
+                LibrarySubView.MY_GAMES -> localIndex.findForGroup(group) != null
                 LibrarySubView.FAVORITES -> group.variants.any { it.id in state.favorites }
                 LibrarySubView.RECENT -> group.variants.any { (it.yearInt ?: 0) >= 2021 }
             }

@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.VideogameAsset
 import androidx.compose.material3.AlertDialog
@@ -29,6 +30,7 @@ import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.NavigationBar
@@ -58,12 +60,17 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vickymianbox.rommanager.BuildConfig
 import com.vickymianbox.rommanager.data.DownloadRecord
+import com.vickymianbox.rommanager.emulator.AndroidEngineType
+import com.vickymianbox.rommanager.emulator.BiosRequirement
+import com.vickymianbox.rommanager.emulator.ConsoleBiosSummary
+import com.vickymianbox.rommanager.emulator.RomLaunchPlan
 import com.vickymianbox.rommanager.ui.theme.BgCard
 import com.vickymianbox.rommanager.ui.theme.BgCardElevated
 import com.vickymianbox.rommanager.ui.theme.BgDeep
 import com.vickymianbox.rommanager.ui.theme.BgSidebar
 import com.vickymianbox.rommanager.ui.theme.BorderSubtle
 import com.vickymianbox.rommanager.ui.theme.ErrorCoral
+import com.vickymianbox.rommanager.ui.theme.NeonAmber
 import com.vickymianbox.rommanager.ui.theme.NeonCyan
 import com.vickymianbox.rommanager.ui.theme.NeonEmerald
 import com.vickymianbox.rommanager.ui.theme.NeonMagenta
@@ -74,8 +81,12 @@ import com.vickymianbox.rommanager.ui.theme.TextSecondary
 fun VickymianBoxApp(
     viewModel: MainViewModel,
     onPickDownloadFolder: () -> Unit,
+    onPickLocalRomsFolder: () -> Unit,
+    onPickBiosFile: () -> Unit,
     onPickFolderForDownload: (Uri?) -> Unit,
     onOpenDownloadFolder: (DownloadRecord) -> Unit,
+    onLaunchLibretroPlayer: (RomLaunchPlan) -> Unit,
+    onOpenExternalUrl: (String) -> Unit,
     onOpenUpdateUrl: (String) -> Unit
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -84,6 +95,7 @@ fun VickymianBoxApp(
     val config = LocalConfiguration.current
     val useRail = config.screenWidthDp >= 700
     val activeDownloadCount = downloads.count { it.isActive }
+    val localGamesCount = state.localRoms.size
 
     LaunchedEffect(Unit) {
         viewModel.messages.collect { message ->
@@ -97,12 +109,25 @@ fun VickymianBoxApp(
         }
     }
 
+    LaunchedEffect(Unit) {
+        viewModel.launchPlayer.collect { plan ->
+            onLaunchLibretroPlayer(plan)
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.pickBiosFile.collect {
+            onPickBiosFile()
+        }
+    }
+
     BackHandler(enabled = state.currentTab != AppTab.CONSOLES) {
         viewModel.selectTab(AppTab.CONSOLES)
     }
 
     val navItems = buildList {
         add(Triple(AppTab.CONSOLES, "Consolas", Icons.Default.GridView))
+        add(Triple(AppTab.MY_GAMES, "Mis juegos", Icons.Default.SportsEsports))
         if (state.activeConsole != null) {
             add(Triple(AppTab.LIBRARY, state.activeConsole!!.name, Icons.Default.VideogameAsset))
         }
@@ -121,12 +146,18 @@ fun VickymianBoxApp(
                             selected = state.currentTab == tab,
                             onClick = { viewModel.selectTab(tab) },
                             icon = {
-                                if (tab == AppTab.DOWNLOADS && activeDownloadCount > 0) {
-                                    BadgedBox(badge = { Badge(containerColor = NeonMagenta) { Text("$activeDownloadCount") } }) {
-                                        Icon(icon, contentDescription = label)
+                                when {
+                                    tab == AppTab.DOWNLOADS && activeDownloadCount > 0 -> {
+                                        BadgedBox(badge = { Badge(containerColor = NeonMagenta) { Text("$activeDownloadCount") } }) {
+                                            Icon(icon, contentDescription = label)
+                                        }
                                     }
-                                } else {
-                                    Icon(icon, contentDescription = label)
+                                    tab == AppTab.MY_GAMES && localGamesCount > 0 -> {
+                                        BadgedBox(badge = { Badge(containerColor = NeonEmerald, contentColor = Color(0xFF052418)) { Text("$localGamesCount") } }) {
+                                            Icon(icon, contentDescription = label)
+                                        }
+                                    }
+                                    else -> Icon(icon, contentDescription = label)
                                 }
                             },
                             label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 11.sp) },
@@ -156,12 +187,18 @@ fun VickymianBoxApp(
                             selected = state.currentTab == tab,
                             onClick = { viewModel.selectTab(tab) },
                             icon = {
-                                if (tab == AppTab.DOWNLOADS && activeDownloadCount > 0) {
-                                    BadgedBox(badge = { Badge(containerColor = NeonMagenta) { Text("$activeDownloadCount") } }) {
-                                        Icon(icon, contentDescription = label)
+                                when {
+                                    tab == AppTab.DOWNLOADS && activeDownloadCount > 0 -> {
+                                        BadgedBox(badge = { Badge(containerColor = NeonMagenta) { Text("$activeDownloadCount") } }) {
+                                            Icon(icon, contentDescription = label)
+                                        }
                                     }
-                                } else {
-                                    Icon(icon, contentDescription = label)
+                                    tab == AppTab.MY_GAMES && localGamesCount > 0 -> {
+                                        BadgedBox(badge = { Badge(containerColor = NeonEmerald, contentColor = Color(0xFF052418)) { Text("$localGamesCount") } }) {
+                                            Icon(icon, contentDescription = label)
+                                        }
+                                    }
+                                    else -> Icon(icon, contentDescription = label)
                                 }
                             },
                             label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 11.sp) },
@@ -229,8 +266,23 @@ fun VickymianBoxApp(
                             onReload = { viewModel.loadConsoleIndex(force = true) }
                         )
 
+                        AppTab.MY_GAMES -> MyGamesScreen(
+                            state = state,
+                            resolveRuntime = viewModel::resolveRuntime,
+                            onSearchChange = viewModel::setMyGamesSearch,
+                            onConsoleFilterChange = viewModel::setMyGamesConsoleFilter,
+                            onScanNow = { viewModel.scanLocalLibrary(showMessage = true) },
+                            onPickLocalFolder = onPickLocalRomsFolder,
+                            onGoToConsoles = { viewModel.selectTab(AppTab.CONSOLES) },
+                            onPlayRom = viewModel::playLocalRom,
+                            onRemoveEntry = viewModel::removeLocalRomEntry
+                        )
+
                         AppTab.LIBRARY -> LibraryScreen(
                             state = state,
+                            localCountInConsole = viewModel.countLocalGroupsInActiveConsole(state.allGroups),
+                            findLocalRom = viewModel::findLocalRomForGroup,
+                            findLocalRomsForGroup = viewModel::findLocalRomsForGroup,
                             onBackToConsoles = { viewModel.selectTab(AppTab.CONSOLES) },
                             onSubViewChange = viewModel::setSubView,
                             onSearchChange = viewModel::setSearchQuery,
@@ -242,6 +294,8 @@ fun VickymianBoxApp(
                             onRequestAutoCover = viewModel::requestAutoCover,
                             onOpenDetails = viewModel::showDetails,
                             onDismissDetails = viewModel::dismissDetails,
+                            onPlayGroup = viewModel::playGameGroup,
+                            onPlayLocalRom = viewModel::playLocalRom,
                             onDownloadGroup = viewModel::onDownloadGroupClicked,
                             onDownloadVariant = viewModel::startDownload,
                             onDismissVersionPicker = viewModel::dismissVersionPicker,
@@ -257,6 +311,7 @@ fun VickymianBoxApp(
                             onPause = viewModel::pauseDownload,
                             onResume = viewModel::resumeDownload,
                             onCancel = viewModel::cancelDownload,
+                            onPlayCompleted = viewModel::playCompletedDownload,
                             onOpenFolder = onOpenDownloadFolder,
                             onClearFinished = viewModel::clearFinishedDownloads
                         )
@@ -267,6 +322,11 @@ fun VickymianBoxApp(
                             onOpenUpdateDialog = viewModel::openUpdateDialog,
                             onPickDownloadFolder = onPickDownloadFolder,
                             onResetDownloadFolder = { viewModel.setDownloadFolderUri(null) },
+                            onPickLocalRomsFolder = onPickLocalRomsFolder,
+                            onResetLocalRomsFolder = { viewModel.setLocalRomsFolderUri(null) },
+                            onScanLocalLibrary = { viewModel.scanLocalLibrary(showMessage = true) },
+                            onClearRomCache = viewModel::clearRomExtractCache,
+                            onOpenBiosManager = viewModel::openBiosManager,
                             onSaveArchive = viewModel::saveArchiveAccount,
                             onClearArchive = viewModel::clearArchiveAccount,
                             onSaveScreenScraper = viewModel::saveScreenScraperAccount,
@@ -365,4 +425,306 @@ fun VickymianBoxApp(
             }
         )
     }
+
+    if (state.launchState.active) {
+        LaunchPreparationDialog(
+            launch = state.launchState,
+            onDismiss = viewModel::dismissLaunchDialog,
+            onOpenBiosManager = viewModel::openBiosManager,
+            onForcePlayLibretro = viewModel::forceLaunchPreparedLibretroPlan,
+            onOpenInstallUrl = onOpenExternalUrl
+        )
+    }
+
+    if (state.showBiosDialog) {
+        BiosManagerDialog(
+            summaries = state.biosSummaries,
+            onImportBios = viewModel::requestImportBios,
+            onDeleteBios = viewModel::deleteBiosFile,
+            onDismiss = viewModel::dismissBiosManager
+        )
+    }
+}
+
+@Composable
+private fun LaunchPreparationDialog(
+    launch: LaunchUiState,
+    onDismiss: () -> Unit,
+    onOpenBiosManager: () -> Unit,
+    onForcePlayLibretro: () -> Unit,
+    onOpenInstallUrl: (String) -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = { if (!launch.loading) onDismiss() },
+        containerColor = BgCard,
+        title = {
+            Column {
+                val missingStandalone = launch.standaloneMissingApp
+                Text(
+                    text = when {
+                        launch.loading -> "PREPARANDO EJECUCIÓN"
+                        launch.error.isNotEmpty() -> "ERROR DE PREPARACIÓN"
+                        missingStandalone != null -> "EMULADOR EXTERNO NO INSTALADO"
+                        else -> "VERIFICACIÓN ANTES DE JUGAR"
+                    },
+                    color = when {
+                        launch.error.isNotEmpty() -> ErrorCoral
+                        missingStandalone != null -> NeonAmber
+                        else -> NeonEmerald
+                    },
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp
+                )
+                Text(
+                    text = launch.title,
+                    color = TextPrimary,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                when {
+                    launch.loading -> {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.padding(vertical = 8.dp)
+                        ) {
+                            CircularProgressIndicator(color = NeonEmerald)
+                            Text(launch.stageLabel, color = TextPrimary, fontSize = 13.sp)
+                        }
+                    }
+
+                    launch.standaloneMissingApp != null -> {
+                        val missing = launch.standaloneMissingApp
+                        Text(
+                            text = "Esta consola requiere el emulador dedicado ${missing.appName} instalado en Android.",
+                            color = TextPrimary,
+                            fontSize = 13.sp
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = "Una vez instalado ${missing.appName}, vuelve a tocar ▶ Jugar y VickymianBox abrirá este ROM directamente vía Intent.",
+                            color = TextSecondary,
+                            fontSize = 12.sp
+                        )
+                        if (missing.candidatePackages.isNotEmpty()) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = "Paquetes compatibles: ${missing.candidatePackages.joinToString(", ")}",
+                                color = TextSecondary,
+                                fontSize = 11.sp
+                            )
+                        }
+                    }
+
+                    launch.error.isNotEmpty() -> {
+                        Text(launch.error, color = ErrorCoral, fontSize = 13.sp)
+                    }
+
+                    launch.plan != null -> {
+                        val plan = launch.plan
+                        val runtime = plan.runtime
+                        val prep = plan.prepared
+
+                        Text(
+                            text = runtime?.runtimeBadgeLabel ?: "Sistema sin motor Android configurado",
+                            color = NeonCyan,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = "Archivo listo: ${prep.romFile.name} (${formatBytesEs(prep.sizeBytes)})",
+                            color = TextPrimary,
+                            fontSize = 12.sp
+                        )
+
+                        if (plan.missingRequiredBios.isNotEmpty()) {
+                            Spacer(Modifier.height(10.dp))
+                            Surface(
+                                color = Color(0xFF2B200E),
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, NeonAmber.copy(alpha = 0.65f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(10.dp)) {
+                                    Text(
+                                        text = "BIOS requeridas faltantes en bios/${plan.entry.consoleId}/:",
+                                        color = NeonAmber,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    plan.missingRequiredBios.forEach { bios ->
+                                        Text(
+                                            text = "• ${bios.requirement.filename} (${bios.requirement.description})",
+                                            color = TextPrimary,
+                                            fontSize = 11.sp
+                                        )
+                                    }
+                                }
+                            }
+                        } else if (runtime?.engineType == AndroidEngineType.UNSUPPORTED || runtime == null) {
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = "Este sistema está configurado para ejecución en Windows (PC) y no tiene motor Android asignado.",
+                                color = TextSecondary,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (!launch.loading) {
+                val missing = launch.standaloneMissingApp
+                val plan = launch.plan
+                when {
+                    missing != null && missing.installUrl.isNotBlank() -> {
+                        Button(
+                            onClick = {
+                                onDismiss()
+                                onOpenInstallUrl(missing.installUrl)
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = NeonAmber, contentColor = Color(0xFF1A1202))
+                        ) {
+                            Text("Instalar ${missing.appName}", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    plan != null && plan.runtime?.engineType == AndroidEngineType.LIBRETRO -> {
+                        Button(
+                            onClick = onOpenBiosManager,
+                            colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = Color(0xFF041320))
+                        ) {
+                            Text("Gestionar BIOS", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    else -> {
+                        Button(
+                            onClick = onDismiss,
+                            colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = Color(0xFF041320))
+                        ) {
+                            Text("Entendido", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        },
+        dismissButton = {
+            if (!launch.loading) {
+                val plan = launch.plan
+                Row {
+                    if (plan != null && plan.runtime?.engineType == AndroidEngineType.LIBRETRO && plan.missingRequiredBios.isNotEmpty()) {
+                        TextButton(onClick = onForcePlayLibretro) {
+                            Text("Jugar igualmente", color = NeonEmerald)
+                        }
+                    }
+                    TextButton(onClick = onDismiss) {
+                        Text("Cerrar", color = TextSecondary)
+                    }
+                }
+            }
+        }
+    )
+}
+
+@Composable
+private fun BiosManagerDialog(
+    summaries: List<ConsoleBiosSummary>,
+    onImportBios: (String, BiosRequirement) -> Unit,
+    onDeleteBios: (java.io.File) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = BgCard,
+        title = {
+            Column {
+                Text("VERIFICADOR MD5 · bios/<consola>/", color = NeonMagenta, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text("Gestor de BIOS", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                summaries.forEach { summary ->
+                    Surface(
+                        color = BgCardElevated,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, BorderSubtle),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "${summary.consoleName} (bios/${summary.storageFolder}/)",
+                                color = NeonCyan,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            summary.items.forEach { status ->
+                                val statusColor = when {
+                                    status.isReady -> NeonEmerald
+                                    status.exists && !status.md5Matches -> NeonAmber
+                                    status.requirement.required -> ErrorCoral
+                                    else -> TextSecondary
+                                }
+                                val statusText = when {
+                                    status.isReady && status.requirement.md5.isNotBlank() -> "Verificada (MD5 OK)"
+                                    status.isReady -> "Presente"
+                                    status.exists && !status.md5Matches -> "MD5 distinto (${status.md5Actual?.take(8)})"
+                                    status.requirement.required -> "Falta (requerida)"
+                                    else -> "Falta (opcional)"
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(status.requirement.filename, color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                        Text(statusText, color = statusColor, fontSize = 11.sp)
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        TextButton(
+                                            onClick = { onImportBios(summary.storageFolder, status.requirement) },
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                        ) {
+                                            Text(if (status.exists) "Reemplazar" else "Importar", color = NeonCyan, fontSize = 11.sp)
+                                        }
+                                        if (status.exists) {
+                                            TextButton(
+                                                onClick = { onDeleteBios(status.file) },
+                                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                                            ) {
+                                                Text("Quitar", color = ErrorCoral, fontSize = 11.sp)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onDismiss,
+                colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = Color(0xFF041320))
+            ) {
+                Text("Cerrar", fontWeight = FontWeight.Bold)
+            }
+        }
+    )
 }

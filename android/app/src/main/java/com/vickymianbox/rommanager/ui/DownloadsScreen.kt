@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -55,6 +56,7 @@ fun DownloadsScreen(
     onPause: (String) -> Unit,
     onResume: (String) -> Unit,
     onCancel: (String) -> Unit,
+    onPlayCompleted: (DownloadRecord) -> Unit,
     onOpenFolder: (DownloadRecord) -> Unit,
     onClearFinished: () -> Unit
 ) {
@@ -111,6 +113,7 @@ fun DownloadsScreen(
                         onPause = { onPause(item.id) },
                         onResume = { onResume(item.id) },
                         onCancel = { onCancel(item.id) },
+                        onPlay = { onPlayCompleted(item) },
                         onOpenFolder = { onOpenFolder(item) }
                     )
                 }
@@ -125,6 +128,7 @@ private fun DownloadItemCard(
     onPause: () -> Unit,
     onResume: () -> Unit,
     onCancel: () -> Unit,
+    onPlay: () -> Unit,
     onOpenFolder: () -> Unit
 ) {
     val isCompleted = item.status == DownloadStatus.COMPLETED
@@ -317,6 +321,22 @@ private fun DownloadItemCard(
                         Text("Descargar nuevamente", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 } else if (isCompleted) {
+                    Button(
+                        onClick = onPlay,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = NeonEmerald,
+                            contentColor = Color(0xFF052418)
+                        ),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.PlayArrow,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text("Jugar", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
                     OutlinedButton(
                         onClick = onOpenFolder,
                         border = BorderStroke(1.dp, NeonEmerald.copy(alpha = 0.7f)),

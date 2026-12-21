@@ -26,7 +26,9 @@ import java.util.concurrent.ConcurrentHashMap
 class DownloadRepository(
     private val context: Context,
     private val prefsStore: SecurePrefsStore,
-    private val archiveAuthClient: ArchiveAuthClient
+    private val archiveAuthClient: ArchiveAuthClient,
+    private val resolveConsoleFolder: (String) -> String? = { it.takeIf { s -> s.isNotBlank() } },
+    private val onDownloadCompleted: (DownloadRecord) -> Unit = {}
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val httpEngine = HttpDownloadEngine(archiveAuthClient)
@@ -118,6 +120,8 @@ class DownloadRepository(
         val resolvedTreeUri = targetTreeUri?.takeIf { it.isNotBlank() } ?: prefsStore.getDownloadTreeUri().orEmpty()
         val record = DownloadRecord(
             id = id,
+            gameId = game.id,
+            consoleId = game.consoleId,
             name = game.name.ifBlank { filename },
             filename = filename,
             url = url,
@@ -289,30 +293,32 @@ class DownloadRepository(
 
                 val latest = _downloads.value.firstOrNull { it.id == downloadId } ?: record
                 val finalSize = completedFile.length()
+                val consoleFolder = resolveConsoleFolder(latest.consoleId)
                 val commitResult = DestinationCommitter.commitFile(
                     context = context,
                     sourceFile = completedFile,
                     desiredFilename = latest.filename,
-                    safTreeUriString = latest.targetTreeUri.ifBlank { prefsStore.getDownloadTreeUri() }
+                    safTreeUriString = latest.targetTreeUri.ifBlank { prefsStore.getDownloadTreeUri() },
+                    consoleFolder = consoleFolder
                 )
                 if (latest.downloadType == DownloadType.TORRENT) {
                     torrentEngine.cleanupStaging(downloadId)
                 }
 
-                updateRecord(downloadId, persist = true) {
-                    it.copy(
-                        status = DownloadStatus.COMPLETED,
-                        downloadedBytes = finalSize,
-                        totalBytes = finalSize,
-                        downloadSpeed = 0L,
-                        etaSeconds = null,
-                        stalled = false,
-                        peers = 0,
-                        error = "",
-                        destinationDisplay = commitResult.displayPath,
-                        destinationUri = commitResult.destinationUri
-                    )
-                }
+                val completedRecord = latest.copy(
+                    status = DownloadStatus.COMPLETED,
+                    downloadedBytes = finalSize,
+                    totalBytes = finalSize,
+                    downloadSpeed = 0L,
+                    etaSeconds = null,
+                    stalled = false,
+                    peers = 0,
+                    error = "",
+                    destinationDisplay = commitResult.displayPath,
+                    destinationUri = commitResult.destinationUri
+                )
+                updateRecord(downloadId, persist = true) { completedRecord }
+                runCatching { onDownloadCompleted(completedRecord) }
             } catch (_: CancellationException) {
                 val reason = cancelReasons.remove(downloadId) ?: "pause"
                 val latest = _downloads.value.firstOrNull { it.id == downloadId }

@@ -7,8 +7,8 @@ const rootDir = path.join(__dirname, "..");
 const androidDir = path.join(rootDir, "android");
 const buildDataDir = path.join(rootDir, "build-data");
 const releaseDir = path.join(rootDir, "release");
-const keystorePath = path.join(buildDataDir, "vickymianbox-release.jks");
-const signingConfigPath = path.join(buildDataDir, "android-signing.json");
+const keystorePath = path.join(buildDataDir, "vickymianbox-app-release.jks");
+const signingConfigPath = path.join(buildDataDir, "android-app-signing.json");
 
 async function exists(targetPath) {
   try {
@@ -62,9 +62,9 @@ async function ensureReleaseKeystore() {
   }
 
   const password = crypto.randomBytes(18).toString("base64url");
-  const alias = "vickymianbox";
+  const alias = "vickymianbox_app";
   const keytool = await resolveKeytoolExecutable();
-  console.log("Generando keystore local de firma Android (se guarda fuera de Git en build-data/)...");
+  console.log("Generando keystore local independiente de VickymianBox Android (fuera de Git en build-data/)...");
   runOrThrow(keytool, [
     "-genkeypair",
     "-v",
@@ -76,7 +76,7 @@ async function ensureReleaseKeystore() {
     "-validity", "10000",
     "-storepass", password,
     "-keypass", password,
-    "-dname", "CN=VickymianBox ROM Manager, OU=App, O=VickymianBox, L=Santiago, S=RM, C=CL"
+    "-dname", "CN=VickymianBox, OU=App, O=VickymianBox, L=Santiago, S=RM, C=CL"
   ]);
 
   const config = {
@@ -107,13 +107,25 @@ async function syncBrandingResources() {
 async function main() {
   const args = new Set(process.argv.slice(2));
   const skipTests = args.has("--skip-tests");
+  const skipCores = args.has("--skip-cores");
+  const allowEmptyCatalogs = args.has("--allow-empty-catalogs");
   const pkg = JSON.parse(await fs.readFile(path.join(rootDir, "package.json"), "utf8"));
-  const version = pkg.version || "1.0.0";
+  const version = pkg.version || "0.1.0";
 
-  console.log(`Preparando catálogos cifrados y recursos para Android v${version}...`);
-  runOrThrow(process.execPath, [path.join(__dirname, "pack-catalogs.cjs"), "--reuse-if-missing"], {
-    cwd: rootDir
-  });
+  console.log(`Preparando recursos y emuladores para VickymianBox Android v${version} (arm64-v8a)...`);
+  if (!allowEmptyCatalogs) {
+    runOrThrow(process.execPath, [path.join(__dirname, "pack-catalogs.cjs"), "--reuse-if-missing"], {
+      cwd: rootDir
+    });
+  } else {
+    console.log("Aviso: compilando sin empaquetar catálogos locales (--allow-empty-catalogs).");
+  }
+
+  if (!skipCores) {
+    runOrThrow(process.execPath, [path.join(__dirname, "fetch-libretro-cores.cjs"), "--abi=arm64-v8a"], {
+      cwd: rootDir
+    });
+  }
   await syncBrandingResources();
 
   const sdkDir = await resolveAndroidSdkDir();
@@ -152,7 +164,7 @@ async function main() {
   }
 
   await fs.mkdir(releaseDir, { recursive: true });
-  const outputApk = path.join(releaseDir, `VickymianBox ROM Manager ${version}.apk`);
+  const outputApk = path.join(releaseDir, `VickymianBox ${version}.apk`);
   await fs.copyFile(builtApk, outputApk);
 
   const stat = await fs.stat(outputApk);

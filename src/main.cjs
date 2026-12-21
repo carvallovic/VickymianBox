@@ -14,6 +14,13 @@ const {
   downloadAndVerifyWindowsUpdate,
   launchPortableSwapAndRestart
 } = require("./auto-updater.cjs");
+const {
+  LocalLibraryStore,
+  SystemRuntimeRegistry,
+  VickymianStorageLayout
+} = require("./emulator-runtime.cjs");
+const { LibretroRunner } = require("./libretro-runner.cjs");
+const { StandaloneEmulatorManager } = require("./standalone-emulator-manager.cjs");
 
 const appDataDirectory = app.getPath("appData");
 const legacyUserDataDirectory = path.join(appDataDirectory, "pixel-vault-snes");
@@ -57,6 +64,11 @@ const consoleCatalogCache = new Map();
 let latestUpdateCheck = null;
 let downloadedUpdatePath = "";
 let updateDownloadController = null;
+let systemRuntimeRegistry = null;
+let emulatorStorageLayout = null;
+let localLibraryStore = null;
+let libretroRunner = null;
+let standaloneEmulatorManager = null;
 
 async function fileExists(targetPath) {
   try {
@@ -593,10 +605,62 @@ ipcMain.handle("update:apply", async () => {
   return { restarting: false, filePath: result.filePath };
 });
 
+ipcMain.handle("emulator:list-local", async () => {
+  if (!localLibraryStore) return [];
+  return localLibraryStore.entries;
+});
+
+ipcMain.handle("emulator:scan-local", async (_event, extraRoots = []) => {
+  if (!localLibraryStore) throw new Error("Biblioteca local no inicializada.");
+  return localLibraryStore.scanLocalFolders(Array.isArray(extraRoots) ? extraRoots : []);
+});
+
+ipcMain.handle("emulator:check-bios", async (_event, consoleId) => {
+  if (!systemRuntimeRegistry || !emulatorStorageLayout) return [];
+  if (consoleId) {
+    const runtime = systemRuntimeRegistry.resolve(consoleId);
+    return runtime ? emulatorStorageLayout.checkBiosStatus(runtime) : [];
+  }
+  const all = [];
+  for (const runtime of systemRuntimeRegistry.allSystems()) {
+    if (runtime.bios.length > 0) {
+      all.push({
+        consoleId: runtime.canonicalId,
+        consoleName: runtime.name,
+        items: await emulatorStorageLayout.checkBiosStatus(runtime)
+      });
+    }
+  }
+  return all;
+});
+
+ipcMain.handle("emulator:launch", async (_event, { consoleId, romPath, fullscreen = false } = {}) => {
+  if (!systemRuntimeRegistry || !libretroRunner || !standaloneEmulatorManager) {
+    throw new Error("Sistema de emulación no inicializado.");
+  }
+  const runtime = systemRuntimeRegistry.resolve(consoleId);
+  if (!runtime) throw new Error(`Consola no reconocida en systems-runtime.json: ${consoleId}`);
+  const winSpec = runtime.windows || {};
+  if (winSpec.engine === "libretro") {
+    return libretroRunner.launch({ runtime, romPath, fullscreen });
+  }
+  if (winSpec.engine === "standalone_exe" && winSpec.emulatorId) {
+    return standaloneEmulatorManager.launch({ emulatorId: winSpec.emulatorId, romPath });
+  }
+  throw new Error(`La consola ${runtime.name} no tiene motor Windows configurado.`);
+});
+
 app.whenReady().then(async () => {
   try {
     await migrateArtworkDirectory(legacyUserDataDirectory, userDataDirectory);
     await migrateArtworkDirectory(brandedUserDataDirectory, userDataDirectory);
+    systemRuntimeRegistry = await SystemRuntimeRegistry.fromFile();
+    emulatorStorageLayout = new VickymianStorageLayout(userDataDirectory, systemRuntimeRegistry.storageConfig);
+    await emulatorStorageLayout.ensureBaseDirectories();
+    localLibraryStore = new LocalLibraryStore(emulatorStorageLayout, systemRuntimeRegistry);
+    await localLibraryStore.load();
+    libretroRunner = new LibretroRunner({ storageLayout: emulatorStorageLayout });
+    standaloneEmulatorManager = new StandaloneEmulatorManager({ storageLayout: emulatorStorageLayout });
     artworkStore = new ArtworkStore(artworkDirectory);
     await artworkStore.initialize();
     try {

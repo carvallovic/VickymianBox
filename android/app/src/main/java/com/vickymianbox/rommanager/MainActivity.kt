@@ -16,6 +16,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.core.content.ContextCompat
 import com.vickymianbox.rommanager.data.DownloadRecord
+import com.vickymianbox.rommanager.emulator.RomLaunchPlan
+import com.vickymianbox.rommanager.player.PlayerActivity
 import com.vickymianbox.rommanager.ui.MainViewModel
 import com.vickymianbox.rommanager.ui.VickymianBoxApp
 import com.vickymianbox.rommanager.ui.theme.VickymianBoxTheme
@@ -30,6 +32,18 @@ class MainActivity : ComponentActivity() {
             runCatching { contentResolver.takePersistableUriPermission(uri, flags) }
             viewModel.setDownloadFolderUri(uri)
         }
+    }
+
+    private val localRomsFolderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            runCatching { contentResolver.takePersistableUriPermission(uri, flags) }
+            viewModel.setLocalRomsFolderUri(uri)
+        }
+    }
+
+    private val biosFilePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        viewModel.completeImportBios(uri)
     }
 
     private val downloadFolderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
@@ -53,11 +67,47 @@ class MainActivity : ComponentActivity() {
                 VickymianBoxApp(
                     viewModel = viewModel,
                     onPickDownloadFolder = { folderPicker.launch(null) },
+                    onPickLocalRomsFolder = { localRomsFolderPicker.launch(null) },
+                    onPickBiosFile = { biosFilePicker.launch(arrayOf("*/*")) },
                     onPickFolderForDownload = { initialUri -> downloadFolderPicker.launch(initialUri) },
                     onOpenDownloadFolder = ::openDownloadFolder,
+                    onLaunchLibretroPlayer = ::launchLibretroPlayer,
+                    onOpenExternalUrl = ::openExternalBrowserUrl,
                     onOpenUpdateUrl = ::openUpdateUrlInBrowser
                 )
             }
+        }
+    }
+
+    private fun launchLibretroPlayer(plan: RomLaunchPlan) {
+        val app = application as VickymianBoxApplication
+        val coreLib = plan.runtime?.spec?.android?.coreLibrary.orEmpty()
+        if (coreLib.isBlank()) {
+            Toast.makeText(this, "Esta consola no tiene un core Libretro asignado.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val intent = PlayerActivity.createIntent(
+            context = this,
+            romPath = plan.prepared.romFile.absolutePath,
+            consoleId = plan.entry.consoleId,
+            gameTitle = plan.entry.title,
+            coreLibrary = coreLib,
+            biosDir = plan.biosDir.absolutePath,
+            savesDir = plan.savesDir.absolutePath,
+            statesDir = plan.statesDir.absolutePath,
+            logsDir = app.storageLayout.logsDir.absolutePath
+        )
+        startActivity(intent)
+    }
+
+    private fun openExternalBrowserUrl(url: String) {
+        if (!url.startsWith("https://")) return
+        runCatching {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            })
+        }.onFailure { err ->
+            Toast.makeText(this, "No se pudo abrir el enlace: ${err.message}", Toast.LENGTH_LONG).show()
         }
     }
 

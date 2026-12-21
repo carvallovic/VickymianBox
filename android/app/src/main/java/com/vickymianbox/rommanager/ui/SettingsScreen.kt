@@ -51,6 +51,11 @@ fun SettingsScreen(
     onOpenUpdateDialog: () -> Unit,
     onPickDownloadFolder: () -> Unit,
     onResetDownloadFolder: () -> Unit,
+    onPickLocalRomsFolder: () -> Unit,
+    onResetLocalRomsFolder: () -> Unit,
+    onScanLocalLibrary: () -> Unit,
+    onClearRomCache: () -> Unit,
+    onOpenBiosManager: () -> Unit,
     onSaveArchive: (String, String, (Result<Unit>) -> Unit) -> Unit,
     onClearArchive: () -> Unit,
     onSaveScreenScraper: (ScreenScraperCredentials, (Result<Unit>) -> Unit) -> Unit,
@@ -95,11 +100,43 @@ fun SettingsScreen(
         SettingsCard(
             title = "Carpeta de descargas",
             subtitle = state.downloadFolderDisplay,
-            description = "Elige una carpeta en memoria interna o tarjeta microSD para guardar tus ROMs directamente.",
+            description = "Elige una carpeta en memoria interna o tarjeta microSD para guardar tus ROMs en estructura modular roms/<consola>/.",
             primaryLabel = "Elegir carpeta",
             onPrimary = onPickDownloadFolder,
             secondaryLabel = if (state.downloadFolderDisplay.startsWith("Carpeta personalizada")) "Usar predeterminada" else null,
             onSecondary = onResetDownloadFolder
+        )
+
+        SettingsCard(
+            title = "Biblioteca local de ROMs (opcional)",
+            subtitle = "${state.localRomsFolderDisplay} · ${state.localRoms.size} detectados",
+            subtitleColor = if (state.localRoms.isNotEmpty()) NeonEmerald else NeonCyan,
+            description = "Escanea una carpeta existente con subcarpetas por consola (roms/snes/, roms/gba/, etc.) para activar ▶ Jugar en tus ROMs locales.",
+            primaryLabel = if (state.localScanBusy) "Escaneando…" else "Escanear ahora",
+            onPrimary = onScanLocalLibrary,
+            secondaryLabel = if (state.localRomsFolderConfigured) "Quitar carpeta" else "Elegir carpeta",
+            onSecondary = if (state.localRomsFolderConfigured) onResetLocalRomsFolder else onPickLocalRomsFolder
+        )
+
+        SettingsCard(
+            title = "Caché temporal (.zip / .7z y microSD)",
+            subtitle = if (state.romCacheSizeBytes > 0L) "Uso actual: ${formatBytesEs(state.romCacheSizeBytes)}" else "Caché vacía",
+            subtitleColor = NeonCyan,
+            description = "Descomprime automáticamente ROMs .zip/.7z y prepara archivos de microSD (SAF) en ruta local directa para LibretroDroid (gestión LRU hasta 2 GB).",
+            primaryLabel = "Limpiar caché",
+            onPrimary = onClearRomCache
+        )
+
+        val totalBios = state.biosSummaries.sumOf { it.items.size }
+        val readyBios = state.biosSummaries.sumOf { summary -> summary.items.count { it.isReady } }
+        val requiredMissing = state.biosSummaries.sumOf { summary -> summary.items.count { it.requirement.required && !it.isReady } }
+        SettingsCard(
+            title = "Gestor y validador de BIOS",
+            subtitle = "$readyBios de $totalBios BIOS listas" + if (requiredMissing > 0) " · $requiredMissing requeridas faltantes" else " · Requeridas completas",
+            subtitleColor = if (requiredMissing == 0) NeonEmerald else NeonCyan,
+            description = "Verifica hash MD5 e importa archivos BIOS hacia bios/<consola>/ para PS1, Sega CD, FDS, Neo Geo, PC Engine CD, Dreamcast y PS2.",
+            primaryLabel = "Gestionar BIOS",
+            onPrimary = onOpenBiosManager
         )
 
         SettingsCard(

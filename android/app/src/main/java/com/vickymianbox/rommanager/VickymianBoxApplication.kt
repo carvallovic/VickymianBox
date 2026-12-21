@@ -7,6 +7,10 @@ import com.vickymianbox.rommanager.data.SecurePrefsStore
 import com.vickymianbox.rommanager.data.VaultKeyMaterial
 import com.vickymianbox.rommanager.download.ArchiveAuthClient
 import com.vickymianbox.rommanager.download.DownloadRepository
+import com.vickymianbox.rommanager.emulator.LocalLibraryRepository
+import com.vickymianbox.rommanager.emulator.RomExtractor
+import com.vickymianbox.rommanager.emulator.SystemRuntimeRegistry
+import com.vickymianbox.rommanager.emulator.VickymianStorageLayout
 import com.vickymianbox.rommanager.update.UpdateRepository
 
 class VickymianBoxApplication : Application() {
@@ -17,6 +21,14 @@ class VickymianBoxApplication : Application() {
     lateinit var artworkRepository: ArtworkRepository
         private set
     lateinit var archiveAuthClient: ArchiveAuthClient
+        private set
+    lateinit var systemRuntimeRegistry: SystemRuntimeRegistry
+        private set
+    lateinit var storageLayout: VickymianStorageLayout
+        private set
+    lateinit var romExtractor: RomExtractor
+        private set
+    lateinit var localLibraryRepository: LocalLibraryRepository
         private set
     lateinit var downloadRepository: DownloadRepository
         private set
@@ -32,7 +44,29 @@ class VickymianBoxApplication : Application() {
         )
         artworkRepository = ArtworkRepository(this)
         archiveAuthClient = ArchiveAuthClient()
-        downloadRepository = DownloadRepository(this, prefsStore, archiveAuthClient)
+        systemRuntimeRegistry = SystemRuntimeRegistry.fromAssets(this)
+        storageLayout = VickymianStorageLayout(this, systemRuntimeRegistry.storageConfig).apply {
+            ensureBaseDirectories()
+        }
+        romExtractor = RomExtractor(storageLayout.romExtractCacheDir)
+        localLibraryRepository = LocalLibraryRepository(
+            context = this,
+            runtimeRegistry = systemRuntimeRegistry,
+            storageLayout = storageLayout,
+            romExtractor = romExtractor
+        )
+        downloadRepository = DownloadRepository(
+            context = this,
+            prefsStore = prefsStore,
+            archiveAuthClient = archiveAuthClient,
+            resolveConsoleFolder = { consoleId ->
+                consoleId.takeIf { it.isNotBlank() }?.let { systemRuntimeRegistry.storageFolderFor(it) }
+            },
+            onDownloadCompleted = { completed ->
+                localLibraryRepository.registerDownloadedRom(completed)
+            }
+        )
+        localLibraryRepository.reconcileCompletedDownloads(downloadRepository.downloads.value)
         updateRepository = UpdateRepository()
     }
 }

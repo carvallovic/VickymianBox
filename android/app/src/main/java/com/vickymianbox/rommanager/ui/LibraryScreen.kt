@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.ImageSearch
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -76,6 +77,7 @@ import com.vickymianbox.rommanager.data.ArtworkCandidate
 import com.vickymianbox.rommanager.data.ArtworkProvider
 import com.vickymianbox.rommanager.data.GameEntry
 import com.vickymianbox.rommanager.data.GameGroup
+import com.vickymianbox.rommanager.emulator.LocalRomEntry
 import com.vickymianbox.rommanager.ui.theme.BgCard
 import com.vickymianbox.rommanager.ui.theme.BgCardElevated
 import com.vickymianbox.rommanager.ui.theme.BgDeep
@@ -83,6 +85,7 @@ import com.vickymianbox.rommanager.ui.theme.BorderSubtle
 import com.vickymianbox.rommanager.ui.theme.ErrorCoral
 import com.vickymianbox.rommanager.ui.theme.NeonAmber
 import com.vickymianbox.rommanager.ui.theme.NeonCyan
+import com.vickymianbox.rommanager.ui.theme.NeonEmerald
 import com.vickymianbox.rommanager.ui.theme.NeonMagenta
 import com.vickymianbox.rommanager.ui.theme.TextPrimary
 import com.vickymianbox.rommanager.ui.theme.TextSecondary
@@ -91,6 +94,9 @@ import java.io.File
 @Composable
 fun LibraryScreen(
     state: MainUiState,
+    localCountInConsole: Int,
+    findLocalRom: (GameGroup) -> LocalRomEntry?,
+    findLocalRomsForGroup: (GameGroup) -> Map<String, LocalRomEntry>,
     onBackToConsoles: () -> Unit,
     onSubViewChange: (LibrarySubView) -> Unit,
     onSearchChange: (String) -> Unit,
@@ -102,6 +108,8 @@ fun LibraryScreen(
     onRequestAutoCover: (GameGroup) -> Unit,
     onOpenDetails: (GameGroup) -> Unit,
     onDismissDetails: () -> Unit,
+    onPlayGroup: (GameGroup) -> Unit,
+    onPlayLocalRom: (LocalRomEntry) -> Unit,
     onDownloadGroup: (GameGroup) -> Unit,
     onDownloadVariant: (GameEntry) -> Unit,
     onDismissVersionPicker: () -> Unit,
@@ -174,24 +182,26 @@ fun LibraryScreen(
             }
         }
 
-        // Sub-vistas (Todos / Favoritos / Recientes)
-        Row(
+        // Sub-vistas (Todos / Mis juegos / Favoritos / Recientes)
+        LazyRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            LibrarySubView.entries.forEach { view ->
+            items(LibrarySubView.entries) { view ->
                 val count = when (view) {
                     LibrarySubView.ALL -> state.allGroups.size
+                    LibrarySubView.MY_GAMES -> localCountInConsole
                     LibrarySubView.FAVORITES -> state.allGroups.count { g -> g.variants.any { it.id in state.favorites } }
                     LibrarySubView.RECENT -> null
                 }
+                val isMyGames = view == LibrarySubView.MY_GAMES
                 FilterChip(
                     selected = state.subView == view,
                     onClick = { onSubViewChange(view) },
                     label = { Text(if (count != null) "${view.label} ($count)" else view.label, fontSize = 12.sp) },
                     colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = NeonCyan.copy(alpha = 0.2f),
-                        selectedLabelColor = NeonCyan,
+                        selectedContainerColor = if (isMyGames) NeonEmerald.copy(alpha = 0.2f) else NeonCyan.copy(alpha = 0.2f),
+                        selectedLabelColor = if (isMyGames) NeonEmerald else NeonCyan,
                         containerColor = BgCard,
                         labelColor = TextSecondary
                     )
@@ -280,11 +290,14 @@ fun LibraryScreen(
                             if (group.coverPath == null) onRequestAutoCover(group)
                         }
                         val isFav = group.variants.any { it.id in state.favorites }
+                        val localRom = findLocalRom(group)
                         GameGroupCard(
                             group = group,
                             isFavorite = isFav,
+                            localRom = localRom,
                             onToggleFavorite = { onToggleFavorite(group) },
                             onOpenDetails = { onOpenDetails(group) },
+                            onPlay = { onPlayGroup(group) },
                             onDownload = { onDownloadGroup(group) },
                             onChangeArtwork = { onOpenArtworkSearch(group) }
                         )
@@ -319,7 +332,9 @@ fun LibraryScreen(
     state.detailGroup?.let { group ->
         GameDetailDialog(
             group = group,
+            localRom = findLocalRom(group),
             onDismiss = onDismissDetails,
+            onPlay = { onPlayGroup(group) },
             onDownload = { onDownloadGroup(group) },
             onSearchArtwork = { onOpenArtworkSearch(group) }
         )
@@ -329,7 +344,9 @@ fun LibraryScreen(
     state.versionPickerGroup?.let { group ->
         VersionPickerDialog(
             group = group,
+            localRomsByVariantId = findLocalRomsForGroup(group),
             onDismiss = onDismissVersionPicker,
+            onPlayVariant = onPlayLocalRom,
             onSelectVariant = onDownloadVariant
         )
     }
@@ -447,17 +464,20 @@ private fun FilterSelectorChip(
 private fun GameGroupCard(
     group: GameGroup,
     isFavorite: Boolean,
+    localRom: LocalRomEntry?,
     onToggleFavorite: () -> Unit,
     onOpenDetails: () -> Unit,
+    onPlay: () -> Unit,
     onDownload: () -> Unit,
     onChangeArtwork: () -> Unit
 ) {
     val game = group.primary
+    val isInstalled = localRom != null
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         color = BgCard,
-        border = BorderStroke(1.dp, BorderSubtle)
+        border = BorderStroke(1.dp, if (isInstalled) NeonEmerald.copy(alpha = 0.55f) else BorderSubtle)
     ) {
         Column {
             // Cabecera de portada
@@ -549,6 +569,25 @@ private fun GameGroupCard(
                         )
                     }
                 }
+
+                if (isInstalled) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = Color(0xFF0A2A22).copy(alpha = 0.92f),
+                        border = BorderStroke(1.dp, NeonEmerald.copy(alpha = 0.7f)),
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(8.dp)
+                    ) {
+                        Text(
+                            text = "En biblioteca",
+                            color = NeonEmerald,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                        )
+                    }
+                }
             }
 
             Column(modifier = Modifier.padding(12.dp)) {
@@ -620,19 +659,35 @@ private fun GameGroupCard(
                     ) {
                         Text("Ver ficha", color = TextPrimary, fontSize = 12.sp)
                     }
-                    Button(
-                        onClick = onDownload,
-                        enabled = group.hasDownload,
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = NeonCyan,
-                            contentColor = Color(0xFF041320)
-                        ),
-                        contentPadding = PaddingValues(vertical = 8.dp)
-                    ) {
-                        Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Descargar", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    if (isInstalled) {
+                        Button(
+                            onClick = onPlay,
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = NeonEmerald,
+                                contentColor = Color(0xFF052418)
+                            ),
+                            contentPadding = PaddingValues(vertical = 8.dp)
+                        ) {
+                            Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Jugar", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    } else {
+                        Button(
+                            onClick = onDownload,
+                            enabled = group.hasDownload,
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = NeonCyan,
+                                contentColor = Color(0xFF041320)
+                            ),
+                            contentPadding = PaddingValues(vertical = 8.dp)
+                        ) {
+                            Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Descargar", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }
@@ -643,7 +698,9 @@ private fun GameGroupCard(
 @Composable
 private fun GameDetailDialog(
     group: GameGroup,
+    localRom: LocalRomEntry?,
     onDismiss: () -> Unit,
+    onPlay: () -> Unit,
     onDownload: () -> Unit,
     onSearchArtwork: () -> Unit
 ) {
@@ -681,6 +738,9 @@ private fun GameDetailDialog(
                 DetailRow("Jugadores", formatPlayersEs(game.players))
                 DetailRow("Idiomas", group.mergedLanguages.joinToString(", "))
                 DetailRow("Versiones disponibles", group.versionCount.toString())
+                if (localRom != null) {
+                    DetailRow("Archivo local", localRom.displayPath.ifBlank { localRom.filename })
+                }
                 if (group.versionCount == 1) {
                     DetailRow("Región", game.region)
                     DetailRow("Archivo", game.downloadFilename.ifBlank { game.file })
@@ -689,18 +749,34 @@ private fun GameDetailDialog(
             }
         },
         confirmButton = {
-            Button(
-                onClick = onDownload,
-                enabled = group.hasDownload,
-                colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = Color(0xFF041320))
-            ) {
-                Text(if (group.versionCount > 1) "Elegir versión (${group.versionCount})" else "Descargar", fontWeight = FontWeight.Bold)
+            if (localRom != null) {
+                Button(
+                    onClick = onPlay,
+                    colors = ButtonDefaults.buttonColors(containerColor = NeonEmerald, contentColor = Color(0xFF052418))
+                ) {
+                    Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Jugar", fontWeight = FontWeight.Bold)
+                }
+            } else {
+                Button(
+                    onClick = onDownload,
+                    enabled = group.hasDownload,
+                    colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = Color(0xFF041320))
+                ) {
+                    Text(if (group.versionCount > 1) "Elegir versión (${group.versionCount})" else "Descargar", fontWeight = FontWeight.Bold)
+                }
             }
         },
         dismissButton = {
             Row {
+                if (localRom != null && group.versionCount > 1 && group.hasDownload) {
+                    TextButton(onClick = onDownload) {
+                        Text("Versiones", color = NeonCyan)
+                    }
+                }
                 TextButton(onClick = onSearchArtwork) {
-                    Text(if (group.coverPath != null) "Cambiar portada" else "Buscar portada", color = NeonMagenta)
+                    Text(if (group.coverPath != null) "Portada" else "Buscar portada", color = NeonMagenta)
                 }
                 TextButton(onClick = onDismiss) {
                     Text("Cerrar", color = TextSecondary)
@@ -726,7 +802,9 @@ private fun DetailRow(label: String, value: String) {
 @Composable
 private fun VersionPickerDialog(
     group: GameGroup,
+    localRomsByVariantId: Map<String, LocalRomEntry>,
     onDismiss: () -> Unit,
+    onPlayVariant: (LocalRomEntry) -> Unit,
     onSelectVariant: (GameEntry) -> Unit
 ) {
     Dialog(
@@ -771,15 +849,19 @@ private fun VersionPickerDialog(
                         .weight(1f, fill = false)
                 ) {
                     items(group.variants, key = { it.id }) { variant ->
-                        val enabled = variant.url.isNotBlank() || variant.torrentUrl.isNotBlank()
+                        val localEntry = localRomsByVariantId[variant.id]
+                        val enabled = localEntry != null || variant.url.isNotBlank() || variant.torrentUrl.isNotBlank()
                         Surface(
                             shape = RoundedCornerShape(12.dp),
                             color = BgCardElevated,
-                            border = BorderStroke(1.dp, BorderSubtle),
+                            border = BorderStroke(1.dp, if (localEntry != null) NeonEmerald.copy(alpha = 0.55f) else BorderSubtle),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
-                                .clickable(enabled = enabled) { onSelectVariant(variant) }
+                                .clickable(enabled = enabled) {
+                                    if (localEntry != null) onPlayVariant(localEntry)
+                                    else onSelectVariant(variant)
+                                }
                         ) {
                             Row(
                                 modifier = Modifier
@@ -838,12 +920,33 @@ private fun VersionPickerDialog(
                                     }
                                 }
                                 Spacer(Modifier.width(10.dp))
-                                Icon(
-                                    imageVector = Icons.Default.Download,
-                                    contentDescription = "Descargar",
-                                    tint = if (enabled) NeonCyan else TextSecondary.copy(alpha = 0.4f),
-                                    modifier = Modifier.size(22.dp)
-                                )
+                                if (localEntry != null) {
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = NeonEmerald
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.PlayArrow,
+                                                contentDescription = "Jugar",
+                                                tint = Color(0xFF052418),
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(Modifier.width(2.dp))
+                                            Text("Jugar", color = Color(0xFF052418), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Default.Download,
+                                        contentDescription = "Descargar",
+                                        tint = if (enabled) NeonCyan else TextSecondary.copy(alpha = 0.4f),
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
                             }
                         }
                     }

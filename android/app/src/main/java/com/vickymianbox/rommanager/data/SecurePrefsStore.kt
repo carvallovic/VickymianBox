@@ -121,6 +121,16 @@ class SecurePrefsStore(context: Context) {
         }
     }
 
+    fun getLocalRomsTreeUri(): String? = prefs.getString(KEY_LOCAL_ROMS_TREE_URI, null)
+
+    fun saveLocalRomsTreeUri(uri: String?) {
+        if (uri.isNullOrBlank()) {
+            prefs.edit().remove(KEY_LOCAL_ROMS_TREE_URI).apply()
+        } else {
+            prefs.edit().putString(KEY_LOCAL_ROMS_TREE_URI, uri).apply()
+        }
+    }
+
     fun getDownloadQueue(): List<DownloadRecord> {
         val raw = prefs.getString(KEY_DOWNLOADS, null) ?: return emptyList()
         return runCatching { json.decodeFromString<List<DownloadRecord>>(raw) }.getOrDefault(emptyList())
@@ -138,6 +148,7 @@ class SecurePrefsStore(context: Context) {
         private const val KEY_SCREENSCRAPER = "enc_screenscraper_creds"
         private const val KEY_FAVORITES = "favorites_json"
         private const val KEY_DOWNLOAD_TREE_URI = "download_tree_uri"
+        private const val KEY_LOCAL_ROMS_TREE_URI = "local_roms_tree_uri"
         private const val KEY_DOWNLOADS = "downloads_queue_json"
     }
 }

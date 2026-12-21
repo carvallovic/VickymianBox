@@ -1,0 +1,133 @@
+package com.vickymianbox.rommanager.emulator
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class StorageDirConfig(
+    val romsDir: String = "roms",
+    val biosDir: String = "bios",
+    val savesDir: String = "saves",
+    val statesDir: String = "states",
+    val logsDir: String = "logs"
+)
+
+@Serializable
+data class BiosRequirement(
+    val filename: String,
+    val required: Boolean = true,
+    val md5: String = "",
+    val description: String = ""
+)
+
+@Serializable
+data class AndroidRuntimeSpec(
+    val engine: String = "unsupported",
+    val core: String = "",
+    val fallbackCore: String = "",
+    val coreLibrary: String = "",
+    val packagedInApk: Boolean = false,
+    val appName: String = "",
+    val packageNames: List<String> = emptyList(),
+    val activityClass: String = "",
+    val installUrl: String = ""
+)
+
+@Serializable
+data class WindowsRuntimeSpec(
+    val engine: String = "unsupported",
+    val core: String = "",
+    val emulatorId: String = "",
+    val appName: String = ""
+)
+
+@Serializable
+data class SystemRuntimeSpec(
+    val name: String,
+    val aliases: List<String> = emptyList(),
+    val storageFolder: String = "",
+    val extensions: List<String> = emptyList(),
+    val extractArchives: Boolean = true,
+    val archiveExtensions: List<String> = listOf(".zip", ".7z"),
+    val android: AndroidRuntimeSpec = AndroidRuntimeSpec(),
+    val windows: WindowsRuntimeSpec = WindowsRuntimeSpec(),
+    val bios: List<BiosRequirement> = emptyList()
+)
+
+@Serializable
+data class SystemsRuntimeManifest(
+    val schemaVersion: Int = 1,
+    val storage: StorageDirConfig = StorageDirConfig(),
+    val systems: Map<String, SystemRuntimeSpec> = emptyMap()
+)
+
+enum class AndroidEngineType {
+    LIBRETRO,
+    STANDALONE_INTENT,
+    UNSUPPORTED
+}
+
+data class ResolvedSystemRuntime(
+    val canonicalId: String,
+    val spec: SystemRuntimeSpec
+) {
+    val name: String
+        get() = spec.name
+
+    val storageFolder: String
+        get() = spec.storageFolder.ifBlank { canonicalId }
+
+    val engineType: AndroidEngineType
+        get() = when (spec.android.engine.lowercase()) {
+            "libretro" -> AndroidEngineType.LIBRETRO
+            "standalone_intent" -> AndroidEngineType.STANDALONE_INTENT
+            else -> AndroidEngineType.UNSUPPORTED
+        }
+
+    val normalizedExtensions: List<String> = spec.extensions.map { normalizeExt(it) }
+    val normalizedArchiveExtensions: List<String> = spec.archiveExtensions.map { normalizeExt(it) }
+
+    val runtimeBadgeLabel: String
+        get() = when (engineType) {
+            AndroidEngineType.LIBRETRO -> "Libretro · ${spec.android.core}"
+            AndroidEngineType.STANDALONE_INTENT -> "Externo · ${spec.android.appName.ifBlank { "App dedicada" }}"
+            AndroidEngineType.UNSUPPORTED -> "Solo PC"
+        }
+
+    fun isArchiveFile(filename: String): Boolean {
+        val ext = extractExtension(filename)
+        return ext.isNotEmpty() && ext in normalizedArchiveExtensions
+    }
+
+    fun shouldExtractArchive(filename: String): Boolean {
+        return spec.extractArchives && isArchiveFile(filename)
+    }
+
+    fun isSupportedRomExtension(filename: String): Boolean {
+        val ext = extractExtension(filename)
+        return ext.isNotEmpty() && ext in normalizedExtensions
+    }
+
+    fun isRecognizedFile(filename: String): Boolean {
+        return isSupportedRomExtension(filename) || isArchiveFile(filename)
+    }
+
+    fun extensionPriority(filename: String): Int {
+        val ext = extractExtension(filename)
+        val idx = normalizedExtensions.indexOf(ext)
+        return if (idx >= 0) idx else Int.MAX_VALUE
+    }
+
+    companion object {
+        fun normalizeExt(ext: String): String {
+            val cleaned = ext.trim().lowercase()
+            return if (cleaned.isEmpty() || cleaned.startsWith(".")) cleaned else ".$cleaned"
+        }
+
+        fun extractExtension(filename: String): String {
+            val base = filename.substringAfterLast('/').substringAfterLast('\\')
+            val dot = base.lastIndexOf('.')
+            if (dot <= 0 || dot == base.lastIndex) return ""
+            return base.substring(dot).lowercase()
+        }
+    }
+}

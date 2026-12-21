@@ -84,7 +84,7 @@ class UpdateRepository(
 
     companion object {
         const val DEFAULT_UPDATE_MANIFEST_URL =
-            "https://pub-e9749ef4f3cc4f61b25e73a026b3d9b5.r2.dev/releases/latest.json"
+            "https://pub-e9749ef4f3cc4f61b25e73a026b3d9b5.r2.dev/releases/vickymianbox/latest.json"
         private val SHA256_REGEX = Regex("^[a-f0-9]{64}$")
 
         fun compareSemver(a: String, b: String): Int {

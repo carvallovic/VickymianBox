@@ -43,7 +43,8 @@ class ArtworkRepository(
     private val httpClient: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(25, TimeUnit.SECONDS)
-        .build()
+        .build(),
+    private val cloudflareCoversBaseUrl: String = DEFAULT_CLOUDFLARE_COVERS_BASE_URL
 ) {
     @Serializable
     private data class StoredState(
@@ -117,17 +118,29 @@ class ArtworkRepository(
 
         var hadTransientFailure = false
 
-        // 1.ª opción automática: Libretro
-        val libretroMatches = try {
-            searchLibretro(game, game.name, refresh = false).results
-        } catch (_: Exception) {
-            hadTransientFailure = true
-            emptyList()
-        }
-        if (libretroMatches.isNotEmpty()) {
-            val saved = runCatching { saveCover(game, libretroMatches.first()) }.getOrNull()
-            if (saved != null) return@withContext saved
-            hadTransientFailure = true
+        // 1.ª opción automática: Cloudflare R2 por hash exacto `img` (reemplaza a Libretro)
+        if (cloudflareCoversBaseUrl.isNotBlank()) {
+            val r2Url = buildCloudflareCoverUrl(cloudflareCoversBaseUrl, game)
+            if (r2Url != null) {
+                try {
+                    val saved = downloadAndSaveDirectCover(game, r2Url)
+                    if (saved != null) return@withContext saved
+                } catch (_: Exception) {
+                    hadTransientFailure = true
+                }
+            }
+        } else {
+            val libretroMatches = try {
+                searchLibretro(game, game.name, refresh = false).results
+            } catch (_: Exception) {
+                hadTransientFailure = true
+                emptyList()
+            }
+            if (libretroMatches.isNotEmpty()) {
+                val saved = runCatching { saveCover(game, libretroMatches.first()) }.getOrNull()
+                if (saved != null) return@withContext saved
+                hadTransientFailure = true
+            }
         }
 
         // 2.ª opción automática: ScreenScraper (si está configurado)
@@ -179,6 +192,37 @@ class ArtworkRepository(
                 searchTheGamesDb(cleaned, theGamesDbApiKey)
             }
         }
+    }
+
+    private suspend fun downloadAndSaveDirectCover(game: GameEntry, imageUrl: String): String? {
+        val request = Request.Builder()
+            .url(imageUrl)
+            .header("Accept", "image/webp,image/*,*/*")
+            .header("User-Agent", USER_AGENT)
+            .build()
+        val bytes = httpClient.newCall(request).execute().use { response ->
+            if (response.code == 404) return null
+            if (!response.isSuccessful) {
+                throw IllegalStateException("Cloudflare R2 respondió con HTTP ${response.code}.")
+            }
+            response.body?.bytes() ?: return null
+        }
+        val extension = detectImageExtension(bytes) ?: return null
+        val key = gameArtworkKey(game)
+        val filename = "$key.$extension"
+        val target = File(coversDir, filename)
+        val tmp = File(coversDir, "$filename.tmp")
+        tmp.writeBytes(bytes)
+        if (!tmp.renameTo(target)) {
+            tmp.copyTo(target, overwrite = true)
+            tmp.delete()
+        }
+        stateMutex.withLock {
+            state.covers[key] = filename
+            state.autoMisses.remove(key)
+            persistStateLocked()
+        }
+        return target.absolutePath
     }
 
     suspend fun saveCover(game: GameEntry, candidate: ArtworkCandidate): String = withContext(Dispatchers.IO) {
@@ -593,10 +637,25 @@ class ArtworkRepository(
     }
 
     companion object {
-        private const val STATE_VERSION = 2
+        private const val STATE_VERSION = 3
         private const val LIBRETRO_OWNER = "libretro-thumbnails"
         private const val SCREENSCRAPER_SOFTNAME = "VickymianBox"
         private const val USER_AGENT = "VickymianBox/1.0"
+        const val DEFAULT_CLOUDFLARE_COVERS_BASE_URL = "https://pub-e9749ef4f3cc4f61b25e73a026b3d9b5.r2.dev"
+
+        fun buildCloudflareCoverUrl(baseUrl: String, game: GameEntry): String? {
+            val cleanBase = baseUrl.trim().trimEnd('/')
+            if (cleanBase.isEmpty()) return null
+            val consoleId = game.consoleId.lowercase().replace(Regex("[^a-z0-9_-]"), "")
+            val cleanImg = game.img.trim().replace(Regex("[^a-zA-Z0-9._-]"), "")
+            if (consoleId.isEmpty() || cleanImg.isEmpty()) return null
+            val filename = if (Regex("\\.(webp|png|jpe?g)$", RegexOption.IGNORE_CASE).containsMatchIn(cleanImg)) {
+                cleanImg
+            } else {
+                "$cleanImg.webp"
+            }
+            return "$cleanBase/$consoleId/$filename"
+        }
 
         internal fun screenScraperVerifyEndpoint(username: String): String {
             return if (username.trim().isNotEmpty()) "ssuserInfos.php" else "systemesListe.php"

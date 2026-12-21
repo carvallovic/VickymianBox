@@ -100,7 +100,7 @@ fun SettingsScreen(
             title = "ScreenScraper (2.ª opción automática)",
             subtitle = if (state.screenScraperConfigured) "Configurado (Dev ID: ${state.screenScraperDevId})" else "No configurado (opcional)",
             subtitleColor = if (state.screenScraperConfigured) NeonEmerald else TextSecondary,
-            description = "Si Libretro no encuentra una portada en la grilla, se consulta ScreenScraper automáticamente.",
+            description = "Si no hay portada en Cloudflare R2, se consulta ScreenScraper automáticamente.",
             primaryLabel = if (state.screenScraperConfigured) "Actualizar credenciales" else "Configurar",
             onPrimary = { showScreenScraperDialog = true },
             secondaryLabel = if (state.screenScraperConfigured) "Desvincular" else null,

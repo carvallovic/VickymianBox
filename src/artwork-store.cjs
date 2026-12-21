@@ -4,6 +4,7 @@ const { createHash, randomUUID } = require("node:crypto");
 
 const apiEndpoint = "https://api.thegamesdb.net/v1.1/Games/ByGameName";
 const imageHost = "cdn.thegamesdb.net";
+const defaultCloudflareCoversBaseUrl = "https://pub-e9749ef4f3cc4f61b25e73a026b3d9b5.r2.dev";
 const libretroModulesUrl = "https://api.github.com/repos/libretro-thumbnails/libretro-thumbnails/contents/.gitmodules?ref=master";
 const libretroOwner = "libretro-thumbnails";
 const screenScraperApiBase = "https://api.screenscraper.fr/api2";
@@ -253,6 +254,23 @@ function findLibretroModule(game, modules) {
   return null;
 }
 
+function buildCloudflareCoverUrl(baseUrl, game) {
+  const cleanBase = typeof baseUrl === "string" ? baseUrl.trim().replace(/\/+$/, "") : "";
+  if (!cleanBase) return "";
+  const consoleId = String(game?.consoleId || "").toLowerCase().replace(/[^a-z0-9_-]/g, "");
+  const rawImg = typeof game?.img === "string" ? game.img.trim() : "";
+  const cleanImg = rawImg.replace(/[^a-zA-Z0-9._-]/g, "");
+  if (!consoleId || !cleanImg) return "";
+  const filename = /\.(webp|png|jpe?g)$/i.test(cleanImg) ? cleanImg : `${cleanImg}.webp`;
+  try {
+    const parsed = new URL(`${cleanBase}/${encodeURIComponent(consoleId)}/${encodeURIComponent(filename)}`);
+    if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password) return "";
+    return parsed.toString();
+  } catch {
+    return "";
+  }
+}
+
 function buildLibretroImageUrl(module, imagePath) {
   const encodedPath = imagePath.split("/").map(encodeURIComponent).join("/");
   return `https://raw.githubusercontent.com/${libretroOwner}/${module.repo}/${encodeURIComponent(module.branch)}/${encodedPath}`;
@@ -464,11 +482,14 @@ async function readImageBody(response) {
 }
 
 class ArtworkStore {
-  constructor(directory, fetchImpl = globalThis.fetch) {
+  constructor(directory, fetchImpl = globalThis.fetch, { cloudflareCoversBaseUrl = process.env.VICKYMIAN_COVERS_BASE_URL || defaultCloudflareCoversBaseUrl } = {}) {
     this.directory = directory;
     this.coversDirectory = path.join(directory, "covers");
     this.indexPath = path.join(directory, "cache.json");
     this.fetch = fetchImpl;
+    this.cloudflareCoversBaseUrl = typeof cloudflareCoversBaseUrl === "string"
+      ? cloudflareCoversBaseUrl.trim().replace(/\/+$/, "")
+      : "";
     this.state = {
       covers: {},
       searches: {},
@@ -481,6 +502,8 @@ class ArtworkStore {
       screenScraperMisses: {}
     };
     this.writeQueue = Promise.resolve();
+    this.cloudflareCoverLoads = new Map();
+    this.cloudflareMisses = new Set();
     this.libretroModulesRequest = null;
     this.libretroIndexRequests = new Map();
     this.libretroTitleIndexes = new Map();
@@ -944,16 +967,91 @@ class ArtworkStore {
     }
   }
 
+  async loadCloudflareCover(game) {
+    const gameKey = gameArtworkKey(game);
+    const existing = this.coverUrl(game);
+    if (existing) return existing;
+    if (!this.cloudflareCoversBaseUrl || !game?.img) return "";
+    if (this.cloudflareMisses.has(gameKey)) return "";
+    if (this.cloudflareCoverLoads.has(gameKey)) return this.cloudflareCoverLoads.get(gameKey);
+
+    const imageUrl = buildCloudflareCoverUrl(this.cloudflareCoversBaseUrl, game);
+    if (!imageUrl) return "";
+
+    const operation = (async () => {
+      const response = await this.request(imageUrl, {
+        headers: { Accept: "image/webp,image/*,*/*", "User-Agent": `${screenScraperSoftName}/1.0` },
+        signal: AbortSignal.timeout(15000),
+        redirect: "follow"
+      }, "No se pudo descargar la portada desde Cloudflare R2.");
+
+      if (response.status === 404) {
+        this.cloudflareMisses.add(gameKey);
+        return "";
+      }
+      if (!response.ok) {
+        throw new Error(`Cloudflare R2 respondió con HTTP ${response.status} al descargar la portada.`);
+      }
+      const bytes = await readImageBody(response);
+      const detectedType = detectImageType(bytes);
+      if (!detectedType) {
+        this.cloudflareMisses.add(gameKey);
+        return "";
+      }
+      const [, imageType] = detectedType;
+      const currentCover = this.coverUrl(game);
+      if (currentCover) return currentCover;
+
+      const filename = `${gameKey}.${imageType.extension}`;
+      const destination = path.join(this.coversDirectory, filename);
+      const temporaryPath = `${destination}.${randomUUID()}.tmp`;
+      try {
+        await fs.writeFile(temporaryPath, bytes, { flag: "wx" });
+        await fs.rename(temporaryPath, destination);
+      } catch (error) {
+        await fs.rm(temporaryPath, { force: true });
+        throw error;
+      }
+
+      this.state.covers[gameKey] = {
+        filename,
+        source: "cloudflare-r2",
+        sourceId: game.img,
+        sourceTitle: game.name || game.img,
+        platform: game.consoleName || game.consoleId || "",
+        savedAt: new Date().toISOString()
+      };
+      await this.persist();
+      return this.coverUrl(game);
+    })();
+    this.cloudflareCoverLoads.set(gameKey, operation);
+    try {
+      return await operation;
+    } finally {
+      this.cloudflareCoverLoads.delete(gameKey);
+    }
+  }
+
   async loadAutoCover(game, { screenScraperCredentials = null } = {}) {
     const existing = this.coverUrl(game);
     if (existing) return existing;
 
-    let libretroError = null;
-    try {
-      const libretroCover = await this.loadLibretroCover(game);
-      if (libretroCover) return libretroCover;
-    } catch (error) {
-      libretroError = error;
+    let primaryError = null;
+    if (this.cloudflareCoversBaseUrl) {
+      try {
+        const cloudflareCover = await this.loadCloudflareCover(game);
+        if (cloudflareCover) return cloudflareCover;
+      } catch (error) {
+        primaryError = error;
+        console.warn("No se pudo descargar la portada desde Cloudflare R2.", error);
+      }
+    } else {
+      try {
+        const libretroCover = await this.loadLibretroCover(game);
+        if (libretroCover) return libretroCover;
+      } catch (error) {
+        primaryError = error;
+      }
     }
 
     if (normalizeScreenScraperCredentials(screenScraperCredentials)) {
@@ -962,13 +1060,13 @@ class ArtworkStore {
         if (screenScraperCover) return screenScraperCover;
         return "";
       } catch (error) {
-        if (libretroError) throw error;
+        if (primaryError) throw error;
         console.warn("No se pudo consultar ScreenScraper como segunda opción automática.", error);
         return "";
       }
     }
 
-    if (libretroError) throw libretroError;
+    if (primaryError) throw primaryError;
     return "";
   }
 
@@ -1225,6 +1323,7 @@ class ArtworkStore {
 
 module.exports = {
   ArtworkStore,
+  buildCloudflareCoverUrl,
   findLibretroModule,
   findScreenScraperSystem,
   gameArtworkKey,

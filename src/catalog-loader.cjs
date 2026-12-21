@@ -108,6 +108,7 @@ function normalizeGame(raw, consoleId, lineNumber) {
   const rawSize = Number(raw.size_bytes ?? (Array.isArray(raw.urls) ? raw.urls[0]?.size_bytes : 0));
   const sizeBytes = Number.isSafeInteger(rawSize) && rawSize > 0 ? rawSize : 0;
   const ext = typeof raw.ext === "string" ? raw.ext.trim() : "";
+  const img = typeof raw.img === "string" ? raw.img.trim().replace(/[^a-zA-Z0-9._-]/g, "") : "";
   const downloadFilename = getSuggestedDownloadFilename(file, torrentFilePath, isTorrent, ext);
 
   const rawYear = raw.anio === undefined || raw.anio === null ? "" : String(raw.anio).trim();
@@ -130,6 +131,7 @@ function normalizeGame(raw, consoleId, lineNumber) {
     torrentUrl,
     torrentFilePath,
     sizeBytes,
+    img,
     description: typeof raw.desc === "string" ? raw.desc : "",
     players: typeof raw.jugadores === "string" || typeof raw.jugadores === "number" ? String(raw.jugadores) : "",
     genre,

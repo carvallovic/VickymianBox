@@ -49,6 +49,7 @@ data class GameEntry(
     val torrentUrl: String = "",
     val torrentFilePath: String = "",
     val sizeBytes: Long = 0L,
+    val img: String = "",
     val description: String = "",
     @Serializable(with = FlexibleStringSerializer::class)
     val players: String = "",

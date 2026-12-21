@@ -78,7 +78,7 @@ test("downloads a selected cover to local storage and restores it after restart"
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), "vickymianbox-artwork-"));
   t.after(() => fs.rm(directory, { recursive: true, force: true }));
   const { calls, fetchImpl } = createFetch();
-  const store = new ArtworkStore(directory, fetchImpl);
+  const store = new ArtworkStore(directory, fetchImpl, { cloudflareCoversBaseUrl: "" });
   await store.initialize();
   const search = await store.search(game, game.name, "test-api-key");
   const previewUrl = new URL(search.results[0].imageUrl);
@@ -112,7 +112,7 @@ test("caches searches with no matching box art", async t => {
       headers: { "content-type": "application/json" }
     });
   };
-  const store = new ArtworkStore(directory, fetchImpl);
+  const store = new ArtworkStore(directory, fetchImpl, { cloudflareCoversBaseUrl: "" });
   await store.initialize();
 
   assert.equal((await store.search(game, game.name, "test-api-key")).results.length, 0);
@@ -156,7 +156,7 @@ test("finds Libretro box art, caches the system index and saves the selected ima
     }
     return new Response(png, { headers: { "content-type": "image/png", "content-length": String(png.length) } });
   };
-  const store = new ArtworkStore(directory, fetchImpl);
+  const store = new ArtworkStore(directory, fetchImpl, { cloudflareCoversBaseUrl: "" });
   await store.initialize();
 
   const firstSearch = await store.searchLibretro(game, game.name);
@@ -230,7 +230,7 @@ test("loads visible-game covers locally, prefers USA art, and accepts valid PNGs
     return new Response(png, { headers: { "content-type": "application/octet-stream", "content-length": String(png.length) } });
   };
   const secondGame = { ...game, id: "snes:2", name: "Another Homebrew", file: "Juegos/another.zip" };
-  const store = new ArtworkStore(directory, fetchImpl);
+  const store = new ArtworkStore(directory, fetchImpl, { cloudflareCoversBaseUrl: "" });
   await store.initialize();
 
   const [firstCover, secondCover] = await Promise.all([
@@ -331,7 +331,7 @@ test("auto cover chain tries Libretro first, falls back to ScreenScraper, and le
     throw new Error(`Unexpected request: ${url.href}`);
   };
 
-  const store = new ArtworkStore(directory, fetchImpl);
+  const store = new ArtworkStore(directory, fetchImpl, { cloudflareCoversBaseUrl: "" });
   await store.initialize();
 
   const libretroGame = { id: "snes:10", consoleId: "snes", name: "Libretro Hit", file: "snes/libretro-hit.zip" };
@@ -392,7 +392,7 @@ test("verifies ScreenScraper credentials via ssuserInfos.php and rejects invalid
       response: { ssuser: { id: "player", maxthreads: "4" } }
     }), { headers: { "content-type": "application/json" } });
   };
-  const store = new ArtworkStore(directory, fetchImpl);
+  const store = new ArtworkStore(directory, fetchImpl, { cloudflareCoversBaseUrl: "" });
   await store.initialize();
 
   const verified = await store.verifyScreenScraperCredentials({
@@ -451,7 +451,7 @@ test("searches ScreenScraper manually, previews results, falls back across syste
   };
 
   const creds = { devId: "dev", devPassword: "pass" };
-  const store = new ArtworkStore(directory, fetchImpl);
+  const store = new ArtworkStore(directory, fetchImpl, { cloudflareCoversBaseUrl: "" });
   await store.initialize();
 
   const search = await store.searchScreenScraper(game, "1001 Spikes", creds);
@@ -479,4 +479,44 @@ test("searches ScreenScraper manually, previews results, falls back across syste
   assert.equal(reused.cached, true);
   assert.equal(reused.results.length, 2);
   assert.equal(calls.length, callsAfterSave);
+});
+
+test("uses Cloudflare R2 as first automatic cover option replacing Libretro and caches locally", async t => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "vickymianbox-r2-covers-"));
+  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+
+  const sampleWebp = Buffer.from([
+    0x52, 0x49, 0x46, 0x46, 0x1a, 0x00, 0x00, 0x00,
+    0x57, 0x45, 0x42, 0x50, 0x56, 0x50, 0x38, 0x20
+  ]);
+  const requestedUrls = [];
+  const fetchImpl = async url => {
+    const href = String(url);
+    requestedUrls.push(href);
+    if (href === "https://pub-demo.r2.dev/chihiro/745245320b918288.webp") {
+      return new Response(sampleWebp, { status: 200, headers: { "content-type": "image/webp" } });
+    }
+    return new Response("Not Found", { status: 404 });
+  };
+
+  const store = new ArtworkStore(directory, fetchImpl, {
+    cloudflareCoversBaseUrl: "https://pub-demo.r2.dev"
+  });
+  await store.initialize();
+
+  const game = {
+    id: "chihiro:1",
+    consoleId: "chihiro",
+    consoleName: "Chihiro",
+    name: "Ghost Squad",
+    file: "Ghost Squad.iso",
+    img: "745245320b918288"
+  };
+  const coverUrl = await store.loadAutoCover(game);
+  assert.equal(coverUrl, `vickymianbox-cover://${gameArtworkKey(game)}?v=${gameArtworkKey(game)}.webp`);
+  assert.deepEqual(requestedUrls, ["https://pub-demo.r2.dev/chihiro/745245320b918288.webp"]);
+
+  const cachedCoverUrl = await store.loadAutoCover(game);
+  assert.equal(cachedCoverUrl, coverUrl);
+  assert.equal(requestedUrls.length, 1);
 });

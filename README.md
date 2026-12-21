@@ -5,8 +5,8 @@ Aplicación multiplataforma (**Windows portable** y **Android APK nativo en Kotl
 ## Cómo usar la aplicación
 
 ### 1. Descargar e instalar
-- **Windows (portable):** descarga **`VickymianBox ROM Manager 1.0.0.exe`** desde **Releases** y ejecútalo directamente (sin instalador). Tus datos locales quedan en `%APPDATA%\VickymianBox ROM Manager`.
-- **Android (APK nativo):** descarga **`VickymianBox ROM Manager 1.0.0.apk`** desde **Releases** en tu teléfono, tablet o consola portátil Android (Android 8.0+), habilita *"Instalar apps de orígenes desconocidos"* si Android lo solicita e instálalo. En **Ajustes → Carpeta de descargas** puedes elegir memoria interna o tarjeta microSD.
+- **Windows (portable):** descarga **`VickymianBox ROM Manager 1.1.0.exe`** desde **Releases** y ejecútalo directamente (sin instalador). Tus datos locales quedan en `%APPDATA%\VickymianBox ROM Manager`.
+- **Android (APK nativo):** descarga **`VickymianBox ROM Manager 1.1.0.apk`** desde **Releases** en tu teléfono, tablet o consola portátil Android (Android 8.0+), habilita *"Instalar apps de orígenes desconocidos"* si Android lo solicita e instálalo. En **Ajustes → Carpeta de descargas** o al pulsar **Descargar** puedes elegir memoria interna o tarjeta microSD.
 
 ### 2. Explorar consolas y juegos
 - Al abrir la app verás de inmediato la pantalla **Selecciona una consola** con el buscador por nombre.
@@ -36,10 +36,10 @@ Todas las claves y contraseñas se cifran localmente con el almacenamiento segur
 - **TheGamesDB (búsqueda manual alternativa):** haz clic en **✦ TheGamesDB** y pega tu API key gratuita.
 
 ### 5. Portadas automáticas y búsqueda manual
-Las portadas se cargan solo para los juegos visibles en pantalla y se guardan localmente para no repetir consultas:
-1. **1.ª opción automática:** Libretro (no requiere configuración).
-2. **2.ª opción automática:** ScreenScraper (si está configurado).
-3. **Búsqueda manual:** si no aparece portada o quieres cambiarla, pulsa **Buscar portada / Cambiar portada** en cualquier juego para elegir manualmente desde **Libretro**, **ScreenScraper** o **TheGamesDB**.
+Las portadas se cargan solo para los juegos visibles en pantalla y se guardan localmente para no repetir descargas:
+1. **1.ª opción automática:** **Cloudflare R2** (resolución directa O(1) en formato `.webp` mediante el hash `img` del catálogo, sin consultas a APIs de terceros ni límites de tasa).
+2. **2.ª opción automática:** **ScreenScraper** (si está configurado, para títulos sin portada en el CDN propio).
+3. **Búsqueda manual:** si no aparece portada o quieres cambiarla, pulsa **Buscar portada / Cambiar portada** en cualquier juego para elegir manualmente desde **ScreenScraper**, **TheGamesDB** o **Libretro**.
 
 ---
 

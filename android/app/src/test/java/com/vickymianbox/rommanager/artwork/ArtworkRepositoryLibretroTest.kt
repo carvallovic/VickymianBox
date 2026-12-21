@@ -35,4 +35,18 @@ class ArtworkRepositoryLibretroTest {
             url
         )
     }
+
+    @Test
+    fun buildsDirectCloudflareR2CoverUrlFromImgHash() {
+        val game = GameEntry(
+            id = "chihiro:1",
+            name = "Ghost Squad",
+            consoleId = "chihiro",
+            img = "745245320b918288"
+        )
+        assertEquals(
+            "https://pub-demo.r2.dev/chihiro/745245320b918288.webp",
+            ArtworkRepository.buildCloudflareCoverUrl("https://pub-demo.r2.dev/", game)
+        )
+    }
 }

@@ -117,7 +117,7 @@ function hydrateGameGroups(groupIds) {
     .map(ids => {
       const variants = Array.isArray(ids) ? ids.map(id => gamesById.get(id)).filter(Boolean) : [];
       if (!variants.length) return null;
-      const displayGame = variants.find(game => game.coverUrl) || variants[0];
+      const displayGame = variants.find(game => game.coverUrl) || variants.find(game => game.img) || variants[0];
       const group = { ...displayGame, id: variants[0].id, variants };
       variants.forEach(game => gameGroupById.set(game.id, group));
       return group;
@@ -154,7 +154,7 @@ function findGameGroup(id) {
 }
 
 function displayGameForGroup(group) {
-  const displayGame = group.variants.find(game => game.coverUrl) || group.variants[0];
+  const displayGame = group.variants.find(game => game.coverUrl) || group.variants.find(game => game.img) || group.variants[0];
   const languages = [...new Set(group.variants.flatMap(game => game.languages || (game.language ? game.language.split(/,\s*/) : [])))]
     .sort((a, b) => a.localeCompare(b, "es"));
   return { ...displayGame, language: languages.join(", "), languages };

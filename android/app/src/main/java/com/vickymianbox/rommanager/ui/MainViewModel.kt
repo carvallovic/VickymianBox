@@ -230,7 +230,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         val coverVariant = variants.firstNotNullOfOrNull { v ->
                             artwork.getCachedCoverPath(v)?.let { path -> v to path }
                         }
-                        val primary = coverVariant?.first ?: variants.first()
+                        val primary = coverVariant?.first
+                            ?: variants.firstOrNull { it.img.isNotBlank() }
+                            ?: variants.first()
                         val mergedLangs = variants.flatMap { v ->
                             v.languages.ifEmpty { v.language.split(",").map { s -> s.trim() }.filter { s -> s.isNotEmpty() } }
                         }.distinct().sorted()

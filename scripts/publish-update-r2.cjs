@@ -11,8 +11,11 @@ const buildDataDir = path.join(rootDir, "build-data");
 const CHUNK_SIZE = 20 * 1024 * 1024; // 20 MB por parte (compatible con R2 multipart y límite de Worker)
 
 function computeVersionCode(versionName) {
-  const parts = String(versionName || "1.0.0").split("-", 1)[0].split(".").map(n => Number(n) || 0);
-  return (parts[0] || 1) * 10000 + (parts[1] || 0) * 100 + (parts[2] || 0);
+  const parts = String(versionName || "1.0.0").split("-", 1)[0].split(".").map(n => Number(n));
+  const major = Number.isFinite(parts[0]) ? parts[0] : 1;
+  const minor = Number.isFinite(parts[1]) ? parts[1] : 0;
+  const patch = Number.isFinite(parts[2]) ? parts[2] : 0;
+  return major * 10000 + minor * 100 + patch;
 }
 
 function sha256File(filePath) {

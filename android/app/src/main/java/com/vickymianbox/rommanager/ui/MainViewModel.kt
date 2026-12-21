@@ -88,11 +88,6 @@ data class UpdateUiState(
     val latestVersion: String = BuildConfig.VERSION_NAME,
     val notes: String = "",
     val artifact: AndroidArtifact? = null,
-    val downloading: Boolean = false,
-    val downloadedBytes: Long = 0L,
-    val totalBytes: Long = 0L,
-    val percent: Int = 0,
-    val downloadedApkPath: String = "",
     val statusMessage: String = "",
     val isError: Boolean = false
 )
@@ -162,7 +157,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun checkForAppUpdate(silent: Boolean = false) {
-        if (_uiState.value.update.checking || _uiState.value.update.downloading) return
+        if (_uiState.value.update.checking) return
         viewModelScope.launch {
             _uiState.update {
                 it.copy(
@@ -186,7 +181,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             notes = res.notes,
                             artifact = res.artifact,
                             statusMessage = if (res.available) {
-                                "Nueva versión v${res.latestVersion} lista para descargar (verificación SHA-256)."
+                                "Nueva versión v${res.latestVersion} disponible desde Cloudflare R2."
                             } else {
                                 "Tienes instalada la versión más reciente (v${BuildConfig.VERSION_NAME})."
                             },
@@ -218,68 +213,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun dismissUpdateBanner() {
         _uiState.update { it.copy(update = it.update.copy(bannerDismissed = true)) }
-    }
-
-    fun downloadAppUpdate(onReadyToInstall: (String) -> Unit) {
-        val currentUpdate = _uiState.value.update
-        if (currentUpdate.downloading) return
-        if (currentUpdate.downloadedApkPath.isNotBlank() && java.io.File(currentUpdate.downloadedApkPath).exists()) {
-            onReadyToInstall(currentUpdate.downloadedApkPath)
-            return
-        }
-        val artifact = currentUpdate.artifact ?: return
-        viewModelScope.launch {
-            _uiState.update {
-                it.copy(
-                    update = it.update.copy(
-                        downloading = true,
-                        downloadedBytes = 0L,
-                        totalBytes = artifact.size,
-                        percent = 0,
-                        statusMessage = "Descargando v${currentUpdate.latestVersion} y verificando SHA-256…",
-                        isError = false
-                    )
-                )
-            }
-            try {
-                val apkFile = updateRepo.downloadAndVerifyApk(
-                    artifact = artifact,
-                    version = currentUpdate.latestVersion
-                ) { downloaded, total, pct ->
-                    _uiState.update { state ->
-                        state.copy(
-                            update = state.update.copy(
-                                downloadedBytes = downloaded,
-                                totalBytes = total,
-                                percent = pct
-                            )
-                        )
-                    }
-                }
-                _uiState.update { state ->
-                    state.copy(
-                        update = state.update.copy(
-                            downloading = false,
-                            percent = 100,
-                            downloadedApkPath = apkFile.absolutePath,
-                            statusMessage = "APK verificado (SHA-256 OK). Abriendo instalador de Android…",
-                            isError = false
-                        )
-                    )
-                }
-                onReadyToInstall(apkFile.absolutePath)
-            } catch (e: Exception) {
-                _uiState.update { state ->
-                    state.copy(
-                        update = state.update.copy(
-                            downloading = false,
-                            statusMessage = e.message ?: "No se pudo descargar la actualización.",
-                            isError = true
-                        )
-                    )
-                }
-            }
-        }
     }
 
     private fun loadSavedSettings() {

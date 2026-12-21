@@ -33,6 +33,6 @@ class VickymianBoxApplication : Application() {
         artworkRepository = ArtworkRepository(this)
         archiveAuthClient = ArchiveAuthClient()
         downloadRepository = DownloadRepository(this, prefsStore, archiveAuthClient)
-        updateRepository = UpdateRepository(this)
+        updateRepository = UpdateRepository()
     }
 }

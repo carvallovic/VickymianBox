@@ -31,7 +31,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
@@ -77,7 +76,7 @@ fun VickymianBoxApp(
     onPickDownloadFolder: () -> Unit,
     onPickFolderForDownload: (Uri?) -> Unit,
     onOpenDownloadFolder: (DownloadRecord) -> Unit,
-    onInstallUpdateApk: (String) -> Unit
+    onOpenUpdateUrl: (String) -> Unit
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val downloads by viewModel.downloads.collectAsStateWithLifecycle()
@@ -283,7 +282,7 @@ fun VickymianBoxApp(
     if (state.update.showDialog) {
         val upd = state.update
         AlertDialog(
-            onDismissRequest = { if (!upd.downloading) viewModel.dismissUpdateDialog() },
+            onDismissRequest = viewModel::dismissUpdateDialog,
             containerColor = BgCard,
             title = {
                 Column {
@@ -311,7 +310,11 @@ fun VickymianBoxApp(
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "Al actualizar se conservan todas tus configuraciones, credenciales cifradas, favoritos, carátulas y ROMs.",
+                        if (upd.available) {
+                            "Se abrirá la descarga oficial en tu navegador. Al tocar el APK descargado se actualizará encima conservando tus configuraciones, credenciales cifradas, favoritos, carátulas y ROMs."
+                        } else {
+                            "Al actualizar se conservan todas tus configuraciones, credenciales cifradas, favoritos, carátulas y ROMs."
+                        },
                         color = TextSecondary,
                         fontSize = 12.sp
                     )
@@ -331,21 +334,6 @@ fun VickymianBoxApp(
                             )
                         }
                     }
-                    if (upd.downloading || upd.percent > 0) {
-                        Spacer(Modifier.height(12.dp))
-                        LinearProgressIndicator(
-                            progress = { upd.percent / 100f },
-                            modifier = Modifier.fillMaxWidth().height(6.dp),
-                            color = NeonEmerald,
-                            trackColor = BgCardElevated
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = "${formatBytesEs(upd.downloadedBytes)}${if (upd.totalBytes > 0L) " / ${formatBytesEs(upd.totalBytes)}" else ""} · ${upd.percent}%",
-                            color = TextSecondary,
-                            fontSize = 11.sp
-                        )
-                    }
                     if (upd.statusMessage.isNotBlank()) {
                         Spacer(Modifier.height(8.dp))
                         Text(
@@ -357,28 +345,21 @@ fun VickymianBoxApp(
                 }
             },
             confirmButton = {
-                if (upd.available) {
+                val downloadUrl = upd.artifact?.url.orEmpty()
+                if (upd.available && downloadUrl.isNotBlank()) {
                     Button(
-                        onClick = { viewModel.downloadAppUpdate(onInstallUpdateApk) },
-                        enabled = !upd.downloading,
+                        onClick = {
+                            viewModel.dismissUpdateDialog()
+                            onOpenUpdateUrl(downloadUrl)
+                        },
                         colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = Color(0xFF041320))
                     ) {
-                        Text(
-                            when {
-                                upd.downloading -> "Descargando…"
-                                upd.downloadedApkPath.isNotBlank() -> "Instalar actualización"
-                                else -> "Descargar e instalar"
-                            },
-                            fontWeight = FontWeight.Bold
-                        )
+                        Text("Descargar actualización", fontWeight = FontWeight.Bold)
                     }
                 }
             },
             dismissButton = {
-                TextButton(
-                    onClick = viewModel::dismissUpdateDialog,
-                    enabled = !upd.downloading
-                ) {
+                TextButton(onClick = viewModel::dismissUpdateDialog) {
                     Text(if (upd.available) "Más tarde" else "Cerrar", color = TextSecondary)
                 }
             }

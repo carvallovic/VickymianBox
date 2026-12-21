@@ -1,20 +1,14 @@
 package com.vickymianbox.rommanager.update
 
-import android.content.Context
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import java.io.File
-import java.io.FileOutputStream
 import java.io.IOException
-import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
-import kotlin.coroutines.coroutineContext
 
 @Serializable
 data class UpdateManifest(
@@ -42,14 +36,12 @@ data class UpdateCheckResult(
 )
 
 class UpdateRepository(
-    context: Context,
     private val manifestUrl: String = DEFAULT_UPDATE_MANIFEST_URL,
     private val httpClient: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
         .build()
 ) {
-    private val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
     suspend fun checkForUpdate(currentVersionName: String, currentVersionCode: Int): UpdateCheckResult =
@@ -88,79 +80,7 @@ class UpdateRepository(
             }
         }
 
-    suspend fun downloadAndVerifyApk(
-        artifact: AndroidArtifact,
-        version: String,
-        onProgress: (downloadedBytes: Long, totalBytes: Long, percent: Int) -> Unit
-    ): File = withContext(Dispatchers.IO) {
-        val expectedHost = manifestUrl.toHttpUrlOrNull()?.host.orEmpty()
-        validateTrustedHttpsUrl(artifact.url, expectedHost)
-        require(SHA256_REGEX.matches(artifact.sha256.lowercase())) {
-            "El manifiesto no incluye una firma SHA-256 válida para el APK."
-        }
-
-        updatesDir.mkdirs()
-        // Limpiar APKs antiguos en caché antes de bajar el nuevo
-        updatesDir.listFiles()?.forEach { old -> if (old.isFile) old.delete() }
-
-        val cleanVersion = version.replace(Regex("[^a-zA-Z0-9._-]"), "_")
-        val targetFile = File(updatesDir, "VickymianBox-$cleanVersion.apk")
-        val tempFile = File(updatesDir, "VickymianBox-$cleanVersion.apk.tmp")
-
-        val req = Request.Builder()
-            .url(artifact.url)
-            .header("Accept", "application/vnd.android.package-archive,*/*")
-            .header("User-Agent", "VickymianBox-Updater/1.0 (Android)")
-            .build()
-
-        try {
-            httpClient.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) {
-                    throw IOException("No se pudo descargar la actualización (HTTP ${resp.code}).")
-                }
-                val body = resp.body ?: throw IOException("El servidor devolvió un APK vacío.")
-                val totalBytes = body.contentLength().takeIf { it > 0L } ?: artifact.size
-                val digest = MessageDigest.getInstance("SHA-256")
-                var downloaded = 0L
-                var lastEmitMs = 0L
-
-                FileOutputStream(tempFile).use { fos ->
-                    val buffer = ByteArray(128 * 1024)
-                    val stream = body.byteStream()
-                    while (true) {
-                        coroutineContext.ensureActive()
-                        val read = stream.read(buffer)
-                        if (read == -1) break
-                        fos.write(buffer, 0, read)
-                        digest.update(buffer, 0, read)
-                        downloaded += read
-                        val now = System.currentTimeMillis()
-                        if (now - lastEmitMs >= 150L || (totalBytes > 0L && downloaded >= totalBytes)) {
-                            lastEmitMs = now
-                            val pct = if (totalBytes > 0L) ((downloaded * 100L) / totalBytes).toInt().coerceIn(0, 100) else 0
-                            onProgress(downloaded, totalBytes, pct)
-                        }
-                    }
-                    fos.fd.sync()
-                }
-
-                val actualSha = digest.digest().joinToString("") { "%02x".format(it) }
-                if (!actualSha.equals(artifact.sha256, ignoreCase = true)) {
-                    throw IOException("La verificación SHA-256 del APK falló. Actualización descartada por seguridad.")
-                }
-
-                if (!tempFile.renameTo(targetFile)) {
-                    tempFile.copyTo(targetFile, overwrite = true)
-                    tempFile.delete()
-                }
-                onProgress(downloaded, downloaded, 100)
-                targetFile
-            }
-        } catch (e: Exception) {
-            tempFile.delete()
-            throw e
-        }
-    }
+    fun trustedHost(): String = manifestUrl.toHttpUrlOrNull()?.host.orEmpty()
 
     companion object {
         const val DEFAULT_UPDATE_MANIFEST_URL =

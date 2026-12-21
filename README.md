@@ -45,7 +45,7 @@ Las portadas se cargan solo para los juegos visibles en pantalla y se guardan lo
 Tanto la versión **Windows portable** como la **APK nativa de Android** consultan automáticamente `releases/latest.json` en Cloudflare R2 al iniciar (y también bajo demanda desde **↑ Actualizar** en Windows o **Ajustes → Actualizaciones automáticas** en Android):
 - **Integridad verificada:** solo aceptan descargas HTTPS desde el CDN oficial de Cloudflare R2 y validan la firma criptográfica **SHA-256** antes de aplicar cualquier binario.
 - **Datos intactos en Windows:** al pulsar **Reiniciar y actualizar**, el `.exe` portable se reemplaza automáticamente con respaldo `.bak` de seguridad y se vuelve a abrir sin tocar `%APPDATA%\VickymianBox ROM Manager` (credenciales cifradas, favoritos, carátulas en caché y ROMs descargadas).
-- **Datos intactos en Android:** el APK firmado con la misma llave de lanzamiento se instala encima mediante `FileProvider` y el instalador oficial del sistema, preservando credenciales en Android Keystore, favoritos, portadas, carpeta SAF y descargas.
+- **Datos intactos en Android:** cuando detecta una versión nueva, abre la descarga directa HTTPS en el navegador del sistema (sin requerir `REQUEST_INSTALL_PACKAGES`). Al abrir el APK descargado con la misma firma de lanzamiento se actualiza encima preservando credenciales en Android Keystore, favoritos, portadas, carpeta SAF y descargas.
 
 ---
 
@@ -112,7 +112,7 @@ Ambos archivos quedan en `release\` listos para adjuntar en el mismo Release de 
   - `src/game-groups.cjs`: agrupación de versiones y títulos similares (≥ 90%) protegiendo secuelas.
   - `src/download.cjs`, `src/torrent-download.cjs`, `src/download-manager.cjs`: descargas HTTP y BitTorrent selectivas a prueba de fallos.
   - `src/archive-auth.cjs`, `src/artwork-store.cjs`, `src/auto-updater.cjs`, `src/user-data-migration.cjs`
-- `android/`: aplicación nativa de Android en **Kotlin + Jetpack Compose** (lectura aleatoria del mismo `catalogs.vmb`, Android Keystore, `OkHttp`, `libtorrent4j` selectivo, `ForegroundService`, auto-updater por `FileProvider` y selector de carpeta SAF/microSD).
+- `android/`: aplicación nativa de Android en **Kotlin + Jetpack Compose** (lectura aleatoria del mismo `catalogs.vmb`, Android Keystore, `OkHttp`, `libtorrent4j` selectivo, `ForegroundService`, aviso de actualizaciones en Cloudflare R2 y selector de carpeta SAF/microSD).
 - `scripts/pack-catalogs.cjs`, `scripts/build-android.cjs` y `scripts/publish-update-r2.cjs`: compilación cifrada compartida, empaquetado firmado del APK y publicación multiparte en Cloudflare R2.
 - `consolas/` y `assets/`: iconos de consolas e identidad visual de VickymianBox.
 - `test/`: pruebas unitarias y de integración (`node --test`).

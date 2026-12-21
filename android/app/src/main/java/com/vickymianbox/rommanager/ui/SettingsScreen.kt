@@ -85,7 +85,7 @@ fun SettingsScreen(
                 "Versión actual: v${BuildConfig.VERSION_NAME}"
             },
             subtitleColor = if (state.update.available) NeonEmerald else NeonCyan,
-            description = "Consulta Cloudflare R2 con verificación SHA-256. Actualizar conserva tus cuentas cifradas, favoritos, carátulas y ROMs.",
+            description = "Consulta Cloudflare R2 y abre la descarga oficial en tu navegador sin permisos extra. Actualizar conserva tus cuentas cifradas, favoritos, carátulas y ROMs.",
             primaryLabel = if (state.update.available) "Actualizar a v${state.update.latestVersion}" else if (state.update.checking) "Buscando…" else "Buscar actualizaciones",
             onPrimary = {
                 if (state.update.available) onOpenUpdateDialog() else onCheckForUpdate()

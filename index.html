@@ -39,6 +39,7 @@
           <button class="catalog-button" id="archive-settings-button" type="button" title="Configurar cuenta de Archive.org"><span aria-hidden="true">◈</span> Archive.org</button>
           <button class="catalog-button" id="screenscraper-settings-button" type="button" title="Configurar ScreenScraper (2.ª opción automática)"><span aria-hidden="true">❖</span> ScreenScraper</button>
           <button class="catalog-button" id="artwork-settings-button" type="button" title="Configurar TheGamesDB"><span aria-hidden="true">✦</span> TheGamesDB</button>
+          <button class="catalog-button" id="update-check-button" type="button" title="Buscar actualizaciones"><span aria-hidden="true">↑</span> Actualizar</button>
           <button class="catalog-button icon-button" id="reload-catalogs" title="Recargar catálogos" aria-label="Recargar catálogos">↻</button>
         </div>
       </header>
@@ -211,6 +212,28 @@
         <button class="dialog-download" type="submit">Verificar y guardar cifrado</button>
       </div>
     </form>
+  </dialog>
+  <dialog id="update-dialog" aria-labelledby="update-dialog-title">
+    <div class="dialog-content">
+      <div class="dialog-head">
+        <div><div class="genre">Actualización automática · Cloudflare R2</div><h3 id="update-dialog-title">Buscar actualizaciones</h3></div>
+        <button class="close-btn" id="close-update-dialog" type="button" aria-label="Cerrar">×</button>
+      </div>
+      <p class="artwork-settings-copy" id="update-version-summary"></p>
+      <p class="artwork-settings-copy">Tus configuraciones, credenciales cifradas, favoritos, carátulas en caché y ROMs descargadas se conservan intactas.</p>
+      <pre class="update-notes" id="update-notes" hidden></pre>
+      <div class="update-progress-wrap" id="update-progress-wrap" hidden>
+        <div class="download-progress-track">
+          <svg class="download-progress-bar determinate" viewBox="0 0 100 100" preserveAspectRatio="none"><rect class="download-progress-value" id="update-progress-bar" x="0" y="0" width="0" height="100"></rect></svg>
+        </div>
+        <div class="download-progress-label"><span id="update-progress-text">0%</span><span id="update-progress-percent">0%</span></div>
+      </div>
+      <p class="artwork-settings-status" id="update-status" role="status" aria-live="polite"></p>
+      <div class="archive-settings-actions">
+        <button class="catalog-button" id="update-later-button" type="button">Más tarde</button>
+        <button class="dialog-download" id="update-action-button" type="button" hidden>Descargar actualización</button>
+      </div>
+    </div>
   </dialog>
   <div class="toast" id="toast">
     <span id="toast-message" role="status" aria-live="polite"></span>

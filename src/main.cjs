@@ -9,6 +9,11 @@ const { isArchiveOrgHost, loginArchiveOrg } = require("./archive-auth.cjs");
 const { ArtworkStore } = require("./artwork-store.cjs");
 const { groupCatalogGames } = require("./game-groups.cjs");
 const { getUserDataDirectory, migrateArtworkDirectory } = require("./user-data-migration.cjs");
+const {
+  checkForWindowsUpdate,
+  downloadAndVerifyWindowsUpdate,
+  launchPortableSwapAndRestart
+} = require("./auto-updater.cjs");
 
 const appDataDirectory = app.getPath("appData");
 const legacyUserDataDirectory = path.join(appDataDirectory, "pixel-vault-snes");
@@ -37,6 +42,7 @@ const archiveCredentialsPath = path.join(userDataDirectory, "archive-org-credent
 const screenScraperCredentialsPath = path.join(userDataDirectory, "screenscraper-credentials.bin");
 const downloadStatePath = path.join(userDataDirectory, "downloads.bin");
 const torrentCacheDirectory = path.join(userDataDirectory, "torrents");
+const updatesDirectory = path.join(userDataDirectory, "updates");
 let downloadManager;
 let downloadStorageError = "";
 let artworkStore;
@@ -48,6 +54,9 @@ let screenScraperCredentials = null;
 let catalogGames = new Map();
 let catalogVaultReader = null;
 const consoleCatalogCache = new Map();
+let latestUpdateCheck = null;
+let downloadedUpdatePath = "";
+let updateDownloadController = null;
 
 async function fileExists(targetPath) {
   try {
@@ -522,6 +531,66 @@ ipcMain.handle("catalog:open-download-folder", async (_event, downloadId) => {
   const error = await shell.openPath(directory);
   if (error) throw new Error(`No se pudo abrir la carpeta de descarga: ${error}`);
   return directory;
+});
+ipcMain.handle("update:check", async () => {
+  const result = await checkForWindowsUpdate({ currentVersion: app.getVersion() });
+  latestUpdateCheck = result;
+  return {
+    ...result,
+    isPortablePackaged: Boolean(app.isPackaged && process.env.PORTABLE_EXECUTABLE_FILE)
+  };
+});
+ipcMain.handle("update:download", async event => {
+  if (!latestUpdateCheck?.available || !latestUpdateCheck.artifact) {
+    throw new Error("No hay ninguna actualización pendiente para descargar.");
+  }
+  if (updateDownloadController) {
+    throw new Error("Ya hay una descarga de actualización en curso.");
+  }
+  const controller = new AbortController();
+  updateDownloadController = controller;
+  let lastSentAt = 0;
+  try {
+    const portableExe = process.env.PORTABLE_EXECUTABLE_FILE || "";
+    const targetDir = portableExe ? path.dirname(portableExe) : updatesDirectory;
+    const result = await downloadAndVerifyWindowsUpdate({
+      artifact: latestUpdateCheck.artifact,
+      targetDir,
+      signal: controller.signal,
+      onProgress: progress => {
+        const now = Date.now();
+        if (progress.percent < 100 && now - lastSentAt < 120) return;
+        lastSentAt = now;
+        if (!event.sender.isDestroyed()) {
+          event.sender.send("update:progress", progress);
+        }
+      }
+    });
+    downloadedUpdatePath = result.filePath;
+    return {
+      ready: true,
+      filePath: result.filePath,
+      canAutoRestart: Boolean(app.isPackaged && portableExe)
+    };
+  } finally {
+    updateDownloadController = null;
+  }
+});
+ipcMain.handle("update:apply", async () => {
+  if (!downloadedUpdatePath) {
+    throw new Error("Primero debes descargar la actualización.");
+  }
+  const result = await launchPortableSwapAndRestart({
+    downloadedExePath: downloadedUpdatePath,
+    currentExePath: process.env.PORTABLE_EXECUTABLE_FILE || "",
+    pid: process.pid
+  });
+  if (result.mode === "restarting") {
+    setTimeout(() => app.quit(), 150);
+    return { restarting: true };
+  }
+  await shell.showItemInFolder(result.filePath);
+  return { restarting: false, filePath: result.filePath };
 });
 
 app.whenReady().then(async () => {

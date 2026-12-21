@@ -5,8 +5,8 @@ Aplicación multiplataforma (**Windows portable** y **Android APK nativo en Kotl
 ## Cómo usar la aplicación
 
 ### 1. Descargar e instalar
-- **Windows (portable):** descarga **`VickymianBox ROM Manager 1.1.0.exe`** desde **Releases** y ejecútalo directamente (sin instalador). Tus datos locales quedan en `%APPDATA%\VickymianBox ROM Manager`.
-- **Android (APK nativo):** descarga **`VickymianBox ROM Manager 1.1.0.apk`** desde **Releases** en tu teléfono, tablet o consola portátil Android (Android 8.0+), habilita *"Instalar apps de orígenes desconocidos"* si Android lo solicita e instálalo. En **Ajustes → Carpeta de descargas** o al pulsar **Descargar** puedes elegir memoria interna o tarjeta microSD.
+- **Windows (portable):** descarga **`VickymianBox ROM Manager 1.2.0.exe`** desde **Releases** y ejecútalo directamente (sin instalador). Tus datos locales quedan en `%APPDATA%\VickymianBox ROM Manager`.
+- **Android (APK nativo):** descarga **`VickymianBox ROM Manager 1.2.0.apk`** desde **Releases** en tu teléfono, tablet o consola portátil Android (Android 8.0+), habilita *"Instalar apps de orígenes desconocidos"* si Android lo solicita e instálalo. En **Ajustes → Carpeta de descargas** o al pulsar **Descargar** puedes elegir memoria interna o tarjeta microSD.
 
 ### 2. Explorar consolas y juegos
 - Al abrir la app verás de inmediato la pantalla **Selecciona una consola** con el buscador por nombre.
@@ -40,6 +40,12 @@ Las portadas se cargan solo para los juegos visibles en pantalla y se guardan lo
 1. **1.ª opción automática:** **Cloudflare R2** (resolución directa O(1) en formato `.webp` mediante el hash `img` del catálogo, sin consultas a APIs de terceros ni límites de tasa).
 2. **2.ª opción automática:** **ScreenScraper** (si está configurado, para títulos sin portada en el CDN propio).
 3. **Búsqueda manual:** si no aparece portada o quieres cambiarla, pulsa **Buscar portada / Cambiar portada** en cualquier juego para elegir manualmente desde **ScreenScraper**, **TheGamesDB** o **Libretro**.
+
+### 6. Actualizaciones automáticas sin pérdida de datos (Cloudflare R2)
+Tanto la versión **Windows portable** como la **APK nativa de Android** consultan automáticamente `releases/latest.json` en Cloudflare R2 al iniciar (y también bajo demanda desde **↑ Actualizar** en Windows o **Ajustes → Actualizaciones automáticas** en Android):
+- **Integridad verificada:** solo aceptan descargas HTTPS desde el CDN oficial de Cloudflare R2 y validan la firma criptográfica **SHA-256** antes de aplicar cualquier binario.
+- **Datos intactos en Windows:** al pulsar **Reiniciar y actualizar**, el `.exe` portable se reemplaza automáticamente con respaldo `.bak` de seguridad y se vuelve a abrir sin tocar `%APPDATA%\VickymianBox ROM Manager` (credenciales cifradas, favoritos, carátulas en caché y ROMs descargadas).
+- **Datos intactos en Android:** el APK firmado con la misma llave de lanzamiento se instala encima mediante `FileProvider` y el instalador oficial del sistema, preservando credenciales en Android Keystore, favoritos, portadas, carpeta SAF y descargas.
 
 ---
 
@@ -89,6 +95,9 @@ npm.cmd run dist:android
 
 # Ambos en un solo paso (.exe + .apk en release\)
 npm.cmd run dist:all
+
+# Generar manifiesto SHA-256 (latest.json) y publicar actualización en Cloudflare R2
+npm.cmd run publish:update -- --manifest-only
 ```
 
 Ambos archivos quedan en `release\` listos para adjuntar en el mismo Release de GitHub, sin incluir archivos `.txt` en texto plano.
@@ -102,8 +111,8 @@ Ambos archivos quedan en `release\` listos para adjuntar en el mismo Release de 
   - `src/catalog-vault.cjs` y `src/catalog-loader.cjs`: almacén binario cifrado AES-256-GCM + Brotli y carga bajo demanda.
   - `src/game-groups.cjs`: agrupación de versiones y títulos similares (≥ 90%) protegiendo secuelas.
   - `src/download.cjs`, `src/torrent-download.cjs`, `src/download-manager.cjs`: descargas HTTP y BitTorrent selectivas a prueba de fallos.
-  - `src/archive-auth.cjs`, `src/artwork-store.cjs`, `src/user-data-migration.cjs`
-- `android/`: aplicación nativa de Android en **Kotlin + Jetpack Compose** (lectura aleatoria del mismo `catalogs.vmb`, Android Keystore, `OkHttp`, `libtorrent4j` selectivo, `ForegroundService` y selector de carpeta SAF/microSD).
-- `scripts/pack-catalogs.cjs` y `scripts/build-android.cjs`: compilación cifrada compartida y empaquetado firmado del APK.
+  - `src/archive-auth.cjs`, `src/artwork-store.cjs`, `src/auto-updater.cjs`, `src/user-data-migration.cjs`
+- `android/`: aplicación nativa de Android en **Kotlin + Jetpack Compose** (lectura aleatoria del mismo `catalogs.vmb`, Android Keystore, `OkHttp`, `libtorrent4j` selectivo, `ForegroundService`, auto-updater por `FileProvider` y selector de carpeta SAF/microSD).
+- `scripts/pack-catalogs.cjs`, `scripts/build-android.cjs` y `scripts/publish-update-r2.cjs`: compilación cifrada compartida, empaquetado firmado del APK y publicación multiparte en Cloudflare R2.
 - `consolas/` y `assets/`: iconos de consolas e identidad visual de VickymianBox.
 - `test/`: pruebas unitarias y de integración (`node --test`).

@@ -30,5 +30,13 @@ contextBridge.exposeInMainWorld("pixelVault", {
     const listener = (_event, update) => callback(update);
     ipcRenderer.on("catalog:download-update", listener);
     return () => ipcRenderer.removeListener("catalog:download-update", listener);
+  },
+  checkForUpdate: () => ipcRenderer.invoke("update:check"),
+  downloadUpdate: () => ipcRenderer.invoke("update:download"),
+  applyUpdate: () => ipcRenderer.invoke("update:apply"),
+  onUpdateProgress: callback => {
+    const listener = (_event, progress) => callback(progress);
+    ipcRenderer.on("update:progress", listener);
+    return () => ipcRenderer.removeListener("update:progress", listener);
   }
 });

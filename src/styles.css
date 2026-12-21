@@ -735,6 +735,29 @@ body:has(dialog[open])::after {
   color: #06121e;
   background: #43e4ff;
 }
+.catalog-button.update-available {
+  border-color: #4be8a8;
+  color: #4be8a8;
+  box-shadow: 0 0 14px #4be8a830;
+}
+.update-notes {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid #2e3e62;
+  border-radius: 10px;
+  background: #0e1529;
+  color: #dce4ff;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  max-height: 220px;
+  overflow: auto;
+}
+.update-progress-wrap {
+  display: grid;
+  gap: 6px;
+}
 
 @keyframes logo-hover {
   0%, 100% { transform: translateY(0); }

@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.DocumentsContract
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -15,10 +16,12 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import com.vickymianbox.rommanager.data.DownloadRecord
 import com.vickymianbox.rommanager.ui.MainViewModel
 import com.vickymianbox.rommanager.ui.VickymianBoxApp
 import com.vickymianbox.rommanager.ui.theme.VickymianBoxTheme
+import java.io.File
 
 class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
@@ -53,9 +56,40 @@ class MainActivity : ComponentActivity() {
                     viewModel = viewModel,
                     onPickDownloadFolder = { folderPicker.launch(null) },
                     onPickFolderForDownload = { initialUri -> downloadFolderPicker.launch(initialUri) },
-                    onOpenDownloadFolder = ::openDownloadFolder
+                    onOpenDownloadFolder = ::openDownloadFolder,
+                    onInstallUpdateApk = ::installUpdateApk
                 )
             }
+        }
+    }
+
+    private fun installUpdateApk(apkPath: String) {
+        val apkFile = File(apkPath)
+        if (!apkFile.exists()) {
+            Toast.makeText(this, "No se encontró el archivo APK descargado.", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+            Toast.makeText(
+                this,
+                "Habilita 'Instalar apps desconocidas' para VickymianBox y vuelve a pulsar Instalar.",
+                Toast.LENGTH_LONG
+            ).show()
+            val settingsIntent = Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:$packageName")
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { startActivity(settingsIntent) }
+            return
+        }
+
+        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", apkFile)
+        val installIntent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { startActivity(installIntent) }.onFailure { err ->
+            Toast.makeText(this, "No se pudo abrir el instalador: ${err.message}", Toast.LENGTH_LONG).show()
         }
     }
 

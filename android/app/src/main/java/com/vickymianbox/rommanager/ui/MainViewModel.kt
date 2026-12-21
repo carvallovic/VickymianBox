@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.vickymianbox.rommanager.BuildConfig
 import com.vickymianbox.rommanager.VickymianBoxApplication
 import com.vickymianbox.rommanager.data.ArchiveCredentials
 import com.vickymianbox.rommanager.data.ArtworkCandidate
@@ -14,6 +15,7 @@ import com.vickymianbox.rommanager.data.DownloadRecord
 import com.vickymianbox.rommanager.data.GameEntry
 import com.vickymianbox.rommanager.data.GameGroup
 import com.vickymianbox.rommanager.data.ScreenScraperCredentials
+import com.vickymianbox.rommanager.update.AndroidArtifact
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -78,6 +80,23 @@ data class ManualArtworkUiState(
     val results: List<ArtworkCandidate> = emptyList()
 )
 
+data class UpdateUiState(
+    val checking: Boolean = false,
+    val available: Boolean = false,
+    val bannerDismissed: Boolean = false,
+    val showDialog: Boolean = false,
+    val latestVersion: String = BuildConfig.VERSION_NAME,
+    val notes: String = "",
+    val artifact: AndroidArtifact? = null,
+    val downloading: Boolean = false,
+    val downloadedBytes: Long = 0L,
+    val totalBytes: Long = 0L,
+    val percent: Int = 0,
+    val downloadedApkPath: String = "",
+    val statusMessage: String = "",
+    val isError: Boolean = false
+)
+
 data class MainUiState(
     val currentTab: AppTab = AppTab.CONSOLES,
     val consolesLoading: Boolean = true,
@@ -106,7 +125,8 @@ data class MainUiState(
     val screenScraperConfigured: Boolean = false,
     val theGamesDbConfigured: Boolean = false,
     val downloadFolderDisplay: String = "Descargas/VickymianBox (predeterminada)",
-    val settingsBusy: Boolean = false
+    val settingsBusy: Boolean = false,
+    val update: UpdateUiState = UpdateUiState()
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -116,6 +136,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val artwork = app.artworkRepository
     private val archiveAuth = app.archiveAuthClient
     private val downloadRepo = app.downloadRepository
+    private val updateRepo = app.updateRepository
 
     val downloads: StateFlow<List<DownloadRecord>> = downloadRepo.downloads
 
@@ -137,6 +158,128 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     init {
         loadSavedSettings()
         loadConsoleIndex()
+        checkForAppUpdate(silent = true)
+    }
+
+    fun checkForAppUpdate(silent: Boolean = false) {
+        if (_uiState.value.update.checking || _uiState.value.update.downloading) return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    update = it.update.copy(
+                        checking = true,
+                        showDialog = if (!silent) true else it.update.showDialog,
+                        statusMessage = if (!silent) "Consultando última versión en Cloudflare R2…" else it.update.statusMessage,
+                        isError = false
+                    )
+                )
+            }
+            try {
+                val res = updateRepo.checkForUpdate(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE)
+                _uiState.update { state ->
+                    state.copy(
+                        update = state.update.copy(
+                            checking = false,
+                            available = res.available,
+                            bannerDismissed = if (res.available) false else state.update.bannerDismissed,
+                            latestVersion = res.latestVersion,
+                            notes = res.notes,
+                            artifact = res.artifact,
+                            statusMessage = if (res.available) {
+                                "Nueva versión v${res.latestVersion} lista para descargar (verificación SHA-256)."
+                            } else {
+                                "Tienes instalada la versión más reciente (v${BuildConfig.VERSION_NAME})."
+                            },
+                            isError = false
+                        )
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.update { state ->
+                    state.copy(
+                        update = state.update.copy(
+                            checking = false,
+                            statusMessage = if (!silent) (e.message ?: "No se pudo buscar actualizaciones.") else state.update.statusMessage,
+                            isError = !silent
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    fun openUpdateDialog() {
+        _uiState.update { it.copy(update = it.update.copy(showDialog = true)) }
+    }
+
+    fun dismissUpdateDialog() {
+        _uiState.update { it.copy(update = it.update.copy(showDialog = false)) }
+    }
+
+    fun dismissUpdateBanner() {
+        _uiState.update { it.copy(update = it.update.copy(bannerDismissed = true)) }
+    }
+
+    fun downloadAppUpdate(onReadyToInstall: (String) -> Unit) {
+        val currentUpdate = _uiState.value.update
+        if (currentUpdate.downloading) return
+        if (currentUpdate.downloadedApkPath.isNotBlank() && java.io.File(currentUpdate.downloadedApkPath).exists()) {
+            onReadyToInstall(currentUpdate.downloadedApkPath)
+            return
+        }
+        val artifact = currentUpdate.artifact ?: return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    update = it.update.copy(
+                        downloading = true,
+                        downloadedBytes = 0L,
+                        totalBytes = artifact.size,
+                        percent = 0,
+                        statusMessage = "Descargando v${currentUpdate.latestVersion} y verificando SHA-256…",
+                        isError = false
+                    )
+                )
+            }
+            try {
+                val apkFile = updateRepo.downloadAndVerifyApk(
+                    artifact = artifact,
+                    version = currentUpdate.latestVersion
+                ) { downloaded, total, pct ->
+                    _uiState.update { state ->
+                        state.copy(
+                            update = state.update.copy(
+                                downloadedBytes = downloaded,
+                                totalBytes = total,
+                                percent = pct
+                            )
+                        )
+                    }
+                }
+                _uiState.update { state ->
+                    state.copy(
+                        update = state.update.copy(
+                            downloading = false,
+                            percent = 100,
+                            downloadedApkPath = apkFile.absolutePath,
+                            statusMessage = "APK verificado (SHA-256 OK). Abriendo instalador de Android…",
+                            isError = false
+                        )
+                    )
+                }
+                onReadyToInstall(apkFile.absolutePath)
+            } catch (e: Exception) {
+                _uiState.update { state ->
+                    state.copy(
+                        update = state.update.copy(
+                            downloading = false,
+                            statusMessage = e.message ?: "No se pudo descargar la actualización.",
+                            isError = true
+                        )
+                    )
+                }
+            }
+        }
     }
 
     private fun loadSavedSettings() {

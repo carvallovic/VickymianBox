@@ -47,6 +47,8 @@ import com.vickymianbox.rommanager.ui.theme.TextSecondary
 @Composable
 fun SettingsScreen(
     state: MainUiState,
+    onCheckForUpdate: () -> Unit,
+    onOpenUpdateDialog: () -> Unit,
     onPickDownloadFolder: () -> Unit,
     onResetDownloadFolder: () -> Unit,
     onSaveArchive: (String, String, (Result<Unit>) -> Unit) -> Unit,
@@ -73,6 +75,21 @@ fun SettingsScreen(
             "Todas las credenciales y claves se cifran localmente con Android Keystore.",
             color = TextSecondary,
             fontSize = 12.sp
+        )
+
+        SettingsCard(
+            title = "Actualizaciones automáticas",
+            subtitle = if (state.update.available) {
+                "Nueva versión v${state.update.latestVersion} disponible (actual: v${BuildConfig.VERSION_NAME})"
+            } else {
+                "Versión actual: v${BuildConfig.VERSION_NAME}"
+            },
+            subtitleColor = if (state.update.available) NeonEmerald else NeonCyan,
+            description = "Consulta Cloudflare R2 con verificación SHA-256. Actualizar conserva tus cuentas cifradas, favoritos, carátulas y ROMs.",
+            primaryLabel = if (state.update.available) "Actualizar a v${state.update.latestVersion}" else if (state.update.checking) "Buscando…" else "Buscar actualizaciones",
+            onPrimary = {
+                if (state.update.available) onOpenUpdateDialog() else onCheckForUpdate()
+            }
         )
 
         SettingsCard(

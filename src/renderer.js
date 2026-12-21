@@ -49,7 +49,21 @@ const downloadsEmpty = document.querySelector("#downloads-empty");
 const downloadNavButton = document.querySelector("#download-nav");
 const clearFinishedDownloadsButton = document.querySelector("#clear-finished-downloads");
 const reloadButton = document.querySelector("#reload-catalogs");
+const updateCheckButton = document.querySelector("#update-check-button");
+const updateDialog = document.querySelector("#update-dialog");
+const updateDialogTitle = document.querySelector("#update-dialog-title");
+const updateVersionSummary = document.querySelector("#update-version-summary");
+const updateNotesEl = document.querySelector("#update-notes");
+const updateProgressWrap = document.querySelector("#update-progress-wrap");
+const updateProgressBar = document.querySelector("#update-progress-bar");
+const updateProgressText = document.querySelector("#update-progress-text");
+const updateProgressPercent = document.querySelector("#update-progress-percent");
+const updateStatusEl = document.querySelector("#update-status");
+const updateActionButton = document.querySelector("#update-action-button");
 const loadMoreButton = document.querySelector("#load-more");
+let updateInfo = null;
+let updateDownloaded = false;
+let updateDownloading = false;
 const pageSize = 60;
 let games = [];
 let gamesById = new Map();
@@ -1423,6 +1437,129 @@ clearScreenScraperCredentialsButton.addEventListener("click", async () => {
 });
 
 reloadButton.addEventListener("click", () => loadCatalogs(true));
+
+async function checkForAppUpdate(silent = false) {
+  updateCheckButton.disabled = true;
+  if (!silent) {
+    updateDialogTitle.textContent = "Buscar actualizaciones";
+    updateVersionSummary.textContent = "Consultando la última versión disponible en Cloudflare R2…";
+    updateNotesEl.hidden = true;
+    updateProgressWrap.hidden = true;
+    updateActionButton.hidden = true;
+    updateStatusEl.textContent = "";
+    updateStatusEl.classList.remove("error");
+    openModalDialog(updateDialog);
+  }
+  try {
+    const result = await window.pixelVault.checkForUpdate();
+    updateInfo = result;
+    if (result.available) {
+      updateCheckButton.classList.add("update-available");
+      updateCheckButton.title = `Nueva versión v${result.latestVersion} disponible`;
+      updateDialogTitle.textContent = `Nueva versión v${result.latestVersion} disponible`;
+      updateVersionSummary.textContent = `Versión actual: v${result.currentVersion} → Nueva versión: v${result.latestVersion}${result.artifact?.size ? ` (${formatBytes(result.artifact.size)})` : ""}`;
+      if (result.notes) {
+        updateNotesEl.textContent = result.notes;
+        updateNotesEl.hidden = false;
+      } else {
+        updateNotesEl.hidden = true;
+      }
+      updateActionButton.hidden = false;
+      updateActionButton.disabled = false;
+      updateActionButton.textContent = updateDownloaded ? "Reiniciar y actualizar" : "Descargar actualización";
+      updateStatusEl.textContent = updateDownloaded
+        ? "Actualización verificada (SHA-256) y lista para aplicar."
+        : "Al descargar se validará la integridad SHA-256 antes de reemplazar el ejecutable.";
+      updateStatusEl.classList.remove("error");
+      if (silent) {
+        showToast(`Nueva versión v${result.latestVersion} disponible`, 10000, () => openModalDialog(updateDialog));
+      }
+    } else {
+      updateCheckButton.classList.remove("update-available");
+      if (!silent) {
+        updateDialogTitle.textContent = "Estás al día";
+        updateVersionSummary.textContent = `Tienes instalada la versión más reciente (v${result.currentVersion}).`;
+        updateNotesEl.hidden = true;
+        updateActionButton.hidden = true;
+        updateStatusEl.textContent = "No hay actualizaciones pendientes.";
+      }
+    }
+  } catch (error) {
+    if (!silent) {
+      updateStatusEl.textContent = error.message || "No se pudo consultar actualizaciones.";
+      updateStatusEl.classList.add("error");
+    }
+  } finally {
+    updateCheckButton.disabled = false;
+  }
+}
+
+updateCheckButton.addEventListener("click", () => {
+  if (updateInfo?.available) {
+    openModalDialog(updateDialog);
+  } else {
+    checkForAppUpdate(false);
+  }
+});
+document.querySelector("#close-update-dialog").addEventListener("click", () => updateDialog.close());
+document.querySelector("#update-later-button").addEventListener("click", () => updateDialog.close());
+updateDialog.addEventListener("click", event => { if (event.target === updateDialog) updateDialog.close(); });
+
+window.pixelVault.onUpdateProgress(progress => {
+  updateProgressWrap.hidden = false;
+  updateProgressBar.setAttribute("width", String(progress.percent || 0));
+  updateProgressText.textContent = progress.totalBytes
+    ? `${formatBytes(progress.downloadedBytes)} / ${formatBytes(progress.totalBytes)}`
+    : formatBytes(progress.downloadedBytes);
+  updateProgressPercent.textContent = `${progress.percent || 0}%`;
+});
+
+updateActionButton.addEventListener("click", async () => {
+  if (updateDownloading) return;
+  if (updateDownloaded) {
+    updateActionButton.disabled = true;
+    updateStatusEl.textContent = "Aplicando actualización y reiniciando VickymianBox…";
+    updateStatusEl.classList.remove("error");
+    try {
+      const res = await window.pixelVault.applyUpdate();
+      if (!res.restarting) {
+        updateStatusEl.textContent = `Actualización verificada y guardada en: ${res.filePath}`;
+        updateActionButton.disabled = false;
+      }
+    } catch (error) {
+      updateStatusEl.textContent = error.message || "No se pudo aplicar la actualización.";
+      updateStatusEl.classList.add("error");
+      updateActionButton.disabled = false;
+    }
+    return;
+  }
+
+  updateDownloading = true;
+  updateActionButton.disabled = true;
+  updateProgressWrap.hidden = false;
+  updateProgressBar.setAttribute("width", "0");
+  updateProgressText.textContent = "Iniciando descarga…";
+  updateProgressPercent.textContent = "0%";
+  updateStatusEl.textContent = "Descargando y validando firma SHA-256…";
+  updateStatusEl.classList.remove("error");
+  try {
+    const res = await window.pixelVault.downloadUpdate();
+    updateDownloaded = true;
+    updateActionButton.textContent = res.canAutoRestart ? "Reiniciar y actualizar" : "Abrir archivo descargado";
+    updateActionButton.disabled = false;
+    updateStatusEl.textContent = res.canAutoRestart
+      ? "Descarga verificada (SHA-256 OK). Pulsa Reiniciar y actualizar para reemplazar el portable automáticamente."
+      : "Descarga verificada (SHA-256 OK). En modo desarrollo puedes abrir el ejecutable descargado.";
+  } catch (error) {
+    updateStatusEl.textContent = error.message || "No se pudo descargar la actualización.";
+    updateStatusEl.classList.add("error");
+    updateActionButton.disabled = false;
+  } finally {
+    updateDownloading = false;
+  }
+});
+
+setTimeout(() => { checkForAppUpdate(true); }, 3000);
 loadMoreButton.addEventListener("click", () => {
   visibleLimit += pageSize;
   render();

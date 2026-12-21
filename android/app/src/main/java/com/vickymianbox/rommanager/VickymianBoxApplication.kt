@@ -7,6 +7,7 @@ import com.vickymianbox.rommanager.data.SecurePrefsStore
 import com.vickymianbox.rommanager.data.VaultKeyMaterial
 import com.vickymianbox.rommanager.download.ArchiveAuthClient
 import com.vickymianbox.rommanager.download.DownloadRepository
+import com.vickymianbox.rommanager.update.UpdateRepository
 
 class VickymianBoxApplication : Application() {
     lateinit var prefsStore: SecurePrefsStore
@@ -19,6 +20,8 @@ class VickymianBoxApplication : Application() {
         private set
     lateinit var downloadRepository: DownloadRepository
         private set
+    lateinit var updateRepository: UpdateRepository
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -30,5 +33,6 @@ class VickymianBoxApplication : Application() {
         artworkRepository = ArtworkRepository(this)
         archiveAuthClient = ArchiveAuthClient()
         downloadRepository = DownloadRepository(this, prefsStore, archiveAuthClient)
+        updateRepository = UpdateRepository(this)
     }
 }

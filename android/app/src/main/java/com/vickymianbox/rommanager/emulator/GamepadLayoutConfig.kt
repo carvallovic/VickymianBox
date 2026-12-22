@@ -104,6 +104,7 @@ object GamepadLayoutFactory {
             }
 
             "gamecube", "gc" -> {
+                // Dolphin Libretro mapea RetroPad A/B/X/Y literalmente a GameCube A/B/X/Y
                 GamepadLayoutProfile(
                     consoleId = consoleId,
                     showXYButtons = true,
@@ -111,10 +112,10 @@ object GamepadLayoutFactory {
                     showL2R2 = true,
                     showAnalogStick = true,
                     showSelect = false,
-                    topButton = TouchButtonSpec("Y", KeyEvent.KEYCODE_BUTTON_X),
-                    leftButton = TouchButtonSpec("B", KeyEvent.KEYCODE_BUTTON_Y),
-                    bottomButton = TouchButtonSpec("A", KeyEvent.KEYCODE_BUTTON_B),
-                    rightButton = TouchButtonSpec("X", KeyEvent.KEYCODE_BUTTON_A)
+                    topButton = TouchButtonSpec("Y", KeyEvent.KEYCODE_BUTTON_Y),
+                    leftButton = TouchButtonSpec("B", KeyEvent.KEYCODE_BUTTON_B),
+                    bottomButton = TouchButtonSpec("A", KeyEvent.KEYCODE_BUTTON_A),
+                    rightButton = TouchButtonSpec("X", KeyEvent.KEYCODE_BUTTON_X)
                 )
             }
 

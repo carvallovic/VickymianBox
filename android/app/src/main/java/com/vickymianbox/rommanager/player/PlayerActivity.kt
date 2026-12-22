@@ -387,6 +387,18 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                     when (event) {
                         GLRetroView.GLRetroEvents.SurfaceCreated -> {
                             logSession("GLRetroView surface created")
+                            // Dolphin (GameCube) y LRPS2 (PS2) requieren conectar explícitamente
+                            // RETRO_DEVICE_JOYPAD (1) en el puerto 0 tras cargar el juego.
+                            if (coreLibrary.contains("dolphin", ignoreCase = true) ||
+                                coreLibrary.contains("pcsx2", ignoreCase = true)
+                            ) {
+                                runCatching {
+                                    view.setControllerType(0, 1)
+                                    logSession("Configured port 0 controller type = RETRO_DEVICE_JOYPAD (1) for $coreLibrary")
+                                }.onFailure { err ->
+                                    logSession("WARN: setControllerType failed: ${err.message}")
+                                }
+                            }
                         }
                         GLRetroView.GLRetroEvents.FrameRendered -> {
                             framesRendered++
@@ -668,8 +680,12 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
             val hatY = event.getAxisValue(MotionEvent.AXIS_HAT_Y)
             val leftX = event.getAxisValue(MotionEvent.AXIS_X)
             val leftY = event.getAxisValue(MotionEvent.AXIS_Y)
-            val rightX = event.getAxisValue(MotionEvent.AXIS_Z)
-            val rightY = event.getAxisValue(MotionEvent.AXIS_RZ)
+            val axisZ = event.getAxisValue(MotionEvent.AXIS_Z)
+            val axisRz = event.getAxisValue(MotionEvent.AXIS_RZ)
+            val axisRx = event.getAxisValue(MotionEvent.AXIS_RX)
+            val axisRy = event.getAxisValue(MotionEvent.AXIS_RY)
+            val rightX = if (kotlin.math.abs(axisZ) >= kotlin.math.abs(axisRx)) axisZ else axisRx
+            val rightY = if (kotlin.math.abs(axisRz) >= kotlin.math.abs(axisRy)) axisRz else axisRy
 
             val mergedDpad = ControllerMappingHelper.resolveMergedDpadState(
                 hatX = hatX,

@@ -178,4 +178,40 @@ class ControllerMappingTest {
         assertTrue(hatHeld.right)
         assertEquals(1f, hatHeld.axisX, 0.001f)
     }
+
+    @Test
+    fun gameCubePositionalMappingAlignsWithDolphinLibretroButtonsAndTouchLayout() {
+        val config = ControllerMappingConfig()
+
+        // Mando físico Xbox/PS/Android en GameCube (Dolphin mapea A/B/X/Y por letra literal):
+        // Sur (KEYCODE_BUTTON_A) -> GC A (RetroButton.EAST -> JOYPAD_A)
+        assertEquals(RetroButton.EAST, config.resolvePhysicalKey("gamecube", KeyEvent.KEYCODE_BUTTON_A))
+        assertEquals(KeyEvent.KEYCODE_BUTTON_A, RetroButton.EAST.libretroKeyCode)
+        // Oeste (KEYCODE_BUTTON_X) -> GC B (RetroButton.SOUTH -> JOYPAD_B)
+        assertEquals(RetroButton.SOUTH, config.resolvePhysicalKey("gamecube", KeyEvent.KEYCODE_BUTTON_X))
+        assertEquals(KeyEvent.KEYCODE_BUTTON_B, RetroButton.SOUTH.libretroKeyCode)
+        // Este (KEYCODE_BUTTON_B) -> GC X (RetroButton.NORTH -> JOYPAD_X)
+        assertEquals(RetroButton.NORTH, config.resolvePhysicalKey("gamecube", KeyEvent.KEYCODE_BUTTON_B))
+        assertEquals(KeyEvent.KEYCODE_BUTTON_X, RetroButton.NORTH.libretroKeyCode)
+        // Norte (KEYCODE_BUTTON_Y) -> GC Y (RetroButton.WEST -> JOYPAD_Y)
+        assertEquals(RetroButton.WEST, config.resolvePhysicalKey("gamecube", KeyEvent.KEYCODE_BUTTON_Y))
+        assertEquals(KeyEvent.KEYCODE_BUTTON_Y, RetroButton.WEST.libretroKeyCode)
+        // R1 -> GC Z, L2 -> GC L, R2 -> GC R
+        assertEquals(RetroButton.R1, config.resolvePhysicalKey("gamecube", KeyEvent.KEYCODE_BUTTON_R1))
+        assertEquals(RetroButton.L2, config.resolvePhysicalKey("gamecube", KeyEvent.KEYCODE_BUTTON_L2))
+        assertEquals(RetroButton.R2, config.resolvePhysicalKey("gamecube", KeyEvent.KEYCODE_BUTTON_R2))
+
+        // Controles táctiles GameCube coinciden con Dolphin
+        val gcTouch = GamepadLayoutFactory.forConsole("gamecube")
+        assertEquals(KeyEvent.KEYCODE_BUTTON_A, gcTouch.bottomButton.keyCode)
+        assertEquals(KeyEvent.KEYCODE_BUTTON_B, gcTouch.leftButton.keyCode)
+        assertEquals(KeyEvent.KEYCODE_BUTTON_X, gcTouch.rightButton.keyCode)
+        assertEquals(KeyEvent.KEYCODE_BUTTON_Y, gcTouch.topButton.keyCode)
+
+        // PS2 mantiene el mapeo posicional estándar DualShock 2 (Sur=✕, Este=○, Oeste=□, Norte=△)
+        assertEquals(RetroButton.SOUTH, config.resolvePhysicalKey("ps2", KeyEvent.KEYCODE_BUTTON_A))
+        assertEquals(RetroButton.EAST, config.resolvePhysicalKey("ps2", KeyEvent.KEYCODE_BUTTON_B))
+        assertEquals(RetroButton.WEST, config.resolvePhysicalKey("ps2", KeyEvent.KEYCODE_BUTTON_X))
+        assertEquals(RetroButton.NORTH, config.resolvePhysicalKey("ps2", KeyEvent.KEYCODE_BUTTON_Y))
+    }
 }

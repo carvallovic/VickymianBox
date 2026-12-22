@@ -72,13 +72,15 @@ enum class RetroButton(
                 else -> defaultTitle to defaultPositionHint
             }
             "gamecube" -> when (this) {
-                SOUTH -> "A (Inferior)" to "Botón principal verde A"
-                WEST -> "B (Izquierdo)" to "Botón rojo B"
-                EAST -> "X (Derecho)" to "Botón derecho X"
-                NORTH -> "Y (Superior)" to "Botón superior Y"
-                L1 -> "L" to "Gatillo izquierdo"
-                R1 -> "R" to "Gatillo derecho"
-                R2 -> "Z (R2)" to "Botón Z superior"
+                EAST -> "A (Botón verde central)" to "Botón principal A de GameCube"
+                SOUTH -> "B (Botón rojo)" to "Botón secundario B de GameCube"
+                NORTH -> "X (Botón derecho)" to "Botón lateral X de GameCube"
+                WEST -> "Y (Botón superior)" to "Botón superior Y de GameCube"
+                L2 -> "L (Gatillo izq.)" to "Gatillo izquierdo completo (L2)"
+                R2 -> "R (Gatillo der.)" to "Gatillo derecho completo (R2)"
+                R1 -> "Z (Botón superior der.)" to "Botón Z (R1)"
+                L3 -> "L suave (L-Analog)" to "Presión media del gatillo L"
+                R3 -> "R suave (R-Analog)" to "Presión media del gatillo R"
                 else -> defaultTitle to defaultPositionHint
             }
             "megadrive", "megacd", "sega32x", "saturn" -> when (this) {
@@ -221,8 +223,22 @@ data class ControllerMappingConfig(
 ) {
     fun effectiveBindings(consoleId: String? = null): Map<RetroButton, Int> {
         val result = ControllerPreset.POSITIONAL_STANDARD.buildBindings().toMutableMap()
-        applyRawOverrides(result, globalBindings)
         val scope = normalizeConsoleScope(consoleId)
+        if (scope == "gamecube") {
+            // Dolphin Libretro asigna RetroPad A/B/X/Y literalmente a los botones A/B/X/Y de GameCube,
+            // R1 a Z y L2/R2 a los gatillos L/R. Ajustamos la base posicional para que un mando físico
+            // Xbox/PS/Android coincida con el mando real de GameCube (Sur=A, Oeste=B, Este=X, Norte=Y).
+            result[RetroButton.EAST] = KeyEvent.KEYCODE_BUTTON_A    // Sur -> GC A
+            result[RetroButton.SOUTH] = KeyEvent.KEYCODE_BUTTON_X   // Oeste -> GC B
+            result[RetroButton.NORTH] = KeyEvent.KEYCODE_BUTTON_B   // Este -> GC X
+            result[RetroButton.WEST] = KeyEvent.KEYCODE_BUTTON_Y    // Norte -> GC Y
+            result[RetroButton.R1] = KeyEvent.KEYCODE_BUTTON_R1     // R1 -> GC Z
+            result[RetroButton.L2] = KeyEvent.KEYCODE_BUTTON_L2     // L2 -> GC L
+            result[RetroButton.R2] = KeyEvent.KEYCODE_BUTTON_R2     // R2 -> GC R
+            result[RetroButton.L3] = KeyEvent.KEYCODE_BUTTON_L1     // L1 -> GC L suave
+            result[RetroButton.L1] = KeyEvent.KEYCODE_BUTTON_THUMBL // Stick izq -> Aux
+        }
+        applyRawOverrides(result, globalBindings)
         if (scope != null) {
             consoleOverrides[scope]?.let { applyRawOverrides(result, it) }
         }
@@ -453,6 +469,13 @@ object ControllerMappingHelper {
             "psp" -> listOf(
                 RetroButton.SOUTH, RetroButton.EAST, RetroButton.WEST, RetroButton.NORTH,
                 RetroButton.L1, RetroButton.R1, RetroButton.SELECT, RetroButton.START,
+                RetroButton.UP, RetroButton.DOWN, RetroButton.LEFT, RetroButton.RIGHT,
+                RetroButton.MENU, RetroButton.FAST_FORWARD
+            )
+            "gamecube" -> listOf(
+                RetroButton.EAST, RetroButton.SOUTH, RetroButton.NORTH, RetroButton.WEST,
+                RetroButton.L2, RetroButton.R2, RetroButton.R1, RetroButton.L3, RetroButton.R3,
+                RetroButton.START,
                 RetroButton.UP, RetroButton.DOWN, RetroButton.LEFT, RetroButton.RIGHT,
                 RetroButton.MENU, RetroButton.FAST_FORWARD
             )

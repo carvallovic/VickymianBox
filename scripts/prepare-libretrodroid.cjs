@@ -338,6 +338,16 @@ function patchEnvironmentCpp() {
       "bool Environment::isUseHwAcceleration() const {\n    return useHWAcceleration;\n}\n\nbool Environment::isUseHwSharedContext() const {\n    return useHwSharedContext;\n}"
     );
   }
+  if (!src.includes("RETRO_ENVIRONMENT_GET_INPUT_BITMASKS")) {
+    src = src.replace(
+      "        case RETRO_ENVIRONMENT_SET_HW_SHARED_CONTEXT:",
+      `        case RETRO_ENVIRONMENT_GET_INPUT_BITMASKS:
+            LOGD("Called RETRO_ENVIRONMENT_GET_INPUT_BITMASKS");
+            return true;
+
+        case RETRO_ENVIRONMENT_SET_HW_SHARED_CONTEXT:`
+    );
+  }
   fs.writeFileSync(filePath, src, "utf8");
 }
 
@@ -665,6 +675,76 @@ void LibretroDroid::onSurfaceCreated() {`;
 
     fs.writeFileSync(lrdCpp, lcSrc, "utf8");
   }
+
+  let lcLockSrc = fs.readFileSync(lrdCpp, "utf8").replace(/\r\n/g, "\n");
+  if (!lcLockSrc.includes("VICKYMIAN_SET_CONTROLLER_TYPE_LOCK")) {
+    lcLockSrc = lcLockSrc.replace(
+      `void LibretroDroid::setControllerType(unsigned int port, unsigned int type) {
+    core->retro_set_controller_port_device(port, type);
+}`,
+      `void LibretroDroid::setControllerType(unsigned int port, unsigned int type) {
+    // VICKYMIAN_SET_CONTROLLER_TYPE_LOCK
+    std::lock_guard<std::mutex> lock(coreLock);
+    if (core) {
+        core->retro_set_controller_port_device(port, type);
+    }
+}`
+    );
+    fs.writeFileSync(lrdCpp, lcLockSrc, "utf8");
+  }
+}
+
+function patchInputBitmasksAndAnalogButtons() {
+  const inputCpp = path.join(moduleDir, "src", "main", "cpp", "input.cpp");
+  let src = fs.readFileSync(inputCpp, "utf8").replace(/\r\n/g, "\n");
+  if (!src.includes("VICKYMIAN_JOYPAD_MASK_AND_ANALOG_BUTTON")) {
+    const joypadDefaultAnchor = `                default:
+                    return anyPressed(port, id);`;
+    const joypadMaskPatch = `                case RETRO_DEVICE_ID_JOYPAD_MASK: {
+                    // VICKYMIAN_JOYPAD_MASK_AND_ANALOG_BUTTON:
+                    // LRPS2 (PS2) y otros cores modernos consultan los 16 botones en un solo bitmask.
+                    uint16_t mask = 0;
+                    for (unsigned btn = 0; btn < 16; ++btn) {
+                        if (getInputState(port, RETRO_DEVICE_JOYPAD, 0, btn)) {
+                            mask |= static_cast<uint16_t>(1u << btn);
+                        }
+                    }
+                    return static_cast<int16_t>(mask);
+                }
+                default:
+                    return anyPressed(port, id);`;
+    if (!src.includes(joypadDefaultAnchor)) {
+      throw new Error("No se encontró el ancla RETRO_DEVICE_JOYPAD en input.cpp.");
+    }
+    src = src.replace(joypadDefaultAnchor, joypadMaskPatch);
+
+    const analogDefaultAnchor = `                default:
+                    return 0;
+            }
+        }
+
+        case RETRO_DEVICE_POINTER:`;
+    const analogButtonPatch = `                case RETRO_DEVICE_INDEX_ANALOG_BUTTON: {
+                    // Emula presión analógica completa (0..32767) para botones sensibles a presión en PS2
+                    // y gatillos analógicos L/R en GameCube (Dolphin).
+                    if (id < 16 && getInputState(port, RETRO_DEVICE_JOYPAD, 0, id)) {
+                        return static_cast<int16_t>(MAX_RANGE_MOTION);
+                    }
+                    return 0;
+                }
+                default:
+                    return 0;
+            }
+        }
+
+        case RETRO_DEVICE_POINTER:`;
+    if (!src.includes(analogDefaultAnchor)) {
+      throw new Error("No se encontró el ancla RETRO_DEVICE_ANALOG en input.cpp.");
+    }
+    src = src.replace(analogDefaultAnchor, analogButtonPatch);
+
+    fs.writeFileSync(inputCpp, src, "utf8");
+  }
 }
 
 function patchNdk27HeadersAndManifest() {
@@ -701,7 +781,8 @@ function main() {
   patchEnvironmentHeader();
   patchEnvironmentCpp();
   patchSharedContextRendererAndCore();
-  console.log(`LibretroDroid ${LIBRETRODROID_TAG} preparado y parcheado (aislamiento GLES3 + HW shared context + guard HW render) en ${moduleDir}`);
+  patchInputBitmasksAndAnalogButtons();
+  console.log(`LibretroDroid ${LIBRETRODROID_TAG} preparado y parcheado (aislamiento GLES3 + HW shared context + joypad bitmasks/analog + guard HW render) en ${moduleDir}`);
 }
 
 main();

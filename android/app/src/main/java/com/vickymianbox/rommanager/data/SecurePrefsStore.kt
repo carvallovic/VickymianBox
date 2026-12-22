@@ -147,6 +147,12 @@ class SecurePrefsStore(context: Context) {
         prefs.edit().putBoolean(KEY_ANALYTICS_ENABLED, enabled).apply()
     }
 
+    fun isShowExternalEmulatorsEnabled(): Boolean = prefs.getBoolean(KEY_SHOW_EXTERNAL_EMULATORS, false)
+
+    fun saveShowExternalEmulatorsEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_SHOW_EXTERNAL_EMULATORS, enabled).apply()
+    }
+
     fun getControllerMappingConfig(): ControllerMappingConfig {
         val raw = prefs.getString(KEY_CONTROLLER_MAPPING, null) ?: return ControllerMappingConfig()
         return runCatching { json.decodeFromString<ControllerMappingConfig>(raw) }
@@ -168,6 +174,7 @@ class SecurePrefsStore(context: Context) {
         private const val KEY_LOCAL_ROMS_TREE_URI = "local_roms_tree_uri"
         private const val KEY_DOWNLOADS = "downloads_queue_json"
         private const val KEY_ANALYTICS_ENABLED = "analytics_enabled"
+        private const val KEY_SHOW_EXTERNAL_EMULATORS = "show_external_emulators"
         private const val KEY_CONTROLLER_MAPPING = "controller_mapping_json"
     }
 }

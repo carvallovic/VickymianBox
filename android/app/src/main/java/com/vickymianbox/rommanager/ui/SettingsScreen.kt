@@ -65,6 +65,7 @@ fun SettingsScreen(
     onOpenBiosManager: () -> Unit,
     onOpenControllerRemap: () -> Unit,
     onResetAllControllerMappings: () -> Unit,
+    onToggleShowExternalEmulators: (Boolean) -> Unit,
     onToggleAnalytics: (Boolean) -> Unit,
     onSaveArchive: (String, String, (Result<Unit>) -> Unit) -> Unit,
     onClearArchive: () -> Unit,
@@ -192,6 +193,43 @@ fun SettingsScreen(
             secondaryLabel = if (customProfilesCount > 0) "Restablecer todo" else null,
             onSecondary = onResetAllControllerMappings
         )
+
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = BgCard,
+            border = BorderStroke(1.dp, BorderSubtle),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Consolas con emulador externo", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        if (state.showExternalEmulators) "Visibles (Switch, Wii, PS Vita)" else "Ocultas (solo emuladores integrados)",
+                        color = if (state.showExternalEmulators) NeonCyan else NeonEmerald,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "Por defecto solo se muestran consolas que funcionan directo dentro de VickymianBox (incluyendo PS2, 3DS, GameCube, Saturn y 32X) sin instalar apps aparte.",
+                        color = TextSecondary,
+                        fontSize = 12.sp
+                    )
+                }
+                Switch(
+                    checked = state.showExternalEmulators,
+                    onCheckedChange = onToggleShowExternalEmulators,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color(0xFF041320),
+                        checkedTrackColor = NeonCyan
+                    )
+                )
+            }
+        }
 
         Surface(
             shape = RoundedCornerShape(14.dp),

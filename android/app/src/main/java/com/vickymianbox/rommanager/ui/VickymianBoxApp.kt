@@ -339,6 +339,7 @@ fun VickymianBoxApp(
                             onOpenBiosManager = viewModel::openBiosManager,
                             onOpenControllerRemap = viewModel::openControllerRemap,
                             onResetAllControllerMappings = viewModel::resetAllControllerMappings,
+                            onToggleShowExternalEmulators = viewModel::setShowExternalEmulators,
                             onToggleAnalytics = viewModel::setAnalyticsEnabled,
                             onSaveArchive = viewModel::saveArchiveAccount,
                             onClearArchive = viewModel::clearArchiveAccount,

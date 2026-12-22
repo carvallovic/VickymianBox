@@ -46,8 +46,9 @@ class SystemRuntimeRegistry private constructor(
         return lookupByIdOrAlias[normalizeKey(consoleId)]
     }
 
-    fun isSupportedOnAndroid(consoleId: String?): Boolean {
-        return resolve(consoleId)?.isSupportedOnAndroid == true
+    fun isSupportedOnAndroid(consoleId: String?, includeExternal: Boolean = false): Boolean {
+        val resolved = resolve(consoleId) ?: return false
+        return if (includeExternal) resolved.isSupportedOnAndroid else resolved.isIntegratedOnAndroid
     }
 
     fun canonicalConsoleId(consoleId: String?): String {

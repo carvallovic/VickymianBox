@@ -160,6 +160,13 @@ enum class NdsScreenLayout(val label: String, val coreValue: String) {
     BOTTOM_ONLY("Solo táctil", "Bottom Only")
 }
 
+enum class CitraScreenLayout(val label: String, val coreValue: String) {
+    TOP_BOTTOM("Arriba/Abajo", "Default Top-Bottom Screen"),
+    SIDE_BY_SIDE("Lado a lado", "Side by Side"),
+    HYBRID("Híbrido", "Large Screen, Small Screen"),
+    SINGLE("Solo 1", "Single Screen Only")
+}
+
 class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
     private var retroView: GLRetroView? = null
     private lateinit var saveManager: SaveStateManager
@@ -183,6 +190,7 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
     private var hapticsEnabled by mutableStateOf(true)
     private var videoFilter by mutableStateOf(VideoFilterOption.SHARP)
     private var ndsScreenLayout by mutableStateOf(NdsScreenLayout.TOP_BOTTOM)
+    private var citraScreenLayout by mutableStateOf(CitraScreenLayout.TOP_BOTTOM)
     private var physicalGamepadDetected by mutableStateOf(false)
     private var connectedGamepads by mutableStateOf<List<ConnectedGamepadInfo>>(emptyList())
     private var controllerMapping by mutableStateOf(ControllerMappingConfig())
@@ -368,6 +376,8 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                         videoFilter = videoFilter,
                         showNdsLayoutOption = coreLibrary.contains("melonds", ignoreCase = true),
                         ndsScreenLayout = ndsScreenLayout,
+                        showCitraLayoutOption = coreLibrary.contains("citra", ignoreCase = true),
+                        citraScreenLayout = citraScreenLayout,
                         framesRendered = framesRendered,
                         fatalError = fatalError,
                         statusBanner = statusToast,
@@ -404,6 +414,7 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                         onToggleHaptics = { hapticsEnabled = !hapticsEnabled },
                         onSelectVideoFilter = ::selectVideoFilter,
                         onSelectNdsScreenLayout = ::selectNdsScreenLayout,
+                        onSelectCitraScreenLayout = ::selectCitraScreenLayout,
                         onToggleTouchControls = { showTouchControls = !showTouchControls },
                         onToggleAnalogAsDpad = {
                             analogAsDpadEnabled = !analogAsDpadEnabled
@@ -798,6 +809,16 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
         showToast("Pantalla NDS: ${layout.label}")
     }
 
+    private fun selectCitraScreenLayout(layout: CitraScreenLayout) {
+        citraScreenLayout = layout
+        retroView?.updateVariables(
+            Variable("citra_layout_option", layout.coreValue),
+            Variable("citra_touch_touchscreen", "enabled"),
+            Variable("citra_mouse_touchscreen", "disabled")
+        )
+        showToast("Pantalla 3DS: ${layout.label}")
+    }
+
     private fun resetGame() {
         val view = retroView ?: return
         lifecycleScope.launch(Dispatchers.IO) {
@@ -1042,6 +1063,30 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                     Variable("melonds_threaded_renderer", "enabled"),
                     Variable("melonds_boot_directly", "enabled")
                 )
+                coreLibrary.contains("citra", ignoreCase = true) -> arrayOf(
+                    Variable("citra_touch_touchscreen", "enabled"),
+                    Variable("citra_mouse_touchscreen", "disabled"),
+                    Variable("citra_layout_option", CitraScreenLayout.TOP_BOTTOM.coreValue),
+                    Variable("citra_use_cpu_jit", "enabled"),
+                    Variable("citra_use_hw_shaders", "enabled"),
+                    Variable("citra_use_libretro_save_path", "LibRetro Default"),
+                    Variable("citra_resolution_factor", "1x (Native)")
+                )
+                coreLibrary.contains("dolphin", ignoreCase = true) -> arrayOf(
+                    Variable("dolphin_renderer", "Hardware"),
+                    Variable("dolphin_efb_scale", "x1 (640 x 528)"),
+                    Variable("dolphin_dsp_hle", "enabled"),
+                    Variable("dolphin_cpu_core", "JIT64")
+                )
+                coreLibrary.contains("play", ignoreCase = true) -> arrayOf(
+                    Variable("play_res_multi", "1x"),
+                    Variable("play_bilinear_filtering", "enabled")
+                )
+                coreLibrary.contains("yabasanshiro", ignoreCase = true) -> arrayOf(
+                    Variable("yabasanshiro_force_hle_bios", "enabled"),
+                    Variable("yabasanshiro_resolution_mode", "original"),
+                    Variable("yabasanshiro_frameskip", "enabled")
+                )
                 else -> emptyArray()
             }
         }
@@ -1054,6 +1099,11 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                 .replace("fbneo", "FBNeo")
                 .replace("snes9x", "Snes9x")
                 .replace("melonds", "melonDS")
+                .replace("citra", "Citra 3DS")
+                .replace("dolphin", "Dolphin GC")
+                .replace("play", "Play! PS2")
+                .replace("yabasanshiro", "YabaSanshiro")
+                .replace("picodrive", "PicoDrive")
                 .replace("mgba", "mGBA")
                 .replace("fceumm", "FCEUmm")
                 .replace("flycast", "Flycast")
@@ -1115,6 +1165,8 @@ private fun PlayerOverlay(
     videoFilter: VideoFilterOption,
     showNdsLayoutOption: Boolean,
     ndsScreenLayout: NdsScreenLayout,
+    showCitraLayoutOption: Boolean,
+    citraScreenLayout: CitraScreenLayout,
     framesRendered: Int,
     fatalError: String,
     statusBanner: String,
@@ -1136,6 +1188,7 @@ private fun PlayerOverlay(
     onToggleHaptics: () -> Unit,
     onSelectVideoFilter: (VideoFilterOption) -> Unit,
     onSelectNdsScreenLayout: (NdsScreenLayout) -> Unit,
+    onSelectCitraScreenLayout: (CitraScreenLayout) -> Unit,
     onToggleTouchControls: () -> Unit,
     onToggleAnalogAsDpad: () -> Unit,
     onSwitchCore: () -> Unit,
@@ -1373,6 +1426,8 @@ private fun PlayerOverlay(
                 videoFilter = videoFilter,
                 showNdsLayoutOption = showNdsLayoutOption,
                 ndsScreenLayout = ndsScreenLayout,
+                showCitraLayoutOption = showCitraLayoutOption,
+                citraScreenLayout = citraScreenLayout,
                 showTouchControls = showTouchControls,
                 analogAsDpadEnabled = analogAsDpadEnabled,
                 physicalGamepadConnected = physicalGamepadConnected,
@@ -1385,6 +1440,7 @@ private fun PlayerOverlay(
                 onToggleHaptics = onToggleHaptics,
                 onSelectVideoFilter = onSelectVideoFilter,
                 onSelectNdsScreenLayout = onSelectNdsScreenLayout,
+                onSelectCitraScreenLayout = onSelectCitraScreenLayout,
                 onToggleTouchControls = onToggleTouchControls,
                 onToggleAnalogAsDpad = onToggleAnalogAsDpad,
                 onOpenRemapPanel = onOpenRemapPanel,
@@ -1914,6 +1970,8 @@ private fun InGameQuickMenu(
     videoFilter: VideoFilterOption,
     showNdsLayoutOption: Boolean,
     ndsScreenLayout: NdsScreenLayout,
+    showCitraLayoutOption: Boolean,
+    citraScreenLayout: CitraScreenLayout,
     showTouchControls: Boolean,
     analogAsDpadEnabled: Boolean,
     physicalGamepadConnected: Boolean,
@@ -1926,6 +1984,7 @@ private fun InGameQuickMenu(
     onToggleHaptics: () -> Unit,
     onSelectVideoFilter: (VideoFilterOption) -> Unit,
     onSelectNdsScreenLayout: (NdsScreenLayout) -> Unit,
+    onSelectCitraScreenLayout: (CitraScreenLayout) -> Unit,
     onToggleTouchControls: () -> Unit,
     onToggleAnalogAsDpad: () -> Unit,
     onOpenRemapPanel: () -> Unit,
@@ -2214,6 +2273,32 @@ private fun InGameQuickMenu(
                             val selected = ndsScreenLayout == layout
                             OutlinedButton(
                                 onClick = { onSelectNdsScreenLayout(layout) },
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(horizontal = 3.dp, vertical = 4.dp),
+                                border = BorderStroke(1.dp, if (selected) NeonEmerald else BorderSubtle)
+                            ) {
+                                Text(
+                                    text = layout.label,
+                                    color = if (selected) NeonEmerald else TextSecondary,
+                                    fontSize = 10.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (showCitraLayoutOption) {
+                    Text("PANTALLA NINTENDO 3DS (TÁCTIL ACTIVO)", color = NeonCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        CitraScreenLayout.entries.forEach { layout ->
+                            val selected = citraScreenLayout == layout
+                            OutlinedButton(
+                                onClick = { onSelectCitraScreenLayout(layout) },
                                 modifier = Modifier.weight(1f),
                                 contentPadding = PaddingValues(horizontal = 3.dp, vertical = 4.dp),
                                 border = BorderStroke(1.dp, if (selected) NeonEmerald else BorderSubtle)

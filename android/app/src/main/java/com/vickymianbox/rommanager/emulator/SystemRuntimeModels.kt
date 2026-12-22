@@ -84,12 +84,17 @@ data class ResolvedSystemRuntime(
             else -> AndroidEngineType.UNSUPPORTED
         }
 
+    val isIntegratedOnAndroid: Boolean
+        get() = engineType == AndroidEngineType.LIBRETRO &&
+            spec.android.packagedInApk &&
+            spec.android.coreLibrary.isNotBlank()
+
+    val isExternalOnAndroid: Boolean
+        get() = engineType == AndroidEngineType.STANDALONE_INTENT &&
+            spec.android.packageNames.isNotEmpty()
+
     val isSupportedOnAndroid: Boolean
-        get() = when (engineType) {
-            AndroidEngineType.LIBRETRO -> spec.android.packagedInApk && spec.android.coreLibrary.isNotBlank()
-            AndroidEngineType.STANDALONE_INTENT -> spec.android.packageNames.isNotEmpty()
-            AndroidEngineType.UNSUPPORTED -> false
-        }
+        get() = isIntegratedOnAndroid || isExternalOnAndroid
 
     val normalizedExtensions: List<String> = spec.extensions.map { normalizeExt(it) }
     val normalizedArchiveExtensions: List<String> = spec.archiveExtensions.map { normalizeExt(it) }

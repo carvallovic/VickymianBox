@@ -27,10 +27,14 @@ data class BiosImportResult(
 object BiosManager {
     fun listAllBiosStatuses(
         registry: SystemRuntimeRegistry,
-        storageLayout: VickymianStorageLayout
+        storageLayout: VickymianStorageLayout,
+        includeExternal: Boolean = false
     ): List<ConsoleBiosSummary> {
         return registry.allSystems()
-            .filter { it.isSupportedOnAndroid && it.spec.bios.isNotEmpty() }
+            .filter {
+                (if (includeExternal) it.isSupportedOnAndroid else it.isIntegratedOnAndroid) &&
+                    it.spec.bios.isNotEmpty()
+            }
             .map { runtime ->
                 ConsoleBiosSummary(
                     consoleId = runtime.canonicalId,

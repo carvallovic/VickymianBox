@@ -60,12 +60,12 @@ object GamepadLayoutFactory {
                 )
             }
 
-            "megadrive", "megacd", "sega32x" -> {
+            "megadrive", "megacd", "sega32x", "saturn" -> {
                 GamepadLayoutProfile(
                     consoleId = consoleId,
                     showXYButtons = true,
                     showShoulders = true,
-                    showL2R2 = false,
+                    showL2R2 = consoleId.equals("saturn", ignoreCase = true),
                     showAnalogStick = false,
                     showSelect = false,
                     topButton = TouchButtonSpec("Y", KeyEvent.KEYCODE_BUTTON_X),
@@ -75,7 +75,7 @@ object GamepadLayoutFactory {
                 )
             }
 
-            "psx", "ps1" -> {
+            "psx", "ps1", "ps2" -> {
                 GamepadLayoutProfile(
                     consoleId = consoleId,
                     showXYButtons = true,
@@ -86,6 +86,35 @@ object GamepadLayoutFactory {
                     leftButton = TouchButtonSpec("□", KeyEvent.KEYCODE_BUTTON_Y),
                     bottomButton = TouchButtonSpec("✕", KeyEvent.KEYCODE_BUTTON_B),
                     rightButton = TouchButtonSpec("○", KeyEvent.KEYCODE_BUTTON_A)
+                )
+            }
+
+            "3ds", "n3ds" -> {
+                GamepadLayoutProfile(
+                    consoleId = consoleId,
+                    showXYButtons = true,
+                    showShoulders = true,
+                    showL2R2 = true,
+                    showAnalogStick = true,
+                    topButton = TouchButtonSpec("X", KeyEvent.KEYCODE_BUTTON_X),
+                    leftButton = TouchButtonSpec("Y", KeyEvent.KEYCODE_BUTTON_Y),
+                    bottomButton = TouchButtonSpec("B", KeyEvent.KEYCODE_BUTTON_B),
+                    rightButton = TouchButtonSpec("A", KeyEvent.KEYCODE_BUTTON_A)
+                )
+            }
+
+            "gamecube", "gc" -> {
+                GamepadLayoutProfile(
+                    consoleId = consoleId,
+                    showXYButtons = true,
+                    showShoulders = true,
+                    showL2R2 = true,
+                    showAnalogStick = true,
+                    showSelect = false,
+                    topButton = TouchButtonSpec("Y", KeyEvent.KEYCODE_BUTTON_X),
+                    leftButton = TouchButtonSpec("B", KeyEvent.KEYCODE_BUTTON_Y),
+                    bottomButton = TouchButtonSpec("A", KeyEvent.KEYCODE_BUTTON_B),
+                    rightButton = TouchButtonSpec("X", KeyEvent.KEYCODE_BUTTON_A)
                 )
             }
 

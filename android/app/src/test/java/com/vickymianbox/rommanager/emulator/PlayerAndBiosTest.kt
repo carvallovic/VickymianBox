@@ -97,12 +97,18 @@ class PlayerAndBiosTest {
     }
 
     @Test
-    fun melonDsEnablesTouchModeByDefault() {
-        val vars = PlayerActivity.defaultCoreVariables("libmelonds_libretro_android.so")
-        val map = vars.associate { it.key to it.value }
-        assertEquals("Touch", map["melonds_touch_mode"])
-        assertEquals("Top/Bottom", map["melonds_screen_layout"])
-        assertEquals("enabled", map["melonds_threaded_renderer"])
-        assertEquals("enabled", map["melonds_boot_directly"])
+    fun melonDsAndCitraEnableTouchModeByDefault() {
+        val ndsVars = PlayerActivity.defaultCoreVariables("libmelonds_libretro_android.so")
+            .associate { it.key to it.value }
+        assertEquals("Touch", ndsVars["melonds_touch_mode"])
+        assertEquals("Top/Bottom", ndsVars["melonds_screen_layout"])
+        assertEquals("enabled", ndsVars["melonds_threaded_renderer"])
+        assertEquals("enabled", ndsVars["melonds_boot_directly"])
+
+        val citraVars = PlayerActivity.defaultCoreVariables("libcitra_libretro_android.so")
+            .associate { it.key to it.value }
+        assertEquals("enabled", citraVars["citra_touch_touchscreen"])
+        assertEquals("disabled", citraVars["citra_mouse_touchscreen"])
+        assertEquals("Default Top-Bottom Screen", citraVars["citra_layout_option"])
     }
 }

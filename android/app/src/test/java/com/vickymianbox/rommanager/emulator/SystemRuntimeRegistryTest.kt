@@ -45,6 +45,11 @@ class SystemRuntimeRegistryTest {
             "n64" to "mupen64plus_next_gles3",
             "nds" to "melonds",
             "ds" to "melonds",
+            "3ds" to "citra",
+            "gamecube" to "dolphin",
+            "ps2" to "play",
+            "saturn" to "yabasanshiro",
+            "sega32x" to "picodrive",
             "mastersystem" to "genesis_plus_gx",
             "gamegear" to "genesis_plus_gx",
             "megadrive" to "genesis_plus_gx",
@@ -83,7 +88,7 @@ class SystemRuntimeRegistryTest {
     fun resolvesStandaloneAndroidEmulatorsAndArchiveExtractionRules() {
         val registry = loadRealRegistry()
 
-        for (id in listOf("ps2", "gamecube", "wii", "3ds", "psvita", "switch")) {
+        for (id in listOf("wii", "psvita", "switch")) {
             val resolved = registry.resolve(id)
             assertNotNull("Debe resolver sistema standalone $id", resolved)
             assertEquals(AndroidEngineType.STANDALONE_INTENT, resolved!!.engineType)
@@ -109,14 +114,20 @@ class SystemRuntimeRegistryTest {
     fun filtersAndroidSupportedConsolesCorrectly() {
         val registry = loadRealRegistry()
 
-        // Libretro empaquetados y emuladores standalone soportados en Android
-        for (id in listOf("nes", "snes", "gba", "n64", "nds", "psx", "psp", "dreamcast", "fbneo", "mame", "ps2", "gamecube", "wii", "3ds", "psvita", "switch")) {
-            assertTrue("$id debe ser visible/soportada en Android", registry.isSupportedOnAndroid(id))
+        // Por defecto (includeExternal = false): solo consolas con core Libretro empaquetado (sin apps externas)
+        for (id in listOf("nes", "snes", "gba", "n64", "nds", "3ds", "gamecube", "psx", "ps2", "psp", "saturn", "sega32x", "dreamcast", "fbneo", "mame")) {
+            assertTrue("$id debe ser visible/integrada en Android", registry.isSupportedOnAndroid(id))
         }
 
-        // No empaquetados aún o exclusivos de PC / sin motor Android deben ocultarse
-        for (id in listOf("saturn", "sega32x", "wiiu", "ps3", "ps4", "xbox", "xbox360", "model2", "model3", "c64", "amiga500", "unknown")) {
-            assertFalse("$id debe ocultarse en Android", registry.isSupportedOnAndroid(id))
+        // Externas (Wii, PS Vita, Switch) ocultas por defecto, visibles al activar includeExternal = true
+        for (id in listOf("wii", "psvita", "switch")) {
+            assertFalse("$id debe ocultarse por defecto en Android", registry.isSupportedOnAndroid(id, includeExternal = false))
+            assertTrue("$id debe mostrarse al habilitar emuladores externos", registry.isSupportedOnAndroid(id, includeExternal = true))
+        }
+
+        // Exclusivos de PC / sin motor Android siempre ocultos
+        for (id in listOf("wiiu", "ps3", "ps4", "xbox", "xbox360", "model2", "model3", "c64", "amiga500", "unknown")) {
+            assertFalse("$id debe ocultarse en Android", registry.isSupportedOnAndroid(id, includeExternal = true))
         }
     }
 }

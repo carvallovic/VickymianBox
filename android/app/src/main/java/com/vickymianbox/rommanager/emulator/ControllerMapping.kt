@@ -42,7 +42,7 @@ enum class RetroButton(
     fun labelForConsole(consoleId: String?): Pair<String, String> {
         val id = normalizeConsoleScope(consoleId) ?: return defaultTitle to defaultPositionHint
         return when (id) {
-            "snes", "nds" -> when (this) {
+            "snes", "nds", "3ds" -> when (this) {
                 SOUTH -> "B (Inferior)" to "Posición sur original"
                 EAST -> "A (Derecho)" to "Posición este original"
                 WEST -> "Y (Izquierdo)" to "Posición oeste original"
@@ -60,18 +60,28 @@ enum class RetroButton(
                 R1 -> "R" to "Hombro derecho (GBA)"
                 else -> defaultTitle to defaultPositionHint
             }
-            "psx", "ps1", "psp" -> when (this) {
+            "psx", "ps1", "ps2", "psp" -> when (this) {
                 SOUTH -> "✕ Cruz (Inferior)" to "Posición sur PlayStation"
                 EAST -> "○ Círculo (Derecho)" to "Posición este PlayStation"
                 WEST -> "□ Cuadrado (Izquierdo)" to "Posición oeste PlayStation"
                 NORTH -> "△ Triángulo (Superior)" to "Posición norte PlayStation"
                 L1 -> "L1" to "Hombro izquierdo"
                 R1 -> "R1" to "Hombro derecho"
-                L2 -> "L2" to "Gatillo trasero izq. (PS1)"
-                R2 -> "R2" to "Gatillo trasero der. (PS1)"
+                L2 -> "L2" to "Gatillo trasero izq."
+                R2 -> "R2" to "Gatillo trasero der."
                 else -> defaultTitle to defaultPositionHint
             }
-            "megadrive", "megacd", "sega32x" -> when (this) {
+            "gamecube" -> when (this) {
+                SOUTH -> "A (Inferior)" to "Botón principal verde A"
+                WEST -> "B (Izquierdo)" to "Botón rojo B"
+                EAST -> "X (Derecho)" to "Botón derecho X"
+                NORTH -> "Y (Superior)" to "Botón superior Y"
+                L1 -> "L" to "Gatillo izquierdo"
+                R1 -> "R" to "Gatillo derecho"
+                R2 -> "Z (R2)" to "Botón Z superior"
+                else -> defaultTitle to defaultPositionHint
+            }
+            "megadrive", "megacd", "sega32x", "saturn" -> when (this) {
                 WEST -> "A (Izquierdo)" to "Fila inferior izquierda Sega"
                 SOUTH -> "B (Inferior)" to "Fila inferior central Sega"
                 EAST -> "C (Derecho)" to "Fila inferior derecha Sega"
@@ -329,6 +339,8 @@ fun normalizeConsoleScope(consoleId: String?): String? {
         "gameboy" -> "gb"
         "n64dd" -> "n64"
         "ds", "dsi" -> "nds"
+        "n3ds" -> "3ds"
+        "gc" -> "gamecube"
         "ps1" -> "psx"
         "genesis", "md", "megadrive-msu" -> "megadrive"
         "segacd" -> "megacd"
@@ -387,9 +399,13 @@ object ControllerMappingHelper {
         ConsoleRemapScope("gb", "GB / GBC"),
         ConsoleRemapScope("n64", "N64"),
         ConsoleRemapScope("nds", "NDS"),
+        ConsoleRemapScope("3ds", "3DS"),
+        ConsoleRemapScope("gamecube", "GameCube"),
         ConsoleRemapScope("psx", "PS1"),
+        ConsoleRemapScope("ps2", "PS2"),
         ConsoleRemapScope("psp", "PSP"),
         ConsoleRemapScope("megadrive", "Mega Drive"),
+        ConsoleRemapScope("saturn", "Saturn"),
         ConsoleRemapScope("dreamcast", "Dreamcast"),
         ConsoleRemapScope("arcade", "Arcade"),
         ConsoleRemapScope("pcengine", "PC Engine")

@@ -173,6 +173,7 @@ data class MainUiState(
     val capturingGamepadButton: RetroButton? = null,
     val controllerRemapStatus: String = "",
     val analyticsEnabled: Boolean = true,
+    val showExternalEmulators: Boolean = false,
     val settingsBusy: Boolean = false,
     val update: UpdateUiState = UpdateUiState()
 )
@@ -230,7 +231,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun observeLocalLibrary() {
         viewModelScope.launch {
             localLibrary.entries.collect { allEntries ->
-                val entries = allEntries.filter { runtimeRegistry.isSupportedOnAndroid(it.consoleId) }
+                val includeExternal = prefs.isShowExternalEmulatorsEnabled()
+                val entries = allEntries.filter { runtimeRegistry.isSupportedOnAndroid(it.consoleId, includeExternal) }
                 localIndex = localLibrary.buildIndex(entries)
                 _uiState.update { state ->
                     val next = state.copy(
@@ -314,6 +316,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val folderDisplay = resolveDownloadFolderLabel(prefs.getDownloadTreeUri())
         val localRomsUri = prefs.getLocalRomsTreeUri()
         val localRomsDisplay = resolveLocalRomsFolderLabel(localRomsUri)
+        val includeExternal = prefs.isShowExternalEmulatorsEnabled()
         _uiState.update {
             it.copy(
                 favorites = favorites,
@@ -327,10 +330,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 localRomsFolderDisplay = localRomsDisplay,
                 localRomsFolderConfigured = !localRomsUri.isNullOrBlank(),
                 romCacheSizeBytes = romExtractor.getCacheSizeBytes(),
-                biosSummaries = BiosManager.listAllBiosStatuses(runtimeRegistry, storageLayout),
+                biosSummaries = BiosManager.listAllBiosStatuses(runtimeRegistry, storageLayout, includeExternal),
                 connectedGamepads = ControllerMappingHelper.listConnectedGamepads(),
                 controllerMapping = prefs.getControllerMappingConfig(),
-                analyticsEnabled = prefs.isAnalyticsEnabled()
+                analyticsEnabled = prefs.isAnalyticsEnabled(),
+                showExternalEmulators = includeExternal
             )
         }
     }
@@ -355,8 +359,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _uiState.update { it.copy(consolesLoading = true, consolesError = "") }
             try {
+                val includeExternal = prefs.isShowExternalEmulatorsEnabled()
                 val list = vault.readIndex(force = force)
-                    .filter { console -> runtimeRegistry.isSupportedOnAndroid(console.id) }
+                    .filter { console -> runtimeRegistry.isSupportedOnAndroid(console.id, includeExternal) }
                 _uiState.update { it.copy(consolesLoading = false, consoles = list) }
                 if (force) _messages.tryEmit("Catálogos actualizados.")
             } catch (e: Exception) {
@@ -900,7 +905,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refreshBiosSummaries() {
         viewModelScope.launch(Dispatchers.IO) {
-            val summaries = BiosManager.listAllBiosStatuses(runtimeRegistry, storageLayout)
+            val summaries = BiosManager.listAllBiosStatuses(
+                runtimeRegistry,
+                storageLayout,
+                includeExternal = prefs.isShowExternalEmulatorsEnabled()
+            )
             _uiState.update { it.copy(biosSummaries = summaries) }
         }
     }
@@ -1206,6 +1215,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _messages.tryEmit(
             if (enabled) "Estadísticas anónimas activadas."
             else "Estadísticas anónimas desactivadas."
+        )
+    }
+
+    fun setShowExternalEmulators(enabled: Boolean) {
+        prefs.saveShowExternalEmulatorsEnabled(enabled)
+        val filteredLocal = localLibrary.entries.value.filter {
+            runtimeRegistry.isSupportedOnAndroid(it.consoleId, includeExternal = enabled)
+        }
+        localIndex = localLibrary.buildIndex(filteredLocal)
+        _uiState.update {
+            it.copy(
+                showExternalEmulators = enabled,
+                localRoms = filteredLocal,
+                biosSummaries = BiosManager.listAllBiosStatuses(runtimeRegistry, storageLayout, includeExternal = enabled)
+            )
+        }
+        loadConsoleIndex(force = false)
+        _messages.tryEmit(
+            if (enabled) "Consolas con emulador externo activadas (Switch, Wii, PS Vita)."
+            else "Mostrando solo consolas con emulador integrado (sin apps externas)."
         )
     }
 

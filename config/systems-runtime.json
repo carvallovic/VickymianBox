@@ -332,7 +332,7 @@
         "engine": "libretro",
         "core": "picodrive",
         "coreLibrary": "libpicodrive_libretro_android.so",
-        "packagedInApk": false
+        "packagedInApk": true
       },
       "windows": {
         "engine": "libretro",
@@ -679,11 +679,10 @@
       "extractArchives": true,
       "archiveExtensions": [".zip", ".7z"],
       "android": {
-        "engine": "standalone_intent",
-        "appName": "NetherSX2",
-        "packageNames": ["xyz.aethersx2.android"],
-        "activityClass": "xyz.aethersx2.android.EmulationActivity",
-        "installUrl": "https://github.com/Trixarian/NetherSX2-patch"
+        "engine": "libretro",
+        "core": "play",
+        "coreLibrary": "libplay_libretro_android.so",
+        "packagedInApk": true
       },
       "windows": {
         "engine": "standalone_exe",
@@ -693,9 +692,9 @@
       "bios": [
         {
           "filename": "ps2_bios.bin",
-          "required": true,
+          "required": false,
           "md5": "",
-          "description": "BIOS de PlayStation 2 (ej. SCPH-39001 o SCPH-70012)"
+          "description": "BIOS opcional de PlayStation 2 (Play! incluye HLE integrado; requerida solo en PCSX2 PC)"
         }
       ]
     },
@@ -707,11 +706,10 @@
       "extractArchives": true,
       "archiveExtensions": [".zip", ".7z"],
       "android": {
-        "engine": "standalone_intent",
-        "appName": "Dolphin Emulator",
-        "packageNames": ["org.dolphinemu.dolphinemu", "org.dolphinemu.dolphinemu.debug"],
-        "activityClass": "org.dolphinemu.dolphinemu.ui.main.MainActivity",
-        "installUrl": "https://dolphin-emu.org/download/"
+        "engine": "libretro",
+        "core": "dolphin",
+        "coreLibrary": "libdolphin_libretro_android.so",
+        "packagedInApk": true
       },
       "windows": {
         "engine": "standalone_exe",
@@ -749,15 +747,10 @@
       "extractArchives": true,
       "archiveExtensions": [".zip", ".7z"],
       "android": {
-        "engine": "standalone_intent",
-        "appName": "Azahar",
-        "packageNames": [
-          "io.github.lime3ds.android",
-          "org.azahar_emu.azahar",
-          "org.citra.citra_emu"
-        ],
-        "activityClass": "org.citra.citra_emu.activities.EmulationActivity",
-        "installUrl": "https://azahar-emu.org/"
+        "engine": "libretro",
+        "core": "citra",
+        "coreLibrary": "libcitra_libretro_android.so",
+        "packagedInApk": true
       },
       "windows": {
         "engine": "standalone_exe",
@@ -823,7 +816,7 @@
         "engine": "libretro",
         "core": "yabasanshiro",
         "coreLibrary": "libyabasanshiro_libretro_android.so",
-        "packagedInApk": false
+        "packagedInApk": true
       },
       "windows": {
         "engine": "libretro",
@@ -834,7 +827,7 @@
           "filename": "saturn_bios.bin",
           "required": false,
           "md5": "af5828fdff51384f99b3c4926be27762",
-          "description": "BIOS Sega Saturn"
+          "description": "BIOS opcional Sega Saturn (YabaSanshiro incluye HLE)"
         }
       ]
     },

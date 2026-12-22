@@ -208,14 +208,14 @@ fun SettingsScreen(
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Consolas con emulador externo", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     Text(
-                        if (state.showExternalEmulators) "Visibles (PS2, GameCube, Wii, Switch, PS Vita)" else "Ocultas (solo emuladores integrados)",
+                        if (state.showExternalEmulators) "Visibles (Wii, Switch, PS Vita)" else "Ocultas (solo emuladores integrados)",
                         color = if (state.showExternalEmulators) NeonCyan else NeonEmerald,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "Por defecto solo se muestran consolas que funcionan directo dentro de VickymianBox (3DS, Saturn, 32X, Dreamcast, PSP, N64, NDS, PS1, Arcade y 2D) sin instalar apps aparte. Actívalo si usas NetherSX2, Dolphin, Vita3K o Eden.",
+                        "Por defecto solo se muestran consolas que funcionan directo dentro de VickymianBox (PS2, GameCube, 3DS, Saturn, 32X, Dreamcast, PSP, N64, NDS, PS1, Arcade y 2D) sin instalar apps aparte. Actívalo si usas Dolphin (Wii), Vita3K o Eden.",
                         color = TextSecondary,
                         fontSize = 12.sp
                     )

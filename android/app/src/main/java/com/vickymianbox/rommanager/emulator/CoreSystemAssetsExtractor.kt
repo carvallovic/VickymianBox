@@ -23,6 +23,42 @@ object CoreSystemAssetsExtractor {
         "Citra/nand/00000000000000000000000000000000/title/0004009b/20014002/content/00000000.app.romfs"
     )
     private val FLYCAST_BIOS_FILES = listOf("dc_boot.bin", "dc_flash.bin", "naomi.zip", "awbios.zip")
+    private const val PREFERRED_PS2_BIOS = "ps2-0230a-20080220.bin"
+
+    /**
+     * LRPS2 (PCSX2 Libretro) busca las BIOS de PlayStation 2 dentro de `<systemDir>/pcsx2/bios/`.
+     * Sincroniza los archivos `.bin`/`.mec`/`.nvm` desde `bios/ps2/` hacia `<biosDir>/pcsx2/bios/`,
+     * crea `<biosDir>/pcsx2/memcards/` y devuelve el nombre de la BIOS principal encontrada.
+     */
+    fun syncPcsx2Bios(biosDir: File): String? {
+        if (!biosDir.exists() || !biosDir.isDirectory) return null
+        val pcsx2BiosDir = File(biosDir, "pcsx2/bios").apply { mkdirs() }
+        File(biosDir, "pcsx2/memcards").mkdirs()
+
+        val candidates = biosDir.listFiles().orEmpty()
+            .filter { file ->
+                file.isFile && file.length() > 0L && (
+                    file.name.endsWith(".bin", ignoreCase = true) ||
+                        file.name.endsWith(".mec", ignoreCase = true) ||
+                        file.name.endsWith(".nvm", ignoreCase = true)
+                    )
+            }
+            .sortedBy { it.name.lowercase() }
+
+        for (src in candidates) {
+            val dst = File(pcsx2BiosDir, src.name)
+            if (!dst.exists() || dst.length() != src.length() || dst.lastModified() < src.lastModified()) {
+                src.copyTo(dst, overwrite = true)
+            }
+        }
+
+        val syncedBins = pcsx2BiosDir.listFiles().orEmpty()
+            .filter { it.isFile && it.length() > 0L && it.name.endsWith(".bin", ignoreCase = true) }
+            .sortedBy { it.name.lowercase() }
+
+        return syncedBins.firstOrNull { it.name.equals(PREFERRED_PS2_BIOS, ignoreCase = true) }?.name
+            ?: syncedBins.firstOrNull()?.name
+    }
 
     /**
      * Flycast busca las BIOS de Dreamcast/NAOMI dentro de `<systemDir>/dc/`.

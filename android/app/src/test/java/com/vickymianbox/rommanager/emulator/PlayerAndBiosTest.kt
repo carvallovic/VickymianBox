@@ -234,4 +234,31 @@ class PlayerAndBiosTest {
             )
         )
     }
+
+    @Test
+    fun pcsx2BiosSyncCopiesPs2BiosIntoPcsx2SubfolderAndConfiguresDefaults() {
+        val biosDir = tempFolder.newFolder("bios_ps2")
+        File(biosDir, "ps2-0250e-20100415.bin").writeBytes(ByteArray(128) { 0x10 })
+        File(biosDir, "ps2-0230a-20080220.bin").writeBytes(ByteArray(128) { 0x20 })
+
+        val selected = CoreSystemAssetsExtractor.syncPcsx2Bios(biosDir)
+        assertEquals("ps2-0230a-20080220.bin", selected)
+        assertTrue(File(biosDir, "pcsx2/bios/ps2-0230a-20080220.bin").exists())
+        assertTrue(File(biosDir, "pcsx2/bios/ps2-0250e-20100415.bin").exists())
+        assertTrue(File(biosDir, "pcsx2/memcards").isDirectory)
+
+        val pcsx2Vars = com.vickymianbox.rommanager.player.PlayerActivity
+            .defaultCoreVariables("libpcsx2_libretro_android.so", selected.orEmpty())
+            .associate { it.key to it.value }
+        assertEquals("OpenGL", pcsx2Vars["pcsx2_renderer"])
+        assertEquals("ps2-0230a-20080220.bin", pcsx2Vars["pcsx2_bios"])
+        assertEquals("disabled", pcsx2Vars["pcsx2_fastmem"])
+
+        val dolphinVars = com.vickymianbox.rommanager.player.PlayerActivity
+            .defaultCoreVariables("libdolphin_libretro_android.so")
+            .associate { it.key to it.value }
+        assertEquals("Hardware", dolphinVars["dolphin_renderer"])
+        assertEquals("4", dolphinVars["dolphin_cpu_core"])
+        assertEquals("4", dolphinVars["dolphin_language"])
+    }
 }

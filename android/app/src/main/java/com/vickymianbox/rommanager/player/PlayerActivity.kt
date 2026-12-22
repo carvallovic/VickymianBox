@@ -302,6 +302,7 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
             }
 
             val resolvedSystemDir = File(biosDirPath).apply { mkdirs() }
+            var preferredBiosFilename = ""
             if (coreLibrary.contains("play", ignoreCase = true)) {
                 // Play! lee getenv("EXTERNAL_STORAGE") en retro_init() para crear "Play Data Files".
                 // En Android 10+ /storage/emulated/0 no es escribible (Scoped Storage) y lanza std::filesystem_error.
@@ -314,6 +315,14 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                     logSession("Configured Play! EXTERNAL_STORAGE=${playHome.absolutePath}")
                 }.onFailure { err ->
                     logSession("WARN: Could not override EXTERNAL_STORAGE for Play!: ${err.message}")
+                }
+            } else if (coreLibrary.contains("pcsx2", ignoreCase = true)) {
+                runCatching {
+                    val selected = CoreSystemAssetsExtractor.syncPcsx2Bios(resolvedSystemDir).orEmpty()
+                    preferredBiosFilename = selected
+                    logSession("Synced LRPS2 (PS2) BIOS into ${File(resolvedSystemDir, "pcsx2/bios").absolutePath} (selected='$selected')")
+                }.onFailure { err ->
+                    logSession("WARN: LRPS2 BIOS sync failed: ${err.message}")
                 }
             } else if (coreLibrary.contains("citra", ignoreCase = true)) {
                 runCatching {
@@ -347,7 +356,7 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                 systemDirectory = resolvedSystemDir.absolutePath
                 savesDirectory = saveManager.savesDir.absolutePath
                 saveRAMState = existingSrm
-                variables = defaultCoreVariables(coreLibrary)
+                variables = defaultCoreVariables(coreLibrary, preferredBiosFilename)
                 shader = ShaderConfig.Sharp
                 viewportAlignment = ViewportAlignment.CENTER
                 preferLowLatencyAudio = true
@@ -1120,6 +1129,14 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                     } else {
                         "Citra no pudo abrir este ROM de 3DS. Si es un archivo .cia cifrado o dañado, prueba otra versión (.3ds/.7z) desde el catálogo."
                     }
+                } else if (coreLibrary.contains("pcsx2", ignoreCase = true)) {
+                    val biosDir = File(biosDirPath, "pcsx2/bios")
+                    val hasPs2Bios = biosDir.listFiles().orEmpty().any { it.isFile && it.name.endsWith(".bin", ignoreCase = true) }
+                    if (!hasPs2Bios) {
+                        "Falta la BIOS de PlayStation 2 en pcsx2/bios/. Descárgala desde Ajustes → Gestor de BIOS."
+                    } else {
+                        "LRPS2 (PS2) no pudo abrir este disco. Verifica que el archivo sea .iso o .chd válido."
+                    }
                 } else {
                     "El core no pudo abrir este ROM. Verifica extensión o BIOS requerida."
                 }
@@ -1147,7 +1164,7 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
         private const val EXTRA_LOGS_DIR = "extra_logs_dir"
         private const val EXTRA_CONTROLLER_MAPPING_JSON = "extra_controller_mapping_json"
 
-        fun defaultCoreVariables(coreLibrary: String): Array<Variable> {
+        fun defaultCoreVariables(coreLibrary: String, preferredBiosFilename: String = ""): Array<Variable> {
             return when {
                 coreLibrary.contains("mame2003_plus", ignoreCase = true) -> arrayOf(
                     Variable("mame2003-plus_skip_disclaimer", "enabled"),
@@ -1194,8 +1211,24 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                     Variable("dolphin_shader_compilation_mode", "0"),
                     Variable("dolphin_dsp_hle", "enabled"),
                     Variable("dolphin_skip_gc_bios", "enabled"),
-                    Variable("dolphin_cheats_enabled", "disabled")
+                    Variable("dolphin_cheats_enabled", "disabled"),
+                    Variable("dolphin_language", "4")
                 )
+                coreLibrary.contains("pcsx2", ignoreCase = true) -> buildList {
+                    add(Variable("pcsx2_renderer", "OpenGL"))
+                    if (preferredBiosFilename.isNotBlank()) {
+                        add(Variable("pcsx2_bios", preferredBiosFilename))
+                    }
+                    add(Variable("pcsx2_fastboot", "enabled"))
+                    add(Variable("pcsx2_upscale_multiplier", "1x (Native)"))
+                    add(Variable("pcsx2_blending_accuracy", "Basic"))
+                    add(Variable("pcsx2_ee_cpu", "Recompiler"))
+                    add(Variable("pcsx2_fastmem", "disabled"))
+                    add(Variable("pcsx2_mtvu", "enabled"))
+                    add(Variable("pcsx2_use_external_gameindex", "disabled"))
+                    add(Variable("pcsx2_hint_language_unlock", "enabled"))
+                    add(Variable("pcsx2_shared_memory_cards", "enabled"))
+                }.toTypedArray()
                 coreLibrary.contains("play", ignoreCase = true) -> arrayOf(
                     Variable("play_res_multi", "1x"),
                     Variable("play_presentation_mode", "Fit Screen"),
@@ -1221,6 +1254,7 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                 .replace("melonds", "melonDS")
                 .replace("citra", "Citra 3DS")
                 .replace("dolphin", "Dolphin GC")
+                .replace("pcsx2", "LRPS2 (PS2)")
                 .replace("play", "Play! PS2")
                 .replace("yabasanshiro", "YabaSanshiro")
                 .replace("picodrive", "PicoDrive")

@@ -280,6 +280,22 @@ function patchEs3UtilsCpp() {
   }
 }
 
+function patchEnvironmentHeader() {
+  const filePath = path.join(moduleDir, "src", "main", "cpp", "environment.h");
+  let src = fs.readFileSync(filePath, "utf8").replace(/\r\n/g, "\n");
+  if (!src.includes("isUseHwSharedContext")) {
+    src = src.replace(
+      "    bool isUseHwAcceleration() const;",
+      "    bool isUseHwAcceleration() const;\n    bool isUseHwSharedContext() const;"
+    );
+    src = src.replace(
+      "    bool useHWAcceleration = false;",
+      "    bool useHWAcceleration = false;\n    bool useHwSharedContext = false;"
+    );
+    fs.writeFileSync(filePath, src, "utf8");
+  }
+}
+
 function patchEnvironmentCpp() {
   const filePath = path.join(moduleDir, "src", "main", "cpp", "environment.cpp");
   let src = fs.readFileSync(filePath, "utf8").replace(/\r\n/g, "\n");
@@ -290,7 +306,7 @@ function patchEnvironmentCpp() {
     }
     const guard = `${anchor}    // VICKYMIAN_REJECT_NON_GLES_HW_RENDER:
     // Solo aceptar contextos OpenGL ES; rechazar Vulkan/Direct3D/OpenGL escritorio para que cores
-    // multi-backend (como Flycast) negocien correctamente OpenGL ES 3.0.
+    // multi-backend (como Flycast, Dolphin y LRPS2) negocien correctamente OpenGL ES 3.x.
     if (hw_render_callback->context_type != RETRO_HW_CONTEXT_OPENGLES2 &&
         hw_render_callback->context_type != RETRO_HW_CONTEXT_OPENGLES3 &&
         hw_render_callback->context_type != RETRO_HW_CONTEXT_OPENGLES_VERSION) {
@@ -300,7 +316,354 @@ function patchEnvironmentCpp() {
 
 `;
     src = src.replace(anchor, guard);
-    fs.writeFileSync(filePath, src, "utf8");
+  }
+  if (!src.includes("RETRO_ENVIRONMENT_SET_HW_SHARED_CONTEXT")) {
+    src = src.replace(
+      "    useHWAcceleration = false;",
+      "    useHWAcceleration = false;\n    useHwSharedContext = false;"
+    );
+    src = src.replace(
+      "        case RETRO_ENVIRONMENT_SET_HW_RENDER:\n            LOGD(\"Called RETRO_ENVIRONMENT_SET_HW_RENDER\");\n            return environment_handle_set_hw_render(static_cast<struct retro_hw_render_callback*>(data));",
+      `        case RETRO_ENVIRONMENT_SET_HW_RENDER:
+            LOGD("Called RETRO_ENVIRONMENT_SET_HW_RENDER");
+            return environment_handle_set_hw_render(static_cast<struct retro_hw_render_callback*>(data));
+
+        case RETRO_ENVIRONMENT_SET_HW_SHARED_CONTEXT:
+            LOGI("Called RETRO_ENVIRONMENT_SET_HW_SHARED_CONTEXT");
+            useHwSharedContext = true;
+            return true;`
+    );
+    src = src.replace(
+      "bool Environment::isUseHwAcceleration() const {\n    return useHWAcceleration;\n}",
+      "bool Environment::isUseHwAcceleration() const {\n    return useHWAcceleration;\n}\n\nbool Environment::isUseHwSharedContext() const {\n    return useHwSharedContext;\n}"
+    );
+  }
+  fs.writeFileSync(filePath, src, "utf8");
+}
+
+function patchSharedContextRendererAndCore() {
+  // 1. renderer.h: exponer depth/stencil para que el FBO del contexto compartido adjunte los mismos buffers
+  const rendererH = path.join(moduleDir, "src", "main", "cpp", "renderers", "renderer.h");
+  let rSrc = fs.readFileSync(rendererH, "utf8").replace(/\r\n/g, "\n");
+  if (!rSrc.includes("getDepthRenderbuffer")) {
+    rSrc = rSrc.replace(
+      "    virtual uintptr_t getTexture() = 0;",
+      "    virtual uintptr_t getTexture() = 0;\n    virtual std::optional<unsigned int> getDepthRenderbuffer() { return std::nullopt; }\n    virtual bool usesDepth() { return false; }\n    virtual bool usesStencil() { return false; }"
+    );
+    fs.writeFileSync(rendererH, rSrc, "utf8");
+  }
+
+  // 2. framebufferrenderer.h: sobrescribir getters de depth/stencil
+  const fboH = path.join(moduleDir, "src", "main", "cpp", "renderers", "es3", "framebufferrenderer.h");
+  let fSrc = fs.readFileSync(fboH, "utf8").replace(/\r\n/g, "\n");
+  if (!fSrc.includes("getDepthRenderbuffer")) {
+    fSrc = fSrc.replace(
+      "    uintptr_t getFramebuffer() override;",
+      "    uintptr_t getFramebuffer() override;\n    std::optional<unsigned int> getDepthRenderbuffer() override { return framebuffer ? framebuffer->depth : std::nullopt; }\n    bool usesDepth() override { return depth; }\n    bool usesStencil() override { return stencil; }"
+    );
+    fs.writeFileSync(fboH, fSrc, "utf8");
+  }
+
+  // 3. video.h: exponer textura/depth/stencil para enlazarlos en el FBO del coreContext
+  const videoH = path.join(moduleDir, "src", "main", "cpp", "video.h");
+  let vSrc = fs.readFileSync(videoH, "utf8").replace(/\r\n/g, "\n");
+  if (!vSrc.includes("getDepthRenderbuffer")) {
+    vSrc = vSrc.replace(
+      "    uintptr_t getCurrentFramebuffer() {\n        return renderer->getFramebuffer();\n    };",
+      `    uintptr_t getCurrentFramebuffer() {
+        return renderer->getFramebuffer();
+    };
+
+    uintptr_t getTexture() {
+        return renderer ? renderer->getTexture() : 0;
+    }
+
+    std::optional<unsigned int> getDepthRenderbuffer() {
+        return renderer ? renderer->getDepthRenderbuffer() : std::nullopt;
+    }
+
+    bool isUseDepth() {
+        return renderer ? renderer->usesDepth() : false;
+    }
+
+    bool isUseStencil() {
+        return renderer ? renderer->usesStencil() : false;
+    }`
+    );
+    fs.writeFileSync(videoH, vSrc, "utf8");
+  }
+
+  // 4. libretrodroid.h: estado y helpers del contexto EGL compartido
+  const lrdH = path.join(moduleDir, "src", "main", "cpp", "libretrodroid.h");
+  let lhSrc = fs.readFileSync(lrdH, "utf8").replace(/\r\n/g, "\n");
+  if (!lhSrc.includes("createCoreSharedContext")) {
+    lhSrc = lhSrc.replace(
+      "    void afterGameLoad();",
+      `    void afterGameLoad();
+    void createCoreSharedContext();
+    void destroyCoreSharedContext();
+    bool makeCoreContextCurrent();
+    void makeFrontendContextCurrent();
+    uintptr_t ensureCoreFbo();`
+    );
+    lhSrc = lhSrc.replace(
+      "    bool dirtyVideo = false;",
+      `    bool dirtyVideo = false;
+
+    EGLDisplay eglDisplay = EGL_NO_DISPLAY;
+    EGLSurface eglDrawSurface = EGL_NO_SURFACE;
+    EGLSurface eglReadSurface = EGL_NO_SURFACE;
+    EGLContext frontendContext = EGL_NO_CONTEXT;
+    EGLContext coreContext = EGL_NO_CONTEXT;
+    GLuint coreFbo = 0;
+    GLuint coreFboAttachedTexture = 0;
+    GLuint coreFboAttachedDepth = 0;`
+    );
+    fs.writeFileSync(lrdH, lhSrc, "utf8");
+  }
+
+  // 5. libretrodroid.cpp: crear/alternar contexto EGL compartido + FBO propio del core
+  const lrdCpp = path.join(moduleDir, "src", "main", "cpp", "libretrodroid.cpp");
+  let lcSrc = fs.readFileSync(lrdCpp, "utf8").replace(/\r\n/g, "\n");
+  if (!lcSrc.includes("VICKYMIAN_HW_SHARED_CONTEXT")) {
+    const sharedHelpers = `// VICKYMIAN_HW_SHARED_CONTEXT:
+// Cores GLES 3.x como Dolphin (GameCube) y LRPS2 (PS2) solicitan RETRO_ENVIRONMENT_SET_HW_SHARED_CONTEXT
+// para mantener su propio estado OpenGL cacheado sin interferir con el shader del frontend.
+void LibretroDroid::createCoreSharedContext() {
+    destroyCoreSharedContext();
+    if (!Environment::getInstance().isUseHwSharedContext()) {
+        return;
+    }
+
+    EGLDisplay display = eglGetCurrentDisplay();
+    EGLContext currentCtx = eglGetCurrentContext();
+    EGLSurface drawSurf = eglGetCurrentSurface(EGL_DRAW);
+    EGLSurface readSurf = eglGetCurrentSurface(EGL_READ);
+    if (display == EGL_NO_DISPLAY || currentCtx == EGL_NO_CONTEXT) {
+        LOGW("Shared HW context requested, but no current EGL context available.");
+        return;
+    }
+
+    EGLint configId = 0;
+    EGLint clientVersion = 3;
+    eglQueryContext(display, currentCtx, EGL_CONFIG_ID, &configId);
+    eglQueryContext(display, currentCtx, EGL_CONTEXT_CLIENT_VERSION, &clientVersion);
+
+    EGLConfig config = nullptr;
+    EGLint numConfigs = 0;
+    EGLint cfgAttribs[] = { EGL_CONFIG_ID, configId, EGL_NONE };
+    if (!eglChooseConfig(display, cfgAttribs, &config, 1, &numConfigs) || numConfigs < 1) {
+        LOGE("Failed to match EGLConfig (id=%d) for shared HW context.", configId);
+        return;
+    }
+
+    EGLint ctxAttribs[] = { EGL_CONTEXT_CLIENT_VERSION, clientVersion, EGL_NONE };
+    EGLContext shared = eglCreateContext(display, config, currentCtx, ctxAttribs);
+    if (shared == EGL_NO_CONTEXT) {
+        LOGE("eglCreateContext failed for shared HW context (err=0x%x).", eglGetError());
+        return;
+    }
+
+    eglDisplay = display;
+    eglDrawSurface = drawSurf;
+    eglReadSurface = readSurf;
+    frontendContext = currentCtx;
+    coreContext = shared;
+    coreFbo = 0;
+    coreFboAttachedTexture = 0;
+    coreFboAttachedDepth = 0;
+    LOGI("Created shared EGLContext for core (GLES %d).", clientVersion);
+}
+
+void LibretroDroid::destroyCoreSharedContext() {
+    if (coreContext != EGL_NO_CONTEXT && eglDisplay != EGL_NO_DISPLAY) {
+        EGLContext cur = eglGetCurrentContext();
+        if (cur != EGL_NO_CONTEXT && eglDrawSurface != EGL_NO_SURFACE) {
+            if (eglMakeCurrent(eglDisplay, eglDrawSurface, eglReadSurface, coreContext)) {
+                if (coreFbo != 0) {
+                    glDeleteFramebuffers(1, &coreFbo);
+                    coreFbo = 0;
+                }
+                eglMakeCurrent(eglDisplay, eglDrawSurface, eglReadSurface, frontendContext);
+            }
+        }
+        eglDestroyContext(eglDisplay, coreContext);
+    }
+    eglDisplay = EGL_NO_DISPLAY;
+    eglDrawSurface = EGL_NO_SURFACE;
+    eglReadSurface = EGL_NO_SURFACE;
+    frontendContext = EGL_NO_CONTEXT;
+    coreContext = EGL_NO_CONTEXT;
+    coreFbo = 0;
+    coreFboAttachedTexture = 0;
+    coreFboAttachedDepth = 0;
+}
+
+bool LibretroDroid::makeCoreContextCurrent() {
+    if (coreContext == EGL_NO_CONTEXT || eglDisplay == EGL_NO_DISPLAY) {
+        return false;
+    }
+    if (eglGetCurrentContext() == coreContext) {
+        return true;
+    }
+    return eglMakeCurrent(eglDisplay, eglDrawSurface, eglReadSurface, coreContext) == EGL_TRUE;
+}
+
+void LibretroDroid::makeFrontendContextCurrent() {
+    if (coreContext == EGL_NO_CONTEXT || eglDisplay == EGL_NO_DISPLAY) {
+        return;
+    }
+    if (eglGetCurrentContext() != frontendContext) {
+        eglMakeCurrent(eglDisplay, eglDrawSurface, eglReadSurface, frontendContext);
+    }
+}
+
+uintptr_t LibretroDroid::ensureCoreFbo() {
+    if (!video) return 0;
+    auto texture = static_cast<GLuint>(video->getTexture());
+    auto depthRb = static_cast<GLuint>(video->getDepthRenderbuffer().value_or(0));
+    if (texture == 0) return 0;
+
+    if (coreFbo != 0 && coreFboAttachedTexture == texture && coreFboAttachedDepth == depthRb) {
+        return coreFbo;
+    }
+
+    GLint prevFbo = 0;
+    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &prevFbo);
+    if (coreFbo != 0) {
+        glDeleteFramebuffers(1, &coreFbo);
+        coreFbo = 0;
+    }
+
+    glGenFramebuffers(1, &coreFbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, coreFbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
+    if (video->isUseDepth() && depthRb != 0) {
+        glFramebufferRenderbuffer(
+            GL_FRAMEBUFFER,
+            video->isUseStencil() ? GL_DEPTH_STENCIL_ATTACHMENT : GL_DEPTH_ATTACHMENT,
+            GL_RENDERBUFFER,
+            depthRb
+        );
+    }
+
+    GLenum status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+    if (status != GL_FRAMEBUFFER_COMPLETE) {
+        LOGE("Shared core FBO incomplete: 0x%x", status);
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(prevFbo));
+    coreFboAttachedTexture = texture;
+    coreFboAttachedDepth = depthRb;
+    return coreFbo;
+}
+
+void LibretroDroid::onSurfaceCreated() {`;
+
+    lcSrc = lcSrc.replace("void LibretroDroid::onSurfaceCreated() {", sharedHelpers);
+
+    lcSrc = lcSrc.replace(
+      `    video = std::unique_ptr<Video>(newVideo);
+
+    if (Environment::getInstance().getHwContextReset() != nullptr) {
+        Environment::getInstance().getHwContextReset()();
+    }`,
+      `    video = std::unique_ptr<Video>(newVideo);
+    glFlush();
+    createCoreSharedContext();
+
+    if (Environment::getInstance().getHwContextReset() != nullptr) {
+        bool switched = makeCoreContextCurrent();
+        Environment::getInstance().getHwContextReset()();
+        if (switched) {
+            glFlush();
+            makeFrontendContextCurrent();
+        }
+    }`
+    );
+
+    lcSrc = lcSrc.replace(
+      `    if (Environment::getInstance().getHwContextDestroy() != nullptr) {
+        Environment::getInstance().getHwContextDestroy()();
+    }`,
+      `    if (Environment::getInstance().getHwContextDestroy() != nullptr) {
+        bool switched = (eglGetCurrentContext() != EGL_NO_CONTEXT) && makeCoreContextCurrent();
+        Environment::getInstance().getHwContextDestroy()();
+        if (switched) {
+            makeFrontendContextCurrent();
+        }
+    }
+    destroyCoreSharedContext();`
+    );
+
+    lcSrc = lcSrc.replace(
+      `    for (size_t i = 0; i < frames * frameSpeed; i++)
+        core->retro_run();`,
+      `    bool switched = makeCoreContextCurrent();
+    for (size_t i = 0; i < frames * frameSpeed; i++)
+        core->retro_run();
+    if (switched) {
+        glFlush();
+        makeFrontendContextCurrent();
+    }`
+    );
+
+    lcSrc = lcSrc.replace(
+      `void LibretroDroid::handleVideoRefresh(
+    const void *data,
+    unsigned int width,
+    unsigned int height,
+    size_t pitch
+) {
+    if (video) {
+        video->onNewFrame(data, width, height, pitch);
+
+        if (video->rendersInVideoCallback()) {
+            video->renderFrame();
+        }
+    }
+}`,
+      `void LibretroDroid::handleVideoRefresh(
+    const void *data,
+    unsigned int width,
+    unsigned int height,
+    size_t pitch
+) {
+    if (video) {
+        bool inCoreCtx = (coreContext != EGL_NO_CONTEXT && eglGetCurrentContext() == coreContext);
+        if (inCoreCtx) {
+            glFlush();
+            makeFrontendContextCurrent();
+        }
+        video->onNewFrame(data, width, height, pitch);
+
+        if (video->rendersInVideoCallback()) {
+            video->renderFrame();
+        }
+        if (inCoreCtx) {
+            glFlush();
+            makeCoreContextCurrent();
+        }
+    }
+}`
+    );
+
+    lcSrc = lcSrc.replace(
+      `uintptr_t LibretroDroid::handleGetCurrentFrameBuffer() {
+    if (video) {
+        return video->getCurrentFramebuffer();
+    }
+    return 0;
+}`,
+      `uintptr_t LibretroDroid::handleGetCurrentFrameBuffer() {
+    if (!video) return 0;
+    if (coreContext != EGL_NO_CONTEXT && eglGetCurrentContext() == coreContext) {
+        return ensureCoreFbo();
+    }
+    return video->getCurrentFramebuffer();
+}`
+    );
+
+    fs.writeFileSync(lrdCpp, lcSrc, "utf8");
   }
 }
 
@@ -335,8 +698,10 @@ function main() {
   patchVideoHeader();
   patchVideoCpp();
   patchEs3UtilsCpp();
+  patchEnvironmentHeader();
   patchEnvironmentCpp();
-  console.log(`LibretroDroid ${LIBRETRODROID_TAG} preparado y parcheado (aislamiento GLES3 + guard HW render) en ${moduleDir}`);
+  patchSharedContextRendererAndCore();
+  console.log(`LibretroDroid ${LIBRETRODROID_TAG} preparado y parcheado (aislamiento GLES3 + HW shared context + guard HW render) en ${moduleDir}`);
 }
 
 main();

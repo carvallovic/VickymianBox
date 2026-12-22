@@ -759,7 +759,26 @@
         "emulatorId": "azahar",
         "appName": "Azahar"
       },
-      "bios": []
+      "bios": [
+        {
+          "filename": "aes_keys.txt",
+          "required": true,
+          "md5": "",
+          "description": "Claves AES de Nintendo 3DS para abrir ROMs cifrados en Citra"
+        },
+        {
+          "filename": "boot9.bin",
+          "required": true,
+          "md5": "",
+          "description": "Bootrom ARM9 de Nintendo 3DS (64 KB) para Citra"
+        },
+        {
+          "filename": "otp.bin",
+          "required": true,
+          "md5": "",
+          "description": "Archivo OTP de Nintendo 3DS (256 B) para Citra"
+        }
+      ]
     },
     "psvita": {
       "name": "PlayStation Vita",

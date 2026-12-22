@@ -163,4 +163,27 @@ class PlayerAndBiosTest {
         assertTrue(highlights.any { it.contains("Abort message:") })
         assertTrue(highlights.any { it.contains("libdolphin_libretro_android.so") })
     }
+
+    @Test
+    fun citraSysDataSyncCopies3dsKeysAndBootromIntoSavesFolder() {
+        val biosDir = tempFolder.newFolder("bios_3ds")
+        val savesDir = tempFolder.newFolder("saves_3ds")
+        File(biosDir, "aes_keys.txt").writeText("slot0x25KeyX=0000")
+        File(biosDir, "boot9.bin").writeBytes(ByteArray(64) { 0x5A })
+        File(biosDir, "otp.bin").writeBytes(ByteArray(16) { 0x11 })
+
+        val copied = CoreSystemAssetsExtractor.syncCitraSysData(biosDir, savesDir)
+        assertEquals(3, copied)
+        assertTrue(File(savesDir, "Citra/sysdata/aes_keys.txt").exists())
+        assertTrue(File(savesDir, "Citra/sysdata/boot9.bin").exists())
+        assertTrue(File(savesDir, "Citra/sysdata/otp.bin").exists())
+
+        // Segunda llamada idempotente
+        assertEquals(0, CoreSystemAssetsExtractor.syncCitraSysData(biosDir, savesDir))
+
+        val registry = loadRegistry()
+        val threeDs = registry.resolve("3ds")!!
+        val filenames = threeDs.spec.bios.map { it.filename }
+        assertTrue(filenames.containsAll(listOf("aes_keys.txt", "boot9.bin", "otp.bin")))
+    }
 }

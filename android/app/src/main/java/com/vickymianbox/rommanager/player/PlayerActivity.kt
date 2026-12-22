@@ -315,6 +315,13 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                 }.onFailure { err ->
                     logSession("WARN: Could not override EXTERNAL_STORAGE for Play!: ${err.message}")
                 }
+            } else if (coreLibrary.contains("citra", ignoreCase = true)) {
+                runCatching {
+                    val synced = CoreSystemAssetsExtractor.syncCitraSysData(resolvedSystemDir, saveManager.savesDir)
+                    logSession("Synced Citra sysdata files ($synced updated) into ${File(saveManager.savesDir, "Citra/sysdata").absolutePath}")
+                }.onFailure { err ->
+                    logSession("WARN: Citra sysdata sync failed: ${err.message}")
+                }
             } else if (coreLibrary.contains("dolphin", ignoreCase = true)) {
                 runCatching {
                     if (CoreSystemAssetsExtractor.ensureCoreSystemAssets(this, coreLibrary, resolvedSystemDir)) {
@@ -1096,7 +1103,18 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
     private fun describeRetroError(code: Int): String {
         return when (code) {
             GLRetroView.ERROR_LOAD_LIBRARY -> "No se pudo cargar la librería nativa del core ($coreLibrary)."
-            GLRetroView.ERROR_LOAD_GAME -> "El core no pudo abrir este ROM. Verifica extensión o BIOS requerida."
+            GLRetroView.ERROR_LOAD_GAME -> {
+                if (coreLibrary.contains("citra", ignoreCase = true)) {
+                    val hasKeys = File(saveManager.savesDir, "Citra/sysdata/aes_keys.txt").exists()
+                    if (!hasKeys) {
+                        "Este ROM de 3DS está cifrado y faltan las claves (aes_keys.txt / boot9.bin). Descárgalas desde Ajustes → Gestor de BIOS."
+                    } else {
+                        "Citra no pudo abrir este ROM de 3DS. Si es un archivo .cia cifrado o dañado, prueba otra versión (.3ds/.7z) desde el catálogo."
+                    }
+                } else {
+                    "El core no pudo abrir este ROM. Verifica extensión o BIOS requerida."
+                }
+            }
             GLRetroView.ERROR_GL_NOT_COMPATIBLE -> "Tu dispositivo no soporta la versión OpenGL ES requerida por este core."
             GLRetroView.ERROR_SERIALIZATION -> "Error al serializar o restaurar el estado del juego."
             else -> "Error del motor Libretro (código $code)."

@@ -16,6 +16,28 @@ import java.util.zip.ZipInputStream
 object CoreSystemAssetsExtractor {
     const val DOLPHIN_ASSET_NAME = "dolphin-sys.zip"
     private const val DOLPHIN_MARKER_RELATIVE = "dolphin-emu/Sys/codehandler.bin"
+    private val CITRA_SYSDATA_FILES = listOf("aes_keys.txt", "boot9.bin", "otp.bin", "seeddb.bin")
+
+    /**
+     * Citra Libretro (con `citra_use_libretro_save_path = LibRetro Default`) lee sus claves
+     * y archivos de sistema desde `<savesDir>/Citra/sysdata/`. Esta función sincroniza
+     * automáticamente los archivos presentes en `bios/3ds/` hacia esa ruta.
+     */
+    fun syncCitraSysData(biosDir: File, savesDir: File): Int {
+        if (!biosDir.exists() || !biosDir.isDirectory) return 0
+        val sysDataDir = File(savesDir, "Citra/sysdata").apply { mkdirs() }
+        var copied = 0
+        for (name in CITRA_SYSDATA_FILES) {
+            val src = File(biosDir, name)
+            if (!src.exists() || !src.isFile || src.length() <= 0L) continue
+            val dst = File(sysDataDir, name)
+            if (!dst.exists() || dst.length() != src.length() || dst.lastModified() < src.lastModified()) {
+                src.copyTo(dst, overwrite = true)
+                copied++
+            }
+        }
+        return copied
+    }
 
     fun ensureCoreSystemAssets(context: Context, coreLibrary: String, systemDir: File): Boolean {
         if (!coreLibrary.contains("dolphin", ignoreCase = true)) {

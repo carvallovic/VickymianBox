@@ -815,10 +815,22 @@
           "description": "Archivo OTP de Nintendo 3DS (256 B) para Citra"
         },
         {
+          "filename": "seeddb.bin",
+          "required": true,
+          "md5": "bb555415337408a88851f0b7fba797d1",
+          "description": "Base de semillas 3DS para ROMs cifrados modernos en Citra"
+        },
+        {
           "filename": "shared_font.bin",
-          "required": false,
-          "md5": "",
-          "description": "Fuente del sistema Nintendo 3DS (corrige tildes, ñ y signos ¡¿ en español)"
+          "required": true,
+          "md5": "73718beedb418a70bed8f16f2f2fb853",
+          "description": "Fuente compartida Nintendo 3DS (sysdata) para Citra"
+        },
+        {
+          "filename": "shared_font_00014002.app.romfs",
+          "required": true,
+          "md5": "e8463408d8f3bcadad40089c80bd58e8",
+          "description": "Archivo NAND de fuente oficial 3DS (corrige tildes, ñ y signos ¡¿ en español)"
         }
       ]
     },

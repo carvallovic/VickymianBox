@@ -17,6 +17,9 @@ object CoreSystemAssetsExtractor {
     const val DOLPHIN_ASSET_NAME = "dolphin-sys.zip"
     private const val DOLPHIN_MARKER_RELATIVE = "dolphin-emu/Sys/codehandler.bin"
     private val CITRA_SYSDATA_FILES = listOf("aes_keys.txt", "boot9.bin", "otp.bin", "shared_font.bin", "seeddb.bin")
+    private const val CITRA_NAND_FONT_SRC = "shared_font_00014002.app.romfs"
+    private const val CITRA_NAND_FONT_REL =
+        "Citra/nand/00000000000000000000000000000000/title/0004009b/00014002/content/00000000.app.romfs"
     private val FLYCAST_BIOS_FILES = listOf("dc_boot.bin", "dc_flash.bin", "naomi.zip", "awbios.zip")
 
     /**
@@ -41,8 +44,9 @@ object CoreSystemAssetsExtractor {
 
     /**
      * Citra Libretro (con `citra_use_libretro_save_path = LibRetro Default`) lee sus claves
-     * y archivos de sistema desde `<savesDir>/Citra/sysdata/`. Esta función sincroniza
-     * automáticamente los archivos presentes en `bios/3ds/` hacia esa ruta.
+     * desde `<savesDir>/Citra/sysdata/` y la fuente oficial del sistema desde
+     * `<savesDir>/Citra/nand/.../0004009b/00014002/content/00000000.app.romfs` (si falta el
+     * archivo NAND, Citra usa su fuente HLE open-source sin tildes ni ñ).
      */
     fun syncCitraSysData(biosDir: File, savesDir: File): Int {
         if (!biosDir.exists() || !biosDir.isDirectory) return 0
@@ -54,6 +58,18 @@ object CoreSystemAssetsExtractor {
             val dst = File(sysDataDir, name)
             if (!dst.exists() || dst.length() != src.length() || dst.lastModified() < src.lastModified()) {
                 src.copyTo(dst, overwrite = true)
+                copied++
+            }
+        }
+        val nandFontSrc = File(biosDir, CITRA_NAND_FONT_SRC)
+        if (nandFontSrc.exists() && nandFontSrc.isFile && nandFontSrc.length() > 0L) {
+            val nandFontDst = File(savesDir, CITRA_NAND_FONT_REL)
+            nandFontDst.parentFile?.mkdirs()
+            if (!nandFontDst.exists() ||
+                nandFontDst.length() != nandFontSrc.length() ||
+                nandFontDst.lastModified() < nandFontSrc.lastModified()
+            ) {
+                nandFontSrc.copyTo(nandFontDst, overwrite = true)
                 copied++
             }
         }

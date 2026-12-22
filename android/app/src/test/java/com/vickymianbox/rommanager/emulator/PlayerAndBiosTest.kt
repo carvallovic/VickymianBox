@@ -191,14 +191,23 @@ class PlayerAndBiosTest {
         File(biosDir, "aes_keys.txt").writeText("slot0x25KeyX=0000")
         File(biosDir, "boot9.bin").writeBytes(ByteArray(64) { 0x5A })
         File(biosDir, "otp.bin").writeBytes(ByteArray(16) { 0x11 })
+        File(biosDir, "seeddb.bin").writeBytes(ByteArray(24) { 0x33 })
         File(biosDir, "shared_font.bin").writeBytes(ByteArray(32) { 0x22 })
+        File(biosDir, "shared_font_00014002.app.romfs").writeBytes(ByteArray(48) { 0x44 })
 
         val copied = CoreSystemAssetsExtractor.syncCitraSysData(biosDir, savesDir)
-        assertEquals(4, copied)
+        assertEquals(6, copied)
         assertTrue(File(savesDir, "Citra/sysdata/aes_keys.txt").exists())
         assertTrue(File(savesDir, "Citra/sysdata/boot9.bin").exists())
         assertTrue(File(savesDir, "Citra/sysdata/otp.bin").exists())
+        assertTrue(File(savesDir, "Citra/sysdata/seeddb.bin").exists())
         assertTrue(File(savesDir, "Citra/sysdata/shared_font.bin").exists())
+        assertTrue(
+            File(
+                savesDir,
+                "Citra/nand/00000000000000000000000000000000/title/0004009b/00014002/content/00000000.app.romfs"
+            ).exists()
+        )
 
         // Segunda llamada idempotente
         assertEquals(0, CoreSystemAssetsExtractor.syncCitraSysData(biosDir, savesDir))
@@ -206,6 +215,10 @@ class PlayerAndBiosTest {
         val registry = loadRegistry()
         val threeDs = registry.resolve("3ds")!!
         val filenames = threeDs.spec.bios.map { it.filename }
-        assertTrue(filenames.containsAll(listOf("aes_keys.txt", "boot9.bin", "otp.bin", "shared_font.bin")))
+        assertTrue(
+            filenames.containsAll(
+                listOf("aes_keys.txt", "boot9.bin", "otp.bin", "seeddb.bin", "shared_font.bin", "shared_font_00014002.app.romfs")
+            )
+        )
     }
 }

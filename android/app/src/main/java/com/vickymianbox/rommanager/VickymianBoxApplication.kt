@@ -1,6 +1,7 @@
 package com.vickymianbox.rommanager
 
 import android.app.Application
+import com.vickymianbox.rommanager.analytics.AnalyticsClient
 import com.vickymianbox.rommanager.artwork.ArtworkRepository
 import com.vickymianbox.rommanager.data.CatalogVaultReader
 import com.vickymianbox.rommanager.data.SecurePrefsStore
@@ -34,6 +35,8 @@ class VickymianBoxApplication : Application() {
         private set
     lateinit var updateRepository: UpdateRepository
         private set
+    lateinit var analyticsClient: AnalyticsClient
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -55,6 +58,10 @@ class VickymianBoxApplication : Application() {
             storageLayout = storageLayout,
             romExtractor = romExtractor
         )
+        analyticsClient = AnalyticsClient(
+            appVersion = BuildConfig.VERSION_NAME,
+            isEnabledProvider = { prefsStore.isAnalyticsEnabled() }
+        )
         downloadRepository = DownloadRepository(
             context = this,
             prefsStore = prefsStore,
@@ -64,9 +71,24 @@ class VickymianBoxApplication : Application() {
             },
             onDownloadCompleted = { completed ->
                 localLibraryRepository.registerDownloadedRom(completed)
+                analyticsClient.track(
+                    event = AnalyticsClient.EVENT_DOWNLOAD_COMPLETE,
+                    consoleId = completed.consoleId,
+                    gameName = completed.name,
+                    detail = completed.downloadType.name.lowercase()
+                )
+            },
+            onDownloadFailed = { failed ->
+                analyticsClient.track(
+                    event = AnalyticsClient.EVENT_DOWNLOAD_FAIL,
+                    consoleId = failed.consoleId,
+                    gameName = failed.name,
+                    detail = failed.downloadType.name.lowercase()
+                )
             }
         )
         localLibraryRepository.reconcileCompletedDownloads(downloadRepository.downloads.value)
         updateRepository = UpdateRepository()
+        analyticsClient.track(AnalyticsClient.EVENT_APP_OPEN)
     }
 }

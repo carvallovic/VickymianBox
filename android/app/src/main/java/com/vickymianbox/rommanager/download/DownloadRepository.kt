@@ -28,7 +28,8 @@ class DownloadRepository(
     private val prefsStore: SecurePrefsStore,
     private val archiveAuthClient: ArchiveAuthClient,
     private val resolveConsoleFolder: (String) -> String? = { it.takeIf { s -> s.isNotBlank() } },
-    private val onDownloadCompleted: (DownloadRecord) -> Unit = {}
+    private val onDownloadCompleted: (DownloadRecord) -> Unit = {},
+    private val onDownloadFailed: (DownloadRecord) -> Unit = {}
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val httpEngine = HttpDownloadEngine(archiveAuthClient)
@@ -347,6 +348,7 @@ class DownloadRepository(
                     }
                 }
             } catch (e: Exception) {
+                val failedRecord = _downloads.value.firstOrNull { it.id == downloadId }
                 updateRecord(downloadId, persist = true) {
                     it.copy(
                         status = DownloadStatus.PAUSED,
@@ -356,6 +358,9 @@ class DownloadRepository(
                         peers = 0,
                         error = e.message ?: "Error inesperado durante la descarga."
                     )
+                }
+                if (failedRecord != null) {
+                    runCatching { onDownloadFailed(failedRecord) }
                 }
             } finally {
                 activeJobs.remove(downloadId)

@@ -3,7 +3,7 @@
 Aplicación multiplataforma (**Windows portable** y **Android APK nativo en Kotlin/Jetpack Compose**) diseñada para explorar, descargar, organizar y **ejecutar juegos retro y modernos mediante emuladores nativos integrados**.
 
 > [!NOTE]
-> **Estado del proyecto:** pre-lanzamiento **`v0.2.1`** con la integración completa de emuladores nativos en **Android (`arm64-v8a`, `com.vickymianbox.app`)** y base/backend de emulación en **Windows x64** (la interfaz de escritorio de emuladores continuará en la siguiente versión).
+> **Estado del proyecto:** pre-lanzamiento **`v0.2.2`** con la integración completa de emuladores nativos en **Android (`arm64-v8a`, `com.vickymianbox.app`)**, telemetría anónima opcional en Cloudflare Workers + D1 y base/backend de emulación en **Windows x64** (la interfaz de escritorio de emuladores continuará en la siguiente versión).
 
 ---
 
@@ -110,6 +110,7 @@ Todas las credenciales se almacenan cifradas en el equipo/dispositivo (`safeStor
   - `src/emulator-runtime.cjs`, `src/libretro-runner.cjs`, `src/standalone-emulator-manager.cjs`: registro de sistemas, biblioteca local, validador BIOS, `LibretroRunner` y gestor portable `.exe` con verificación SHA-256.
   - `src/archive-auth.cjs`, `src/artwork-store.cjs`, `src/auto-updater.cjs`, `src/user-data-migration.cjs`
 - `android/`: aplicación nativa de **Android (`arm64-v8a`, `com.vickymianbox.app`)** en **Kotlin + Jetpack Compose** (lectura aleatoria de `catalogs.vmb`, Android Keystore, `OkHttp`, `libtorrent4j`, `LibretroDroid`, `PlayerActivity`, `RomExtractor` `.zip`/`.7z`, `LocalLibraryRepository`, `BiosManager`, `StandaloneEmulatorLauncher`, `ForegroundService`, actualizaciones R2 y selector SAF/microSD).
+- `workers/analytics/`: Worker de Cloudflare + esquema D1 (`schema.sql`) para analítica 100% anónima (sin IP ni identificadores de dispositivo) con panel web protegido por token.
 - `scripts/`: compilación cifrada compartida (`pack-catalogs.cjs`), descarga de cores oficiales (`fetch-libretro-cores.cjs`), empaquetado firmado de Android (`build-android.cjs`) y publicación en Cloudflare R2 (`publish-update-r2.cjs`).
 - `docs/`: documentación técnica ([ARQUITECTURA_EMULADORES.md](docs/ARQUITECTURA_EMULADORES.md)).
 - `consolas/` y `assets/`: iconos de consolas e identidad visual de **VickymianBox**.

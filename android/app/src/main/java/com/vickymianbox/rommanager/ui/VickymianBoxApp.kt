@@ -327,6 +327,7 @@ fun VickymianBoxApp(
                             onScanLocalLibrary = { viewModel.scanLocalLibrary(showMessage = true) },
                             onClearRomCache = viewModel::clearRomExtractCache,
                             onOpenBiosManager = viewModel::openBiosManager,
+                            onToggleAnalytics = viewModel::setAnalyticsEnabled,
                             onSaveArchive = viewModel::saveArchiveAccount,
                             onClearArchive = viewModel::clearArchiveAccount,
                             onSaveScreenScraper = viewModel::saveScreenScraperAccount,

@@ -19,6 +19,8 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -26,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -56,6 +59,7 @@ fun SettingsScreen(
     onScanLocalLibrary: () -> Unit,
     onClearRomCache: () -> Unit,
     onOpenBiosManager: () -> Unit,
+    onToggleAnalytics: (Boolean) -> Unit,
     onSaveArchive: (String, String, (Result<Unit>) -> Unit) -> Unit,
     onClearArchive: () -> Unit,
     onSaveScreenScraper: (ScreenScraperCredentials, (Result<Unit>) -> Unit) -> Unit,
@@ -138,6 +142,43 @@ fun SettingsScreen(
             primaryLabel = "Gestionar BIOS",
             onPrimary = onOpenBiosManager
         )
+
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = BgCard,
+            border = BorderStroke(1.dp, BorderSubtle),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Estadísticas anónimas de uso", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        if (state.analyticsEnabled) "Activadas (100% anónimas por HTTPS)" else "Desactivadas",
+                        color = if (state.analyticsEnabled) NeonEmerald else TextSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "Envía solo conteos anónimos de juegos descargados, consolas y funciones usadas para mejorar la app. No recopila datos personales, IP ni identificadores del dispositivo.",
+                        color = TextSecondary,
+                        fontSize = 12.sp
+                    )
+                }
+                Switch(
+                    checked = state.analyticsEnabled,
+                    onCheckedChange = onToggleAnalytics,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color(0xFF052418),
+                        checkedTrackColor = NeonEmerald
+                    )
+                )
+            }
+        }
 
         SettingsCard(
             title = "Archive.org",

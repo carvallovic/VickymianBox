@@ -7,6 +7,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.vickymianbox.rommanager.BuildConfig
 import com.vickymianbox.rommanager.VickymianBoxApplication
+import com.vickymianbox.rommanager.analytics.AnalyticsClient
 import com.vickymianbox.rommanager.data.ArchiveCredentials
 import com.vickymianbox.rommanager.data.ArtworkCandidate
 import com.vickymianbox.rommanager.data.ArtworkProvider
@@ -158,6 +159,7 @@ data class MainUiState(
     val romCacheSizeBytes: Long = 0L,
     val biosSummaries: List<ConsoleBiosSummary> = emptyList(),
     val showBiosDialog: Boolean = false,
+    val analyticsEnabled: Boolean = true,
     val settingsBusy: Boolean = false,
     val update: UpdateUiState = UpdateUiState()
 )
@@ -174,6 +176,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val romExtractor = app.romExtractor
     private val downloadRepo = app.downloadRepository
     private val updateRepo = app.updateRepository
+    private val analytics = app.analyticsClient
 
     val downloads: StateFlow<List<DownloadRecord>> = downloadRepo.downloads
 
@@ -309,7 +312,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 localRomsFolderDisplay = localRomsDisplay,
                 localRomsFolderConfigured = !localRomsUri.isNullOrBlank(),
                 romCacheSizeBytes = romExtractor.getCacheSizeBytes(),
-                biosSummaries = BiosManager.listAllBiosStatuses(runtimeRegistry, storageLayout)
+                biosSummaries = BiosManager.listAllBiosStatuses(runtimeRegistry, storageLayout),
+                analyticsEnabled = prefs.isAnalyticsEnabled()
             )
         }
     }
@@ -365,6 +369,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun openConsole(console: ConsoleSummary, force: Boolean = false) {
         val token = ++consoleLoadCounter
         attemptedAutoCoverIds.clear()
+        analytics.track(AnalyticsClient.EVENT_CONSOLE_OPEN, consoleId = console.id)
         _uiState.update {
             it.copy(
                 currentTab = AppTab.LIBRARY,
@@ -684,6 +689,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         when (val res = StandaloneEmulatorLauncher.launch(app, plan)) {
                             is StandaloneLaunchResult.Launched -> {
                                 _uiState.update { it.copy(launchState = LaunchUiState()) }
+                                analytics.track(
+                                    event = AnalyticsClient.EVENT_FEATURE_USED,
+                                    consoleId = entry.consoleId,
+                                    gameName = entry.title,
+                                    detail = "standalone_launch:${res.appName}"
+                                )
                                 _messages.tryEmit("Abriendo en ${res.appName}…")
                             }
                             is StandaloneLaunchResult.NotInstalled -> {
@@ -792,6 +803,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     storageLayout = storageLayout
                 )
                 refreshBiosSummaries()
+                analytics.track(
+                    event = AnalyticsClient.EVENT_FEATURE_USED,
+                    consoleId = pending.consoleFolder,
+                    detail = "bios_import"
+                )
                 val msg = when {
                     pending.requirement.md5.isBlank() -> "BIOS ${res.file.name} importada correctamente."
                     res.md5Matches -> "BIOS ${res.file.name} verificada (MD5 correcto)."
@@ -859,6 +875,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(downloadFolderDisplay = resolveDownloadFolderLabel(uriString)) }
         runCatching {
             downloadRepo.startNewDownload(game, targetTreeUri = uriString)
+            analytics.track(
+                event = AnalyticsClient.EVENT_DOWNLOAD_START,
+                consoleId = game.consoleId,
+                gameName = game.name,
+                detail = if (game.isTorrent) "torrent" else "http"
+            )
             _messages.tryEmit("Descargando ${game.name}…")
         }.onFailure { error ->
             _messages.tryEmit(error.message ?: "No se pudo iniciar la descarga.")
@@ -1053,6 +1075,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(screenScraperDevId = "", screenScraperUsername = "", screenScraperConfigured = false)
         }
         _messages.tryEmit("Credenciales de ScreenScraper eliminadas.")
+    }
+
+    fun setAnalyticsEnabled(enabled: Boolean) {
+        prefs.saveAnalyticsEnabled(enabled)
+        _uiState.update { it.copy(analyticsEnabled = enabled) }
+        _messages.tryEmit(
+            if (enabled) "Estadísticas anónimas activadas."
+            else "Estadísticas anónimas desactivadas."
+        )
     }
 
     fun saveTheGamesDbApiKey(apiKey: String) {

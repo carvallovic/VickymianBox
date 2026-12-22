@@ -140,6 +140,12 @@ class SecurePrefsStore(context: Context) {
         prefs.edit().putString(KEY_DOWNLOADS, json.encodeToString(records)).apply()
     }
 
+    fun isAnalyticsEnabled(): Boolean = prefs.getBoolean(KEY_ANALYTICS_ENABLED, true)
+
+    fun saveAnalyticsEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_ANALYTICS_ENABLED, enabled).apply()
+    }
+
     companion object {
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val KEY_ALIAS = "vickymianbox_master_aes_key"
@@ -150,5 +156,6 @@ class SecurePrefsStore(context: Context) {
         private const val KEY_DOWNLOAD_TREE_URI = "download_tree_uri"
         private const val KEY_LOCAL_ROMS_TREE_URI = "local_roms_tree_uri"
         private const val KEY_DOWNLOADS = "downloads_queue_json"
+        private const val KEY_ANALYTICS_ENABLED = "analytics_enabled"
     }
 }

@@ -1,0 +1,19 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "vickymianbox-analytics",
+  "main": "src/index.js",
+  "compatibility_date": "2026-03-01",
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "vickymianbox-analytics",
+      "database_id": "834692fd-396d-4b29-91e9-d9184ceceb42"
+    }
+  ]
+}

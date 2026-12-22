@@ -94,6 +94,8 @@ import com.swordfish.libretrodroid.GLRetroViewData
 import com.swordfish.libretrodroid.ShaderConfig
 import com.swordfish.libretrodroid.Variable
 import com.swordfish.libretrodroid.ViewportAlignment
+import com.vickymianbox.rommanager.VickymianBoxApplication
+import com.vickymianbox.rommanager.analytics.AnalyticsClient
 import com.vickymianbox.rommanager.emulator.GamepadLayoutFactory
 import com.vickymianbox.rommanager.emulator.GamepadLayoutProfile
 import com.vickymianbox.rommanager.emulator.SaveStateManager
@@ -129,6 +131,19 @@ enum class VideoFilterOption(val label: String) {
     LCD("LCD")
 }
 
+enum class EmulationSpeed(val multiplier: Int, val label: String) {
+    X1(1, "1x"),
+    X2(2, "2x"),
+    X3(3, "3x"),
+    X4(4, "4x"),
+    X8(8, "8x");
+
+    fun next(): EmulationSpeed {
+        val list = entries
+        return list[(ordinal + 1) % list.size]
+    }
+}
+
 class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
     private var retroView: GLRetroView? = null
     private lateinit var saveManager: SaveStateManager
@@ -147,14 +162,16 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
     private var logsDirPath: String = ""
 
     private var menuOpen by mutableStateOf(false)
-    private var fastForward by mutableStateOf(false)
+    private var emulationSpeed by mutableStateOf(EmulationSpeed.X1)
     private var audioEnabled by mutableStateOf(true)
     private var hapticsEnabled by mutableStateOf(true)
     private var videoFilter by mutableStateOf(VideoFilterOption.SHARP)
     private var physicalGamepadDetected by mutableStateOf(false)
-    private var forceTouchControls by mutableStateOf<Boolean?>(null)
+    private var showTouchControls by mutableStateOf(true)
     private var framesRendered by mutableIntStateOf(0)
     private var firstFrameLogged = false
+    private var sessionStartedAtMs = 0L
+    private var playEndTracked = false
     private var fatalError by mutableStateOf("")
     private var statusToast by mutableStateOf("")
     private var saveSlots by mutableStateOf<List<SaveStateSlotInfo>>(emptyList())
@@ -195,7 +212,7 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                 if (fatalError.isNotEmpty()) {
                     finish()
                 } else {
-                    menuOpen = !menuOpen
+                    updateMenuState(!menuOpen)
                 }
             }
         })
@@ -256,8 +273,15 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                             framesRendered++
                             if (!firstFrameLogged) {
                                 firstFrameLogged = true
+                                sessionStartedAtMs = System.currentTimeMillis()
                                 logSession("FIRST_FRAME_RENDERED core=$coreLibrary rom=${romFile.name}")
                                 Log.i(TAG, "FIRST_FRAME_RENDERED console=$consoleId core=$coreLibrary rom=${romFile.name}")
+                                analyticsClient()?.track(
+                                    event = AnalyticsClient.EVENT_GAME_PLAY_START,
+                                    consoleId = consoleId,
+                                    gameName = gameTitle,
+                                    core = formatCoreDisplayName(coreLibrary)
+                                )
                             }
                         }
                     }
@@ -290,10 +314,10 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                         activeCoreName = formatCoreDisplayName(coreLibrary),
                         fallbackCoreName = if (hasFallbackCore) formatCoreDisplayName(fallbackCoreLibrary) else "",
                         profile = layoutProfile,
-                        showTouchControls = forceTouchControls ?: !physicalGamepadDetected,
+                        showTouchControls = showTouchControls,
                         physicalGamepadConnected = physicalGamepadDetected,
                         menuOpen = menuOpen,
-                        fastForward = fastForward,
+                        emulationSpeed = emulationSpeed,
                         audioEnabled = audioEnabled,
                         hapticsEnabled = hapticsEnabled,
                         videoFilter = videoFilter,
@@ -302,19 +326,14 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                         statusBanner = statusToast,
                         slots = saveSlots,
                         slotRefreshVersion = slotRefreshVersion,
-                        onOpenMenu = {
-                            saveSlots = saveManager.listSlots()
-                            menuOpen = true
-                        },
-                        onCloseMenu = { menuOpen = false },
-                        onToggleFastForward = ::toggleFastForward,
+                        onOpenMenu = { updateMenuState(true) },
+                        onCloseMenu = { updateMenuState(false) },
+                        onCycleSpeed = ::cycleEmulationSpeed,
+                        onSelectSpeed = ::selectEmulationSpeed,
                         onToggleAudio = ::toggleAudio,
                         onToggleHaptics = { hapticsEnabled = !hapticsEnabled },
                         onSelectVideoFilter = ::selectVideoFilter,
-                        onToggleTouchControls = {
-                            val current = forceTouchControls ?: !physicalGamepadDetected
-                            forceTouchControls = !current
-                        },
+                        onToggleTouchControls = { showTouchControls = !showTouchControls },
                         onSwitchCore = ::switchToFallbackCore,
                         onViewportChange = { rect ->
                             if (framesRendered > 0) {
@@ -345,6 +364,7 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
     }
 
     override fun onDestroy() {
+        trackPlayEndIfNeeded()
         inputManager?.unregisterInputDeviceListener(this)
         super.onDestroy()
         // Lanzar el nuevo core únicamente DESPUÉS de que super.onDestroy() haya ejecutado LibretroDroid.destroy()
@@ -377,7 +397,7 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
         val view = retroView
         if (view != null && !menuOpen && fatalError.isEmpty()) {
             if (event.keyCode == KeyEvent.KEYCODE_BUTTON_MODE) {
-                if (event.action == KeyEvent.ACTION_UP) menuOpen = true
+                if (event.action == KeyEvent.ACTION_UP) updateMenuState(true)
                 return true
             }
             val mapped = mapPhysicalOrKeyboardKey(event.keyCode)
@@ -444,15 +464,44 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
         }
     }
 
-    private fun toggleFastForward() {
-        fastForward = !fastForward
-        retroView?.frameSpeed = if (fastForward) 2 else 1
-        showToast(if (fastForward) "Avance rápido 2x activado" else "Velocidad normal 1x")
+    private fun updateMenuState(open: Boolean) {
+        if (open) {
+            saveSlots = saveManager.listSlots()
+            menuOpen = true
+            retroView?.frameSpeed = 0
+            retroView?.audioEnabled = false
+        } else {
+            menuOpen = false
+            retroView?.frameSpeed = emulationSpeed.multiplier
+            retroView?.audioEnabled = audioEnabled
+        }
+    }
+
+    private fun cycleEmulationSpeed() {
+        selectEmulationSpeed(emulationSpeed.next())
+    }
+
+    private fun selectEmulationSpeed(speed: EmulationSpeed) {
+        emulationSpeed = speed
+        if (!menuOpen) {
+            retroView?.frameSpeed = speed.multiplier
+        }
+        if (speed != EmulationSpeed.X1) {
+            analyticsClient()?.track(
+                event = AnalyticsClient.EVENT_FEATURE_USED,
+                consoleId = consoleId,
+                core = formatCoreDisplayName(coreLibrary),
+                detail = "fast_forward_${speed.label}"
+            )
+        }
+        showToast(if (speed == EmulationSpeed.X1) "Velocidad normal (1x)" else "Avance rápido ${speed.label}")
     }
 
     private fun toggleAudio() {
         audioEnabled = !audioEnabled
-        retroView?.audioEnabled = audioEnabled
+        if (!menuOpen) {
+            retroView?.audioEnabled = audioEnabled
+        }
     }
 
     private fun selectVideoFilter(option: VideoFilterOption) {
@@ -470,7 +519,7 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
         lifecycleScope.launch(Dispatchers.IO) {
             runCatching { view.reset() }
             withContext(Dispatchers.Main) {
-                menuOpen = false
+                updateMenuState(false)
                 showToast("Juego reiniciado")
             }
         }
@@ -492,6 +541,12 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                 saveSlots = saveManager.listSlots()
                 slotRefreshVersion++
                 logSession("Saved state slot $slot (${bytes.size} bytes)")
+                analyticsClient()?.track(
+                    event = AnalyticsClient.EVENT_FEATURE_USED,
+                    consoleId = consoleId,
+                    core = formatCoreDisplayName(coreLibrary),
+                    detail = "save_state"
+                )
                 showToast("Estado guardado en Slot $slot")
             } catch (e: Exception) {
                 logSession("Save state slot $slot failed: ${e.message}")
@@ -511,8 +566,14 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                 }
                 val ok = withContext(Dispatchers.IO) { view.unserializeState(bytes) }
                 if (ok) {
-                    menuOpen = false
+                    updateMenuState(false)
                     logSession("Loaded state slot $slot (${bytes.size} bytes)")
+                    analyticsClient()?.track(
+                        event = AnalyticsClient.EVENT_FEATURE_USED,
+                        consoleId = consoleId,
+                        core = formatCoreDisplayName(coreLibrary),
+                        detail = "load_state"
+                    )
                     showToast("Estado cargado desde Slot $slot")
                 } else {
                     showToast("No se pudo restaurar el Slot $slot.")
@@ -538,9 +599,33 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
         }
     }
 
+    private fun analyticsClient(): AnalyticsClient? {
+        return (application as? VickymianBoxApplication)?.analyticsClient
+    }
+
+    private fun trackPlayEndIfNeeded() {
+        if (playEndTracked || sessionStartedAtMs <= 0L) return
+        playEndTracked = true
+        val elapsedSec = ((System.currentTimeMillis() - sessionStartedAtMs) / 1000L).toInt().coerceAtLeast(1)
+        analyticsClient()?.track(
+            event = AnalyticsClient.EVENT_GAME_PLAY_END,
+            consoleId = consoleId,
+            gameName = gameTitle,
+            core = formatCoreDisplayName(coreLibrary),
+            durationSec = elapsedSec
+        )
+    }
+
     private fun switchToFallbackCore() {
         val nextCore = fallbackCoreLibrary.takeIf { it.isNotBlank() && it != coreLibrary } ?: return
         val prevCore = coreLibrary
+        analyticsClient()?.track(
+            event = AnalyticsClient.EVENT_CORE_SWITCH,
+            consoleId = consoleId,
+            gameName = gameTitle,
+            core = formatCoreDisplayName(nextCore),
+            detail = "${formatCoreDisplayName(prevCore)}->${formatCoreDisplayName(nextCore)}"
+        )
         lifecycleScope.launch {
             val view = retroView
             if (view != null && framesRendered > 0) {
@@ -721,7 +806,7 @@ private fun PlayerOverlay(
     showTouchControls: Boolean,
     physicalGamepadConnected: Boolean,
     menuOpen: Boolean,
-    fastForward: Boolean,
+    emulationSpeed: EmulationSpeed,
     audioEnabled: Boolean,
     hapticsEnabled: Boolean,
     videoFilter: VideoFilterOption,
@@ -732,7 +817,8 @@ private fun PlayerOverlay(
     slotRefreshVersion: Int,
     onOpenMenu: () -> Unit,
     onCloseMenu: () -> Unit,
-    onToggleFastForward: () -> Unit,
+    onCycleSpeed: () -> Unit,
+    onSelectSpeed: (EmulationSpeed) -> Unit,
     onToggleAudio: () -> Unit,
     onToggleHaptics: () -> Unit,
     onSelectVideoFilter: (VideoFilterOption) -> Unit,
@@ -797,77 +883,150 @@ private fun PlayerOverlay(
             return
         }
 
-        // Barra superior minimalista (centrada en horizontal para despejar esquinas L/R)
-        Row(
-            modifier = Modifier
-                .then(if (isLandscape) Modifier.widthIn(max = 460.dp) else Modifier.fillMaxWidth())
-                .align(Alignment.TopCenter)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            horizontalArrangement = if (isLandscape) Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally) else Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = Color.Black.copy(alpha = 0.45f),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f))
+        // Barra superior en vertical (con weight(1f) para que nombres largos nunca empujen el menú)
+        // En horizontal se oculta el título y solo se muestran los botones compactos en los márgenes laterales
+        if (!isLandscape) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.TopCenter)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = Color.Black.copy(alpha = 0.45f),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+                    modifier = Modifier.weight(1f)
                 ) {
-                    Text(
-                        text = activeCoreName.ifBlank { consoleId.uppercase() },
-                        color = NeonCyan,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = gameTitle,
-                        color = Color.White,
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (framesRendered > 0) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         Text(
-                            text = if (fastForward) "2x" else "ON",
-                            color = if (fastForward) NeonAmber else NeonEmerald,
+                            text = activeCoreName.ifBlank { consoleId.uppercase() },
+                            color = NeonCyan,
                             fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = gameTitle,
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (framesRendered > 0) {
+                            val isFast = emulationSpeed != EmulationSpeed.X1
+                            Text(
+                                text = when {
+                                    menuOpen -> "PAUSA"
+                                    isFast -> emulationSpeed.label
+                                    else -> "ON"
+                                },
+                                color = when {
+                                    menuOpen -> NeonMagenta
+                                    isFast -> NeonAmber
+                                    else -> NeonEmerald
+                                },
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val isFast = emulationSpeed != EmulationSpeed.X1
+                    Surface(
+                        shape = CircleShape,
+                        color = if (isFast) NeonAmber.copy(alpha = 0.88f) else Color.Black.copy(alpha = 0.48f),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f))
+                    ) {
+                        IconButton(onClick = onCycleSpeed, modifier = Modifier.size(38.dp)) {
+                            if (isFast) {
+                                Text(
+                                    text = emulationSpeed.label,
+                                    color = Color.Black,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            } else {
+                                Icon(
+                                    Icons.Default.FastForward,
+                                    contentDescription = "Avance rápido",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.Black.copy(alpha = 0.48f),
+                        border = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.55f))
+                    ) {
+                        IconButton(onClick = onOpenMenu, modifier = Modifier.size(38.dp)) {
+                            Icon(
+                                Icons.Default.Menu,
+                                contentDescription = "Menú rápido",
+                                tint = NeonCyan,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        } else {
+            // En horizontal: botones discretos en los márgenes laterales (debajo de L y R) sin tapar nunca la pantalla del juego
+            val sideTopPadding = if (showTouchControls && profile.showShoulders) 62.dp else 14.dp
+            val isFast = emulationSpeed != EmulationSpeed.X1
+            Surface(
+                shape = CircleShape,
+                color = if (isFast) NeonAmber.copy(alpha = 0.88f) else Color.Black.copy(alpha = 0.42f),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(start = 20.dp, top = sideTopPadding)
+            ) {
+                IconButton(onClick = onCycleSpeed, modifier = Modifier.size(36.dp)) {
+                    if (isFast) {
+                        Text(
+                            text = emulationSpeed.label,
+                            color = Color.Black,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    } else {
+                        Icon(
+                            Icons.Default.FastForward,
+                            contentDescription = "Avance rápido",
+                            tint = Color.White,
+                            modifier = Modifier.size(19.dp)
                         )
                     }
                 }
             }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Surface(
-                    shape = CircleShape,
-                    color = if (fastForward) NeonAmber.copy(alpha = 0.85f) else Color.Black.copy(alpha = 0.48f),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f))
-                ) {
-                    IconButton(onClick = onToggleFastForward, modifier = Modifier.size(38.dp)) {
-                        Icon(
-                            Icons.Default.FastForward,
-                            contentDescription = "Avance rápido",
-                            tint = if (fastForward) Color.Black else Color.White,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-                Surface(
-                    shape = CircleShape,
-                    color = Color.Black.copy(alpha = 0.48f),
-                    border = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.55f))
-                ) {
-                    IconButton(onClick = onOpenMenu, modifier = Modifier.size(38.dp)) {
-                        Icon(
-                            Icons.Default.Menu,
-                            contentDescription = "Menú rápido",
-                            tint = NeonCyan,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
+            Surface(
+                shape = CircleShape,
+                color = Color.Black.copy(alpha = 0.42f),
+                border = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.55f)),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(end = 20.dp, top = sideTopPadding)
+            ) {
+                IconButton(onClick = onOpenMenu, modifier = Modifier.size(36.dp)) {
+                    Icon(
+                        Icons.Default.Menu,
+                        contentDescription = "Menú rápido",
+                        tint = NeonCyan,
+                        modifier = Modifier.size(19.dp)
+                    )
                 }
             }
         }
@@ -888,7 +1047,7 @@ private fun PlayerOverlay(
                 gameTitle = gameTitle,
                 activeCoreName = activeCoreName,
                 fallbackCoreName = fallbackCoreName,
-                fastForward = fastForward,
+                emulationSpeed = emulationSpeed,
                 audioEnabled = audioEnabled,
                 hapticsEnabled = hapticsEnabled,
                 videoFilter = videoFilter,
@@ -898,7 +1057,7 @@ private fun PlayerOverlay(
                 slots = slots,
                 slotRefreshVersion = slotRefreshVersion,
                 onResume = onCloseMenu,
-                onToggleFastForward = onToggleFastForward,
+                onSelectSpeed = onSelectSpeed,
                 onToggleAudio = onToggleAudio,
                 onToggleHaptics = onToggleHaptics,
                 onSelectVideoFilter = onSelectVideoFilter,
@@ -1394,7 +1553,7 @@ private fun InGameQuickMenu(
     gameTitle: String,
     activeCoreName: String,
     fallbackCoreName: String,
-    fastForward: Boolean,
+    emulationSpeed: EmulationSpeed,
     audioEnabled: Boolean,
     hapticsEnabled: Boolean,
     videoFilter: VideoFilterOption,
@@ -1404,7 +1563,7 @@ private fun InGameQuickMenu(
     slots: List<SaveStateSlotInfo>,
     slotRefreshVersion: Int,
     onResume: () -> Unit,
-    onToggleFastForward: () -> Unit,
+    onSelectSpeed: (EmulationSpeed) -> Unit,
     onToggleAudio: () -> Unit,
     onToggleHaptics: () -> Unit,
     onSelectVideoFilter: (VideoFilterOption) -> Unit,
@@ -1469,19 +1628,37 @@ private fun InGameQuickMenu(
                         Text("Continuar", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                     }
                     OutlinedButton(
-                        onClick = onToggleFastForward,
-                        modifier = Modifier.weight(1f),
-                        border = BorderStroke(1.dp, if (fastForward) NeonAmber else BorderSubtle)
-                    ) {
-                        Icon(Icons.Default.FastForward, contentDescription = null, tint = if (fastForward) NeonAmber else TextPrimary, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(if (fastForward) "2x ON" else "Avance 2x", color = if (fastForward) NeonAmber else TextPrimary, fontSize = 12.sp)
-                    }
-                    OutlinedButton(
                         onClick = onResetGame,
                         border = BorderStroke(1.dp, BorderSubtle)
                     ) {
                         Icon(Icons.Default.Refresh, contentDescription = "Reiniciar", tint = TextPrimary, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Reiniciar", color = TextPrimary, fontSize = 12.sp)
+                    }
+                }
+
+                // Selector de velocidad (1x / 2x / 3x / 4x / 8x)
+                Text("VELOCIDAD (AVANCE RÁPIDO)", color = NeonCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    EmulationSpeed.entries.forEach { speed ->
+                        val selected = emulationSpeed == speed
+                        val activeColor = if (speed == EmulationSpeed.X1) NeonCyan else NeonAmber
+                        OutlinedButton(
+                            onClick = { onSelectSpeed(speed) },
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+                            border = BorderStroke(1.dp, if (selected) activeColor else BorderSubtle)
+                        ) {
+                            Text(
+                                text = speed.label,
+                                color = if (selected) activeColor else TextSecondary,
+                                fontSize = 12.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                            )
+                        }
                     }
                 }
 
@@ -1604,7 +1781,7 @@ private fun InGameQuickMenu(
                 }
                 if (physicalGamepadConnected) {
                     Text(
-                        "Mando físico detectado (controles táctiles ocultos automáticamente).",
+                        "Mando físico detectado (puedes ocultar los botones táctiles con el botón Táctil OFF).",
                         color = NeonEmerald,
                         fontSize = 11.sp
                     )

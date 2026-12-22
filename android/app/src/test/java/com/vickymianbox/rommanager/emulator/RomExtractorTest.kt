@@ -199,4 +199,45 @@ class RomExtractorTest {
         assertTrue("El archivo más reciente debe permanecer en caché", second.romFile.exists())
         assertFalse("El archivo más antiguo debe haberse purgado por LRU", first.romFile.exists())
     }
+
+    @Test
+    fun detectsMisnamedChdAndSevenZWithZipExtensionAndExplainsHtmlOrCorruptZip() = runTest {
+        val registry = loadRegistry()
+        val ps2 = registry.resolve("ps2")!!
+        val cacheDir = tempFolder.newFolder("cacheSniff")
+        val extractor = RomExtractor(cacheDir)
+
+        // 1. Archivo CHD real pero nombrado .zip -> debe detectarse y entregarse como .chd sin error de ZIP
+        val misnamedChd = tempFolder.newFile("castlevania.zip")
+        val chdBytes = "MComprHD".toByteArray(Charsets.US_ASCII) + ByteArray(256) { 0x33 }
+        misnamedChd.writeBytes(chdBytes)
+        val chdRes = extractor.prepareRom(RomSourceInput.LocalFile(misnamedChd), "ps2", ps2)
+        assertFalse(chdRes.extractedFromArchive)
+        assertEquals("castlevania.chd", chdRes.romFile.name)
+        assertArrayEquals(chdBytes, chdRes.romFile.readBytes())
+
+        // 2. Archivo 7z real pero nombrado .zip -> debe extraerse con SevenZFile automáticamente
+        val misnamed7z = tempFolder.newFile("game_as_zip.zip")
+        val isoSrc = tempFolder.newFile("Game.iso").apply { writeBytes(ByteArray(1024) { 0x42 }) }
+        SevenZOutputFile(misnamed7z).use { out ->
+            val entry = out.createArchiveEntry(isoSrc, "Game.iso")
+            out.putArchiveEntry(entry)
+            out.write(isoSrc.readBytes())
+            out.closeArchiveEntry()
+        }
+        val sevenZRes = extractor.prepareRom(RomSourceInput.LocalFile(misnamed7z), "ps2", ps2)
+        assertTrue(sevenZRes.extractedFromArchive)
+        assertEquals("Game.iso", sevenZRes.romFile.name)
+
+        // 3. Página HTML con extensión .zip -> mensaje claro en español
+        val htmlFakeZip = tempFolder.newFile("broken_html.zip").apply {
+            writeText("<!DOCTYPE html><html><body>503 Service Unavailable</body></html>")
+        }
+        try {
+            extractor.prepareRom(RomSourceInput.LocalFile(htmlFakeZip), "ps2", ps2)
+            fail("Debía rechazar HTML disfrazado de ZIP")
+        } catch (e: IllegalStateException) {
+            assertTrue(e.message.orEmpty().contains("HTML", ignoreCase = true))
+        }
+    }
 }

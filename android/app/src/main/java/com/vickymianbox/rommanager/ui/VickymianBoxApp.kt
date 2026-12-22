@@ -344,7 +344,8 @@ fun VickymianBoxApp(
                             onClearArchive = viewModel::clearArchiveAccount,
                             onSaveScreenScraper = viewModel::saveScreenScraperAccount,
                             onClearScreenScraper = viewModel::clearScreenScraperAccount,
-                            onSaveTheGamesDbKey = viewModel::saveTheGamesDbApiKey
+                            onSaveTheGamesDbKey = viewModel::saveTheGamesDbApiKey,
+                            onOpenExternalUrl = onOpenExternalUrl
                         )
                     }
                 }

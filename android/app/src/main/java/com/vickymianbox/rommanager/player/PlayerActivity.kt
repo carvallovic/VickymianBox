@@ -1976,25 +1976,36 @@ private fun InGameQuickMenu(
                     Text(statusBanner, color = NeonEmerald, fontSize = 12.sp)
                 }
 
-                // Acciones rápidas
+                // Acciones rápidas principales arriba (Continuar · Reiniciar · Guardar y salir)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Button(
                         onClick = onResume,
                         modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = NeonEmerald, contentColor = Color(0xFF052418))
                     ) {
-                        Text("Continuar", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        Text("Continuar", fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     OutlinedButton(
                         onClick = onResetGame,
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
                         border = BorderStroke(1.dp, BorderSubtle)
                     ) {
-                        Icon(Icons.Default.Refresh, contentDescription = "Reiniciar", tint = TextPrimary, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Reiniciar", color = TextPrimary, fontSize = 12.sp)
+                        Icon(Icons.Default.Refresh, contentDescription = "Reiniciar", tint = TextPrimary, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(3.dp))
+                        Text("Reiniciar", color = TextPrimary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Button(
+                        onClick = onExitGame,
+                        modifier = Modifier.weight(1.18f),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = ErrorCoral, contentColor = Color.White)
+                    ) {
+                        Text("Guardar y salir", fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
 
@@ -2232,14 +2243,6 @@ private fun InGameQuickMenu(
                             fontWeight = FontWeight.SemiBold
                         )
                     }
-                }
-
-                Button(
-                    onClick = onExitGame,
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = ErrorCoral, contentColor = Color.White)
-                ) {
-                    Text("Guardar partida (.srm) y salir", fontWeight = FontWeight.Bold)
                 }
             }
         }

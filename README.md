@@ -3,7 +3,7 @@
 Aplicación multiplataforma (**Windows portable** y **Android APK nativo en Kotlin/Jetpack Compose**) diseñada para explorar, descargar, organizar y **ejecutar juegos retro y modernos mediante emuladores nativos integrados**.
 
 > [!NOTE]
-> **Estado del proyecto:** pre-lanzamiento **`v0.2.6`** con la integración completa de emuladores nativos en **Android (`arm64-v8a`, `com.vickymianbox.app`)**, descarga automática de BIOS desde manifiesto R2 con verificación SHA-256/MD5, catálogo filtrado a consolas ejecutables en Android, interfaz horizontal compacta (4+ columnas), pantalla táctil de Nintendo DS (`melonDS`), mapeo posicional y remapeo de mandos físicos, telemetría anónima opcional en Cloudflare Workers + D1 y base/backend de emulación en **Windows x64** (la interfaz de escritorio de emuladores continuará en la siguiente versión).
+> **Estado del proyecto:** pre-lanzamiento **`v0.2.7`** con la integración completa de emuladores nativos en **Android (`arm64-v8a`, `com.vickymianbox.app`)**, extractor ZIP64 (>4 GB) sin copia intermedia desde SAF, descarga automática de BIOS desde manifiesto R2 con verificación SHA-256/MD5, catálogo filtrado a consolas ejecutables en Android, interfaz horizontal compacta (4+ columnas), pantalla táctil de Nintendo DS (`melonDS`), mapeo posicional y remapeo de mandos físicos, telemetría anónima opcional en Cloudflare Workers + D1 y base/backend de emulación en **Windows x64** (la interfaz de escritorio de emuladores continuará en la siguiente versión).
 
 ---
 

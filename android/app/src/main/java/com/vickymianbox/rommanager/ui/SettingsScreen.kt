@@ -5,6 +5,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -68,7 +70,8 @@ fun SettingsScreen(
     onClearArchive: () -> Unit,
     onSaveScreenScraper: (ScreenScraperCredentials, (Result<Unit>) -> Unit) -> Unit,
     onClearScreenScraper: () -> Unit,
-    onSaveTheGamesDbKey: (String) -> Unit
+    onSaveTheGamesDbKey: (String) -> Unit,
+    onOpenExternalUrl: (String) -> Unit
 ) {
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -235,7 +238,9 @@ fun SettingsScreen(
             primaryLabel = if (state.archiveConfigured) "Actualizar cuenta" else "Conectar cuenta",
             onPrimary = { showArchiveDialog = true },
             secondaryLabel = if (state.archiveConfigured) "Desvincular" else null,
-            onSecondary = onClearArchive
+            onSecondary = onClearArchive,
+            tertiaryLabel = "Crear cuenta gratis",
+            onTertiary = { onOpenExternalUrl(ARCHIVE_SIGNUP_URL) }
         )
 
         SettingsCard(
@@ -246,7 +251,9 @@ fun SettingsScreen(
             primaryLabel = if (state.screenScraperConfigured) "Actualizar credenciales" else "Configurar",
             onPrimary = { showScreenScraperDialog = true },
             secondaryLabel = if (state.screenScraperConfigured) "Desvincular" else null,
-            onSecondary = onClearScreenScraper
+            onSecondary = onClearScreenScraper,
+            tertiaryLabel = "Crear cuenta gratis",
+            onTertiary = { onOpenExternalUrl(SCREENSCRAPER_SIGNUP_URL) }
         )
 
         SettingsCard(
@@ -257,7 +264,9 @@ fun SettingsScreen(
             primaryLabel = if (state.theGamesDbConfigured) "Cambiar API key" else "Configurar API key",
             onPrimary = { showTgdbDialog = true },
             secondaryLabel = if (state.theGamesDbConfigured) "Eliminar clave" else null,
-            onSecondary = { onSaveTheGamesDbKey("") }
+            onSecondary = { onSaveTheGamesDbKey("") },
+            tertiaryLabel = "Crear cuenta gratis",
+            onTertiary = { onOpenExternalUrl(THEGAMESDB_SIGNUP_URL) }
         )
 
         Spacer(Modifier.height(6.dp))
@@ -273,6 +282,7 @@ fun SettingsScreen(
             initialEmail = state.archiveEmail,
             busy = state.settingsBusy,
             onDismiss = { showArchiveDialog = false },
+            onCreateAccount = { onOpenExternalUrl(ARCHIVE_SIGNUP_URL) },
             onSave = { email, password, onError ->
                 onSaveArchive(email, password) { result ->
                     if (result.isSuccess) showArchiveDialog = false
@@ -288,6 +298,7 @@ fun SettingsScreen(
             initialUser = state.screenScraperUsername,
             busy = state.settingsBusy,
             onDismiss = { showScreenScraperDialog = false },
+            onCreateAccount = { onOpenExternalUrl(SCREENSCRAPER_SIGNUP_URL) },
             onSave = { creds, onError ->
                 onSaveScreenScraper(creds) { result ->
                     if (result.isSuccess) showScreenScraperDialog = false
@@ -300,6 +311,7 @@ fun SettingsScreen(
     if (showTgdbDialog) {
         TheGamesDbDialog(
             onDismiss = { showTgdbDialog = false },
+            onCreateAccount = { onOpenExternalUrl(THEGAMESDB_SIGNUP_URL) },
             onSave = { key ->
                 onSaveTheGamesDbKey(key)
                 showTgdbDialog = false
@@ -308,6 +320,11 @@ fun SettingsScreen(
     }
 }
 
+private const val ARCHIVE_SIGNUP_URL = "https://archive.org/signup"
+private const val SCREENSCRAPER_SIGNUP_URL = "https://www.screenscraper.fr/membreinscription.php"
+private const val THEGAMESDB_SIGNUP_URL = "https://thegamesdb.net/register.php"
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SettingsCard(
     title: String,
@@ -317,7 +334,9 @@ private fun SettingsCard(
     primaryLabel: String,
     onPrimary: () -> Unit,
     secondaryLabel: String? = null,
-    onSecondary: (() -> Unit)? = null
+    onSecondary: (() -> Unit)? = null,
+    tertiaryLabel: String? = null,
+    onTertiary: (() -> Unit)? = null
 ) {
     Surface(
         shape = RoundedCornerShape(14.dp),
@@ -331,7 +350,10 @@ private fun SettingsCard(
             Spacer(Modifier.height(6.dp))
             Text(description, color = TextSecondary, fontSize = 12.sp)
             Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
                 Button(
                     onClick = onPrimary,
                     colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = Color(0xFF041320))
@@ -341,6 +363,11 @@ private fun SettingsCard(
                 if (secondaryLabel != null && onSecondary != null) {
                     OutlinedButton(onClick = onSecondary, border = BorderStroke(1.dp, BorderSubtle)) {
                         Text(secondaryLabel, color = TextPrimary, fontSize = 12.sp)
+                    }
+                }
+                if (tertiaryLabel != null && onTertiary != null) {
+                    OutlinedButton(onClick = onTertiary, border = BorderStroke(1.dp, NeonEmerald.copy(alpha = 0.65f))) {
+                        Text(tertiaryLabel, color = NeonEmerald, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -353,6 +380,7 @@ private fun ArchiveDialog(
     initialEmail: String,
     busy: Boolean,
     onDismiss: () -> Unit,
+    onCreateAccount: () -> Unit,
     onSave: (String, String, (String) -> Unit) -> Unit
 ) {
     var email by remember { mutableStateOf(initialEmail) }
@@ -373,6 +401,9 @@ private fun ArchiveDialog(
                     visualTransformation = PasswordVisualTransformation(),
                     singleLine = true
                 )
+                TextButton(onClick = onCreateAccount) {
+                    Text("Crear cuenta gratis", color = NeonEmerald, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
                 if (error.isNotEmpty()) Text(error, color = ErrorCoral, fontSize = 12.sp)
             }
         },
@@ -397,6 +428,7 @@ private fun ScreenScraperDialog(
     initialUser: String,
     busy: Boolean,
     onDismiss: () -> Unit,
+    onCreateAccount: () -> Unit,
     onSave: (ScreenScraperCredentials, (String) -> Unit) -> Unit
 ) {
     var devId by remember { mutableStateOf(initialDevId) }
@@ -427,6 +459,9 @@ private fun ScreenScraperDialog(
                     visualTransformation = PasswordVisualTransformation(),
                     singleLine = true
                 )
+                TextButton(onClick = onCreateAccount) {
+                    Text("Crear cuenta gratis", color = NeonEmerald, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
                 if (error.isNotEmpty()) Text(error, color = ErrorCoral, fontSize = 12.sp)
             }
         },
@@ -450,6 +485,7 @@ private fun ScreenScraperDialog(
 @Composable
 private fun TheGamesDbDialog(
     onDismiss: () -> Unit,
+    onCreateAccount: () -> Unit,
     onSave: (String) -> Unit
 ) {
     var apiKey by remember { mutableStateOf("") }
@@ -458,13 +494,18 @@ private fun TheGamesDbDialog(
         containerColor = BgCard,
         title = { Text("API key de TheGamesDB", color = TextPrimary, fontWeight = FontWeight.Bold) },
         text = {
-            OutlinedTextField(
-                value = apiKey,
-                onValueChange = { apiKey = it },
-                label = { Text("API key") },
-                visualTransformation = PasswordVisualTransformation(),
-                singleLine = true
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = apiKey,
+                    onValueChange = { apiKey = it },
+                    label = { Text("API key") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true
+                )
+                TextButton(onClick = onCreateAccount) {
+                    Text("Crear cuenta gratis", color = NeonEmerald, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
         },
         confirmButton = {
             Button(

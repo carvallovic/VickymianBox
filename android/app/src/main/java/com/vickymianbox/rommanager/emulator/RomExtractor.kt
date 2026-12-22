@@ -9,12 +9,15 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.apache.commons.compress.archivers.sevenz.SevenZFile
+import org.apache.commons.compress.archivers.zip.ZipArchiveInputStream
+import org.apache.commons.compress.archivers.zip.ZipFile as CommonsZipFile
+import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.InputStream
 import java.security.MessageDigest
-import java.util.zip.ZipFile
 import kotlin.coroutines.coroutineContext
 
 sealed class RomSourceInput {
@@ -46,6 +49,10 @@ sealed class RomSourceInput {
             return context.contentResolver.openInputStream(uri)
                 ?: throw IllegalStateException("No se pudo abrir el archivo seleccionado ($filename). Verifica permisos de la carpeta.")
         }
+
+        fun openReadOnlyFd() = runCatching {
+            context.contentResolver.openFileDescriptor(uri, "r")
+        }.getOrNull()
     }
 
     data class CustomStream(
@@ -74,9 +81,21 @@ data class PreparedRomResult(
     val sizeBytes: Long
 )
 
+internal enum class DetectedArchiveFormat {
+    ZIP,
+    SEVEN_Z,
+    CHD,
+    ISO,
+    GZIP,
+    RAR,
+    HTML_OR_TEXT,
+    UNKNOWN
+}
+
 /**
- * Extractor automático .zip y .7z + caché temporal para ROMs alojados en microSD (SAF).
- * Entrega siempre una ruta directa de archivo (File) lista para LibretroDroid.
+ * Extractor automático .zip (con soporte ZIP64 >4 GB vía Apache Commons Compress) y .7z +
+ * caché temporal para ROMs alojados en microSD (SAF).
+ * Entrega siempre una ruta directa de archivo (File) lista para LibretroDroid o emuladores standalone.
  */
 class RomExtractor(
     private val cacheRootDir: File,
@@ -141,8 +160,9 @@ class RomExtractor(
             return@withContext cached
         }
 
-        // Limpiar directorio de caché incompleto previo y recrear
+        // Limpiar caché antigua ANTES de extraer archivos grandes (PS2/Wii/GC) para maximizar espacio libre
         if (entryDir.exists()) entryDir.deleteRecursively()
+        evictCacheIfNeeded(protectedDir = null)
         entryDir.mkdirs()
 
         var tempArchiveFile: File? = null
@@ -178,24 +198,84 @@ class RomExtractor(
 
             // Caso 3: archivo .zip o .7z que SÍ debe extraerse
             val copiedFromSaf = source !is RomSourceInput.LocalFile
-            val archiveFile: File = if (source is RomSourceInput.LocalFile) {
-                if (!source.file.exists() || !source.file.isFile) {
-                    throw IllegalStateException("El archivo comprimido ya no existe: ${source.file.name}")
+            if (source is RomSourceInput.LocalFile && (!source.file.exists() || !source.file.isFile)) {
+                throw IllegalStateException("El archivo comprimido ya no existe: ${source.file.name}")
+            }
+
+            // Inspeccionar magic bytes reales (detecta .chd/.iso/.7z mal nombrados como .zip o HTML/RAR)
+            val detectedFormat = sniffFormatFromSource(source)
+            when (detectedFormat) {
+                DetectedArchiveFormat.HTML_OR_TEXT -> {
+                    throw IllegalStateException(
+                        "El archivo ${source.filename} no es un comprimido válido (el servidor devolvió HTML o un error). Elimínalo y descarga otra versión."
+                    )
                 }
-                source.file
-            } else {
-                onStage(RomPreparationStage.COPYING_FROM_SAF)
-                val staged = File(entryDir, "_staging_archive$ext")
-                tempArchiveFile = staged
-                copySourceToFile(source, staged)
-                staged
+                DetectedArchiveFormat.RAR -> {
+                    throw IllegalStateException(
+                        "El archivo ${source.filename} está en formato RAR (aunque termina en $ext). Descomprímelo manualmente o descarga otra versión (.chd / .iso / .zip)."
+                    )
+                }
+                DetectedArchiveFormat.CHD,
+                DetectedArchiveFormat.ISO,
+                DetectedArchiveFormat.GZIP -> {
+                    // El archivo YA es una imagen de disco (.chd / .iso / .gz) renombrada por error como .zip
+                    val realExt = when (detectedFormat) {
+                        DetectedArchiveFormat.CHD -> ".chd"
+                        DetectedArchiveFormat.ISO -> ".iso"
+                        else -> ".gz"
+                    }
+                    val targetName = replaceExtension(sanitizeFilename(source.filename), realExt)
+                    val destFile = resolveSafeChild(entryDir, targetName)
+                    onStage(RomPreparationStage.COPYING_FROM_SAF)
+                    copySourceToFile(source, destFile)
+                    val marker = CacheReadyMarker(
+                        primaryRelativePath = targetName,
+                        extractedFromArchive = false,
+                        copiedFromSafCache = copiedFromSaf,
+                        sourceSizeBytes = source.sizeBytes,
+                        allRelativePaths = listOf(targetName)
+                    )
+                    markerFile.writeText(json.encodeToString(marker), Charsets.UTF_8)
+                    entryDir.setLastModified(System.currentTimeMillis())
+                    evictCacheIfNeeded(protectedDir = entryDir)
+                    onStage(RomPreparationStage.READY)
+                    return@withContext PreparedRomResult(
+                        romFile = destFile,
+                        consoleId = consoleId,
+                        runtime = runtime,
+                        extractedFromArchive = false,
+                        copiedFromSafCache = copiedFromSaf,
+                        cacheHit = false,
+                        allExtractedFiles = listOf(destFile),
+                        sizeBytes = destFile.length()
+                    )
+                }
+                else -> Unit
+            }
+
+            val effectiveExt = when {
+                detectedFormat == DetectedArchiveFormat.SEVEN_Z -> ".7z"
+                detectedFormat == DetectedArchiveFormat.ZIP -> ".zip"
+                else -> ext
             }
 
             onStage(RomPreparationStage.EXTRACTING_ARCHIVE)
-            val extractedFiles = when (ext) {
-                ".zip" -> extractZip(archiveFile, entryDir, runtime)
-                ".7z" -> extractSevenZ(archiveFile, entryDir, runtime)
-                else -> throw IllegalArgumentException("Formato comprimido no soportado: $ext")
+            val extractedFiles: List<File> = when (effectiveExt) {
+                ".zip" -> extractZipFromSource(
+                    source = source,
+                    destDir = entryDir,
+                    runtime = runtime,
+                    onStage = onStage,
+                    onTempArchive = { tempArchiveFile = it }
+                )
+                ".7z" -> extractSevenZFromSource(
+                    source = source,
+                    destDir = entryDir,
+                    runtime = runtime,
+                    onStage = onStage,
+                    onTempArchive = { tempArchiveFile = it }
+                )
+                else -> throw IllegalArgumentException("Formato comprimido no soportado: $effectiveExt")
             }
 
             if (extractedFiles.isEmpty()) {
@@ -290,11 +370,7 @@ class RomExtractor(
     }
 
     private suspend fun copySourceToFile(source: RomSourceInput, destination: File) {
-        val stream = when (source) {
-            is RomSourceInput.LocalFile -> source.file.inputStream()
-            is RomSourceInput.SafUri -> source.openStream()
-            is RomSourceInput.CustomStream -> source.opener()
-        }
+        val stream = openSourceStream(source)
         destination.parentFile?.mkdirs()
         stream.use { input ->
             BufferedOutputStream(FileOutputStream(destination), BUFFER_SIZE).use { out ->
@@ -314,45 +390,226 @@ class RomExtractor(
         }
     }
 
-    private suspend fun extractZip(
-        archiveFile: File,
-        destDir: File,
-        runtime: ResolvedSystemRuntime?
-    ): List<File> {
-        ZipFile(archiveFile).use { zip ->
-            val candidates = mutableListOf<ArchiveEntryMeta>()
-            val entries = zip.entries()
-            while (entries.hasMoreElements()) {
-                val entry = entries.nextElement()
-                if (entry.isDirectory) continue
-                val cleanPath = normalizeArchiveEntryPath(entry.name) ?: continue
-                if (isJunkEntry(cleanPath)) continue
-                candidates.add(ArchiveEntryMeta(rawName = entry.name, relativePath = cleanPath, size = entry.size))
-                if (candidates.size > maxEntries) {
-                    throw IllegalStateException("El archivo ZIP contiene demasiados elementos (>$maxEntries).")
-                }
-            }
-            if (candidates.isEmpty()) return emptyList()
-
-            val selected = selectEntriesToExtract(candidates, runtime)
-            val extracted = mutableListOf<File>()
-            var totalWritten = 0L
-
-            for (meta in selected) {
-                coroutineContext.ensureActive()
-                val zipEntry = zip.getEntry(meta.rawName) ?: continue
-                val targetFile = resolveSafeChild(destDir, meta.relativePath)
-                targetFile.parentFile?.mkdirs()
-                zip.getInputStream(zipEntry).use { input ->
-                    totalWritten = writeStreamWithLimit(input, targetFile, totalWritten)
-                }
-                extracted.add(targetFile)
-            }
-            return extracted
+    private fun openSourceStream(source: RomSourceInput): InputStream {
+        return when (source) {
+            is RomSourceInput.LocalFile -> source.file.inputStream()
+            is RomSourceInput.SafUri -> source.openStream()
+            is RomSourceInput.CustomStream -> source.opener()
         }
     }
 
-    private suspend fun extractSevenZ(
+    private fun sniffFormatFromSource(source: RomSourceInput): DetectedArchiveFormat {
+        val header = ByteArray(SNIFF_HEADER_BYTES)
+        val readBytes = runCatching {
+            openSourceStream(source).use { input ->
+                var total = 0
+                while (total < header.size) {
+                    val n = input.read(header, total, header.size - total)
+                    if (n <= 0) break
+                    total += n
+                }
+                total
+            }
+        }.getOrDefault(0)
+        return detectFormatFromHeader(header, readBytes)
+    }
+
+    /**
+     * Extrae ZIP soportando ZIP64 (>4 GB como ISOs de PS2), Deflate64 y lectura directa desde SAF
+     * sin necesidad de duplicar archivos de varios gigabytes en almacenamiento temporal.
+     */
+    private suspend fun extractZipFromSource(
+        source: RomSourceInput,
+        destDir: File,
+        runtime: ResolvedSystemRuntime?,
+        onStage: (RomPreparationStage) -> Unit,
+        onTempArchive: (File) -> Unit
+    ): List<File> {
+        var lastError: Throwable? = null
+
+        // Ruta 1: Archivo local directo con Apache Commons ZipFile (ZIP64 completo)
+        if (source is RomSourceInput.LocalFile) {
+            try {
+                return CommonsZipFile.builder().setFile(source.file).get().use { zip ->
+                    extractCommonsZip(zip, destDir, runtime)
+                }
+            } catch (e: SecurityException) {
+                throw e
+            } catch (e: Exception) {
+                lastError = e
+                clearExtractedPartialFiles(destDir)
+            }
+            // Fallback secuencial (si EOCD/directorio central está dañado)
+            try {
+                return source.file.inputStream().buffered(BUFFER_SIZE).use { stream ->
+                    extractZipFromStream(stream, destDir, runtime)
+                }
+            } catch (e: SecurityException) {
+                throw e
+            } catch (e: Exception) {
+                lastError = e
+                clearExtractedPartialFiles(destDir)
+            }
+            throw wrapArchiveOpenError(source.filename, lastError)
+        }
+
+        // Ruta 2 (SAF): SeekableByteChannel directo desde ParcelFileDescriptor (0 bytes de copia intermedia)
+        if (source is RomSourceInput.SafUri) {
+            val pfd = source.openReadOnlyFd()
+            if (pfd != null) {
+                try {
+                    pfd.use { descriptor ->
+                        FileInputStream(descriptor.fileDescriptor).channel.use { channel ->
+                            CommonsZipFile.builder().setSeekableByteChannel(channel).get().use { zip ->
+                                return extractCommonsZip(zip, destDir, runtime)
+                            }
+                        }
+                    }
+                } catch (e: SecurityException) {
+                    throw e
+                } catch (e: Exception) {
+                    lastError = e
+                    clearExtractedPartialFiles(destDir)
+                }
+            }
+        }
+
+        // Ruta 3: Extracción en streaming (sin copia temporal intermedia)
+        try {
+            openSourceStream(source).buffered(BUFFER_SIZE).use { stream ->
+                val extracted = extractZipFromStream(stream, destDir, runtime)
+                if (extracted.isNotEmpty()) return extracted
+            }
+        } catch (e: SecurityException) {
+            throw e
+        } catch (e: Exception) {
+            lastError = e
+            clearExtractedPartialFiles(destDir)
+        }
+
+        // Ruta 4 (último recurso): copia temporal + Apache Commons ZipFile
+        try {
+            onStage(RomPreparationStage.COPYING_FROM_SAF)
+            val staged = File(destDir, "_staging_archive.zip")
+            onTempArchive(staged)
+            copySourceToFile(source, staged)
+            onStage(RomPreparationStage.EXTRACTING_ARCHIVE)
+            return CommonsZipFile.builder().setFile(staged).get().use { zip ->
+                extractCommonsZip(zip, destDir, runtime)
+            }
+        } catch (e: SecurityException) {
+            throw e
+        } catch (e: Exception) {
+            lastError = e
+            throw wrapArchiveOpenError(source.filename, lastError)
+        }
+    }
+
+    private suspend fun extractSevenZFromSource(
+        source: RomSourceInput,
+        destDir: File,
+        runtime: ResolvedSystemRuntime?,
+        onStage: (RomPreparationStage) -> Unit,
+        onTempArchive: (File) -> Unit
+    ): List<File> {
+        if (source is RomSourceInput.LocalFile) {
+            return extractSevenZFile(source.file, destDir, runtime)
+        }
+
+        if (source is RomSourceInput.SafUri) {
+            val pfd = source.openReadOnlyFd()
+            if (pfd != null) {
+                try {
+                    pfd.use { descriptor ->
+                        FileInputStream(descriptor.fileDescriptor).channel.use { channel ->
+                            SevenZFile.builder().setSeekableByteChannel(channel).get().use { sevenZ ->
+                                return extractSevenZInstance(sevenZ, destDir, runtime)
+                            }
+                        }
+                    }
+                } catch (e: SecurityException) {
+                    throw e
+                } catch (_: Exception) {
+                    clearExtractedPartialFiles(destDir)
+                }
+            }
+        }
+
+        onStage(RomPreparationStage.COPYING_FROM_SAF)
+        val staged = File(destDir, "_staging_archive.7z")
+        onTempArchive(staged)
+        copySourceToFile(source, staged)
+        onStage(RomPreparationStage.EXTRACTING_ARCHIVE)
+        return extractSevenZFile(staged, destDir, runtime)
+    }
+
+    private suspend fun extractCommonsZip(
+        zip: CommonsZipFile,
+        destDir: File,
+        runtime: ResolvedSystemRuntime?
+    ): List<File> {
+        val candidates = mutableListOf<ArchiveEntryMeta>()
+        val entries = zip.entries
+        while (entries.hasMoreElements()) {
+            val entry = entries.nextElement()
+            if (entry.isDirectory) continue
+            val cleanPath = normalizeArchiveEntryPath(entry.name) ?: continue
+            if (isJunkEntry(cleanPath)) continue
+            candidates.add(ArchiveEntryMeta(rawName = entry.name, relativePath = cleanPath, size = entry.size))
+            if (candidates.size > maxEntries) {
+                throw IllegalStateException("El archivo ZIP contiene demasiados elementos (>$maxEntries).")
+            }
+        }
+        if (candidates.isEmpty()) return emptyList()
+
+        val selected = selectEntriesToExtract(candidates, runtime)
+        val extracted = mutableListOf<File>()
+        var totalWritten = 0L
+
+        for (meta in selected) {
+            coroutineContext.ensureActive()
+            val zipEntry = zip.getEntry(meta.rawName) ?: continue
+            val targetFile = resolveSafeChild(destDir, meta.relativePath)
+            targetFile.parentFile?.mkdirs()
+            zip.getInputStream(zipEntry).use { input ->
+                totalWritten = writeStreamWithLimit(input, targetFile, totalWritten)
+            }
+            extracted.add(targetFile)
+        }
+        return extracted
+    }
+
+    private suspend fun extractZipFromStream(
+        inputStream: BufferedInputStream,
+        destDir: File,
+        runtime: ResolvedSystemRuntime?
+    ): List<File> {
+        val extracted = mutableListOf<File>()
+        var totalWritten = 0L
+        var entryCount = 0
+
+        ZipArchiveInputStream(inputStream, "UTF-8", true, true).use { zis ->
+            while (true) {
+                coroutineContext.ensureActive()
+                val entry = zis.nextEntry ?: break
+                if (entry.isDirectory) continue
+                val cleanPath = normalizeArchiveEntryPath(entry.name) ?: continue
+                if (isJunkEntry(cleanPath)) continue
+                entryCount++
+                if (entryCount > maxEntries) {
+                    throw IllegalStateException("El archivo ZIP contiene demasiados elementos (>$maxEntries).")
+                }
+                if (isNonRomMetadata(cleanPath) && runtime != null) continue
+                val targetFile = resolveSafeChild(destDir, cleanPath)
+                targetFile.parentFile?.mkdirs()
+                totalWritten = writeStreamWithLimit(zis, targetFile, totalWritten)
+                extracted.add(targetFile)
+            }
+        }
+        return extracted
+    }
+
+    private suspend fun extractSevenZFile(
         archiveFile: File,
         destDir: File,
         runtime: ResolvedSystemRuntime?
@@ -392,6 +649,60 @@ class RomExtractor(
             }
         }
         return extracted
+    }
+
+    private suspend fun extractSevenZInstance(
+        sevenZ: SevenZFile,
+        destDir: File,
+        runtime: ResolvedSystemRuntime?
+    ): List<File> {
+        val candidates = mutableListOf<ArchiveEntryMeta>()
+        for (entry in sevenZ.entries) {
+            if (entry.isDirectory || !entry.hasStream()) continue
+            val cleanPath = normalizeArchiveEntryPath(entry.name) ?: continue
+            if (isJunkEntry(cleanPath)) continue
+            candidates.add(ArchiveEntryMeta(rawName = entry.name, relativePath = cleanPath, size = entry.size))
+            if (candidates.size > maxEntries) {
+                throw IllegalStateException("El archivo 7z contiene demasiados elementos (>$maxEntries).")
+            }
+        }
+        if (candidates.isEmpty()) return emptyList()
+
+        val selectedNames = selectEntriesToExtract(candidates, runtime).map { it.rawName }.toSet()
+        val pathMap = candidates.associate { it.rawName to it.relativePath }
+        val extracted = mutableListOf<File>()
+        var totalWritten = 0L
+
+        while (true) {
+            coroutineContext.ensureActive()
+            val entry = sevenZ.nextEntry ?: break
+            if (entry.isDirectory || !entry.hasStream()) continue
+            if (entry.name !in selectedNames) continue
+            val relPath = pathMap[entry.name] ?: continue
+            val targetFile = resolveSafeChild(destDir, relPath)
+            targetFile.parentFile?.mkdirs()
+            sevenZ.getInputStream(entry).use { input ->
+                totalWritten = writeStreamWithLimit(input, targetFile, totalWritten)
+            }
+            extracted.add(targetFile)
+        }
+        return extracted
+    }
+
+    private fun clearExtractedPartialFiles(destDir: File) {
+        destDir.listFiles()?.forEach { child ->
+            if (!child.name.startsWith("_staging_archive")) {
+                runCatching { child.deleteRecursively() }
+            }
+        }
+    }
+
+    private fun wrapArchiveOpenError(filename: String, cause: Throwable?): IllegalStateException {
+        val detail = cause?.message?.takeIf { it.isNotBlank() } ?: "formato no reconocido o archivo incompleto"
+        return IllegalStateException(
+            "No se pudo descomprimir $filename ($detail). Si el archivo quedó dañado o es muy grande, bórralo y descarga otra versión (para PS2 se recomienda .chd).",
+            cause
+        )
     }
 
     private suspend fun writeStreamWithLimit(
@@ -504,12 +815,62 @@ class RomExtractor(
     companion object {
         private const val READY_MARKER_NAME = ".vmb-ready.json"
         private const val BUFFER_SIZE = 128 * 1024
+        private const val SNIFF_HEADER_BYTES = 0x8010 // 32 KiB + 16 bytes (alcanza firma ISO9660 CD001 en 0x8001)
         const val DEFAULT_MAX_CACHE_BYTES: Long = 2L * 1024L * 1024L * 1024L // 2 GiB
-        const val DEFAULT_MAX_EXTRACTED_BYTES: Long = 8L * 1024L * 1024L * 1024L // 8 GiB
+        const val DEFAULT_MAX_EXTRACTED_BYTES: Long = 16L * 1024L * 1024L * 1024L // 16 GiB (DVD doble capa PS2/Wii/Switch)
         const val DEFAULT_MAX_ENTRIES: Int = 512
 
         private val MULTI_FILE_DISC_DESCRIPTORS = setOf(".m3u", ".cue", ".gdi", ".ccd")
         private val NON_ROM_EXTENSIONS = setOf(".txt", ".nfo", ".md", ".pdf", ".jpg", ".jpeg", ".png", ".webp", ".xml", ".url", ".html", ".htm")
+
+        internal fun detectFormatFromHeader(header: ByteArray, length: Int): DetectedArchiveFormat {
+            if (length < 4) return DetectedArchiveFormat.UNKNOWN
+            val b0 = header[0].toInt() and 0xFF
+            val b1 = header[1].toInt() and 0xFF
+            val b2 = header[2].toInt() and 0xFF
+            val b3 = header[3].toInt() and 0xFF
+
+            // ZIP: PK\x03\x04, PK\x05\x06, PK\x07\x08
+            if (b0 == 0x50 && b1 == 0x4B && ((b2 == 0x03 && b3 == 0x04) || (b2 == 0x05 && b3 == 0x06) || (b2 == 0x07 && b3 == 0x08))) {
+                return DetectedArchiveFormat.ZIP
+            }
+            // 7-Zip: 37 7A BC AF 27 1C
+            if (length >= 6 && b0 == 0x37 && b1 == 0x7A && b2 == 0xBC && b3 == 0xAF &&
+                (header[4].toInt() and 0xFF) == 0x27 && (header[5].toInt() and 0xFF) == 0x1C
+            ) {
+                return DetectedArchiveFormat.SEVEN_Z
+            }
+            // MAME CHD: "MComprHD"
+            if (length >= 8 && String(header, 0, 8, Charsets.US_ASCII) == "MComprHD") {
+                return DetectedArchiveFormat.CHD
+            }
+            // RAR: "Rar!\x1A\x07"
+            if (length >= 6 && b0 == 0x52 && b1 == 0x61 && b2 == 0x72 && b3 == 0x21 &&
+                (header[4].toInt() and 0xFF) == 0x1A && (header[5].toInt() and 0xFF) == 0x07
+            ) {
+                return DetectedArchiveFormat.RAR
+            }
+            // GZIP: 1F 8B
+            if (b0 == 0x1F && b1 == 0x8B) {
+                return DetectedArchiveFormat.GZIP
+            }
+            // ISO-9660: "CD001" en offset 0x8001
+            if (length >= 0x8006 && String(header, 0x8001, 5, Charsets.US_ASCII) == "CD001") {
+                return DetectedArchiveFormat.ISO
+            }
+            // HTML / página de error devuelta en lugar de archivo binario
+            val preview = String(header, 0, minOf(length, 64), Charsets.UTF_8).trimStart().lowercase()
+            if (preview.startsWith("<!doctype html") || preview.startsWith("<html") || preview.startsWith("<head")) {
+                return DetectedArchiveFormat.HTML_OR_TEXT
+            }
+            return DetectedArchiveFormat.UNKNOWN
+        }
+
+        private fun replaceExtension(filename: String, newExt: String): String {
+            val dot = filename.lastIndexOf('.')
+            val base = if (dot > 0) filename.substring(0, dot) else filename
+            return "$base$newExt"
+        }
 
         private fun descriptorPriority(path: String): Int {
             return when (ResolvedSystemRuntime.extractExtension(path)) {

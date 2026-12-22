@@ -54,8 +54,12 @@ object StandaloneEmulatorLauncher {
                 FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", romFile)
             }.getOrElse { Uri.fromFile(romFile) }
         }
+        runCatching {
+            context.grantUriPermission(installedPackage, shareUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
 
         val intents = mutableListOf<Intent>()
+        val launchTargetStr = if (shareUri.scheme == "content") shareUri.toString() else romFile.absolutePath
 
         if (spec.activityClass.isNotBlank()) {
             val explicit = Intent(Intent.ACTION_VIEW).apply {
@@ -63,9 +67,9 @@ object StandaloneEmulatorLauncher {
                 setDataAndType(shareUri, "*/*")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
                 if (installedPackage.startsWith("org.dolphinemu.")) {
-                    putExtra("AutoStartFile", romFile.absolutePath)
+                    putExtra("AutoStartFile", launchTargetStr)
                 } else if (installedPackage.startsWith("xyz.aethersx2.")) {
-                    putExtra("bootPath", romFile.absolutePath)
+                    putExtra("bootPath", launchTargetStr)
                 }
             }
             intents.add(explicit)

@@ -18,8 +18,9 @@ Aplicación multiplataforma (**Windows portable** y **Android APK nativo en Kotl
 5. **Integración de emuladores nativos:**
    - **Tabla declarativa compartida (`config/systems-runtime.json`):** asocia cada consola a su motor (`libretro` o `standalone_intent`/`standalone_exe`), core/paquete, extensiones soportadas, política de descompresión y BIOS con hash MD5.
    - **Biblioteca local y vista *Mis juegos*:** seguimiento automático de ROMs descargados (en `roms/<consola>/`), escaneo de carpetas locales/microSD (SAF), cambio automático de **`↓ Descargar` → `▶ Jugar`** y descompresión automática `.zip`/`.7z` con caché temporal LRU.
-   - **Motor Libretro integrado en Android (`LibretroDroid` + 13 cores `arm64-v8a`):** `PlayerActivity` nativa (OpenGL ES + Oboe), gamepad táctil adaptado por consola (con vibración háptica, `L`/`R` despejando el marcador en vertical y ocultación automática al detectar mando Bluetooth/USB), menú rápido en partida con cambio rápido de core alternativo (FBNeo ↔ MAME 2003+), *saves* `.srm` en `saves/<consola>/` y 4 slots de *save states* con miniatura en `states/<consola>/`.
+   - **Motor Libretro integrado en Android (`LibretroDroid` + 13 cores `arm64-v8a`):** `PlayerActivity` nativa (OpenGL ES + Oboe), gamepad táctil visible por defecto y adaptado por consola (con vibración háptica, sin solapamientos en consolas con stick analógico y ocultación automática al detectar mando Bluetooth/USB), diseño limpio en vertical/horizontal (truncado de títulos largos y ocultación de la barra de título en horizontal), menú rápido con **pausa real** de emulación y audio, selector de **velocidad rápida (`1x` · `2x` · `3x` · `4x` · `8x`)**, cambio rápido de core alternativo (FBNeo ↔ MAME 2003+), *saves* `.srm` en `saves/<consola>/` y 4 slots de *save states* con miniatura en `states/<consola>/`.
    - **Gestor de BIOS y emuladores standalone en Android:** validador MD5 e importación de BIOS en Ajustes hacia `bios/<consola>/`, y lanzador por `Intent` para PS2 (NetherSX2), GameCube/Wii (Dolphin), 3DS (Azahar), PS Vita (Vita3K) y Switch (Eden/Citron).
+   - **Analítica anónima enfocada en privacidad (Cloudflare Workers + D1):** telemetría ligera por HTTPS (`OkHttp`), sin SDKs de terceros, sin permisos nuevos y sin PII (compatible con Google Play Protect), con interruptor de desactivación en *Ajustes* y panel web privado protegido por token.
    - **Backend de emuladores en Windows:** `emulator-runtime.cjs`, `LibretroRunner` (`*_libretro.dll`) y gestor portable `.exe` con verificación **SHA-256** (`standalone-emulator-manager.cjs`).
 
 ---
@@ -27,7 +28,7 @@ Aplicación multiplataforma (**Windows portable** y **Android APK nativo en Kotl
 ## Plataformas soportadas
 
 - **Windows (Electron portable x64):** ejecutable sin instalador, credenciales cifradas con `safeStorage` / DPAPI de Windows y datos locales en `%APPDATA%\VickymianBox`.
-- **Android (Kotlin + Jetpack Compose, Android 8.0+, `arm64-v8a`, `com.vickymianbox.app`):** aplicación 100% nativa con Android Keystore, `OkHttp`, `libtorrent4j`, `LibretroDroid`, 12 cores Libretro `arm64-v8a`, extractor `.zip`/`.7z`, `ForegroundService` y almacenamiento en memoria interna o tarjeta microSD mediante *Storage Access Framework* (SAF). Convive instalada junto a `VickymianBox ROM Manager`.
+- **Android (Kotlin + Jetpack Compose, Android 8.0+, `arm64-v8a`, `com.vickymianbox.app`):** aplicación 100% nativa con Android Keystore, `OkHttp`, `libtorrent4j`, `LibretroDroid`, 13 cores Libretro `arm64-v8a`, extractor `.zip`/`.7z`, `ForegroundService` y almacenamiento en memoria interna o tarjeta microSD mediante *Storage Access Framework* (SAF). Convive instalada junto a `VickymianBox ROM Manager`.
 
 ---
 
@@ -112,6 +113,6 @@ Todas las credenciales se almacenan cifradas en el equipo/dispositivo (`safeStor
 - `android/`: aplicación nativa de **Android (`arm64-v8a`, `com.vickymianbox.app`)** en **Kotlin + Jetpack Compose** (lectura aleatoria de `catalogs.vmb`, Android Keystore, `OkHttp`, `libtorrent4j`, `LibretroDroid`, `PlayerActivity`, `RomExtractor` `.zip`/`.7z`, `LocalLibraryRepository`, `BiosManager`, `StandaloneEmulatorLauncher`, `ForegroundService`, actualizaciones R2 y selector SAF/microSD).
 - `workers/analytics/`: Worker de Cloudflare + esquema D1 (`schema.sql`) para analítica 100% anónima (sin IP ni identificadores de dispositivo) con panel web protegido por token.
 - `scripts/`: compilación cifrada compartida (`pack-catalogs.cjs`), descarga de cores oficiales (`fetch-libretro-cores.cjs`), empaquetado firmado de Android (`build-android.cjs`) y publicación en Cloudflare R2 (`publish-update-r2.cjs`).
-- `docs/`: documentación técnica ([ARQUITECTURA_EMULADORES.md](docs/ARQUITECTURA_EMULADORES.md)).
+- `docs/`: documentación técnica en español ([ARQUITECTURA_EMULADORES.md](docs/ARQUITECTURA_EMULADORES.md) y [ANALITICA_ANONIMA.md](docs/ANALITICA_ANONIMA.md)).
 - `consolas/` y `assets/`: iconos de consolas e identidad visual de **VickymianBox**.
 - `test/`: pruebas unitarias y de integración (`node --test`).

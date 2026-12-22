@@ -1,62 +1,79 @@
 # Arquitectura de Emuladores — VickymianBox
 
-Documento base de decisiones técnicas para la integración de emuladores nativos en **VickymianBox** (prioridad inicial: **Android `arm64-v8a`**, seguido de **Windows x64**).
+Documento técnico de referencia en español para la integración de emuladores nativos en **VickymianBox** (prioridad inicial: **Android `arm64-v8a`**, seguido de **Windows x64**).
+
+> **Estado actual:** pre-lanzamiento **`v0.2.2`** (Android `arm64-v8a` completo con 13 cores Libretro, menú con pausa real, velocidades `1x`–`8x`, controles táctiles responsivos, gestor de BIOS, lanzador standalone y analítica anónima opcional).
 
 ---
 
 ## 1. Decisiones clave confirmadas
 
-- **Orden de implementación:** **Android primero** → **Windows después** (compartiendo el mismo esquema de sistemas, carpetas de partidas `.srm` y metadatos).
-- **ABI Android:** exclusivamente **`arm64-v8a`** (dispositivos Android modernos de 64 bits) para mantener el APK liviano incluyendo los cores nativos principales y `libtorrent4j`.
-- **Identidad independiente:** **VickymianBox** usa el `applicationId` **`com.vickymianbox.app`**, keystore independiente (`build-data/vickymianbox-app-release.jks`) y canal de actualizaciones propio en R2 (`releases/vickymianbox/latest.json`) para coexistir instalado junto a `VickymianBox ROM Manager`.
+- **Orden de implementación:** **Android primero** → **Windows después** (compartiendo el mismo esquema declarativo de sistemas, carpetas de partidas `.srm` y metadatos).
+- **ABI Android:** exclusivamente **`arm64-v8a`** (dispositivos Android modernos de 64 bits) para mantener el APK optimizado incluyendo los 13 cores nativos y `libtorrent4j`.
+- **Identidad independiente:** **VickymianBox** usa el `applicationId` **`com.vickymianbox.app`**, keystore independiente (`build-data/vickymianbox-app-release.jks`) y canal de actualizaciones propio en Cloudflare R2 (`releases/vickymianbox/latest.json`) para coexistir instalado junto a `VickymianBox ROM Manager`.
 - **Almacenamiento modular compatible entre PC y Android:**
   - `roms/<consola>/`: biblioteca local de ROMs descargados o escaneados.
-  - `bios/<consola>/`: archivos BIOS verificados por hash antes de lanzar.
+  - `bios/<consola>/`: archivos BIOS verificados por hash MD5 antes de lanzar.
   - `saves/<consola>/`: partidas nativas (`.srm`, memory cards) compatibles entre ambos sistemas.
   - `states/<consola>/`: *save states* con miniatura.
   - `logs/`: registro por sesión de emulación para diagnóstico rápido.
 
 ---
 
-## 2. Arquitectura en Android (Fase inicial)
+## 2. Arquitectura en Android
 
 ### A. Biblioteca local y preparación de ROMs
-- Seguimiento de juegos ya descargados (y carpeta local opcional) para cambiar el botón de **↓ Descargar** a **`▶ Jugar`** y ofrecer vista **Mis juegos**.
-- Tabla declarativa **`systems-runtime.json`** que mapea cada consola a:
+- Seguimiento automático de juegos ya descargados (y escaneo de carpetas locales o microSD vía SAF) para cambiar el botón de **`↓ Descargar`** a **`▶ Jugar`** y ofrecer la vista **Mis juegos**.
+- Tabla declarativa compartida **`config/systems-runtime.json`** que mapea cada consola a:
   - Motor (`libretro` o `standalone_intent`).
-  - Core o paquete Android recomendado.
-  - Extensiones soportadas y necesidad de descompresión automática (`.zip` / `.7z`).
-  - BIOS requeridas u opcionales.
-- Extractor automático `.zip`/`.7z` + caché temporal para ROMs alojados en microSD (SAF), entregando una ruta directa de archivo a `LibretroDroid`.
+  - Core principal, cores alternativos (por ejemplo Arcade: `fbneo` y `mame2003_plus`) o paquete Android recomendado.
+  - Extensiones soportadas y política de descompresión automática (`.zip` / `.7z`).
+  - BIOS requeridas u opcionales con verificación MD5.
+- Extractor automático `.zip`/`.7z` (`RomExtractor`) con protección contra *Zip Slip* y caché temporal LRU para ROMs alojados en microSD (SAF), entregando una ruta local directa a `LibretroDroid`.
 
-### B. Motor Libretro nativo dentro del APK (`LibretroDroid`)
-- Integración de **`LibretroDroid`** en una `PlayerActivity` nativa (OpenGL ES + audio Oboe de baja latencia).
-- Debido a las restricciones `W^X` / SELinux de Android 10–16 (`targetSdk 34`), los cores principales `*_libretro_android.so` (`arm64-v8a`) se empaquetan en `jniLibs/` dentro del APK:
+### B. Motor Libretro nativo dentro del APK (`LibretroDroid 0.14.0`)
+- Integración de **`LibretroDroid 0.14.0`** en una `PlayerActivity` nativa (OpenGL ES + audio Oboe de baja latencia).
+- Debido a las restricciones `W^X` / SELinux de Android 10–16 (`targetSdk 34`), los **13 cores principales** `*_libretro_android.so` (`arm64-v8a`) se descargan con `scripts/fetch-libretro-cores.cjs` y se empaquetan en `jniLibs/` dentro del APK:
   - **Nintendo:** NES (`fceumm`), SNES (`snes9x`), GB/GBC/GBA (`mgba`), N64 (`mupen64plus_next_gles3`), NDS (`melonds`).
   - **Sega:** Master System / Game Gear / Mega Drive / Sega CD (`genesis_plus_gx`), Dreamcast (`flycast`).
-  - **Sony:** PS1 (`pcsx_rearmed` / `swanstation`), PSP (`ppsspp`).
-  - **Arcade / Otros:** Neo Geo + CPS1/2/3 + Arcade (`fbneo`), PC Engine (`mednafen_pce_fast`), Atari 2600 (`stella`).
-- **Controles:** gamepad táctil virtual adaptado por consola que se oculta automáticamente al conectar mando Bluetooth/USB o en consolas portátiles Android.
-- **Menú rápido en partida:** guardar/cargar estado (múltiples slots con captura), avance rápido, reiniciar, opciones básicas y salir.
+  - **Sony:** PS1 (`pcsx_rearmed`), PSP (`ppsspp`).
+  - **Arcade / Otros:** Neo Geo + CPS1/2/3 + Arcade (`fbneo` y core alternativo **`mame2003_plus`** con omisión automática de avisos legales/disclaimer), PC Engine (`mednafen_pce_fast`), Atari 2600 (`stella`).
+- **Controles táctiles y diseño responsivo (`v0.2.0`–`v0.2.2`):**
+  - Visibles por defecto al abrir cualquier juego (alternables desde el menú rápido).
+  - Adaptados dinámicamente según consola (incluyendo stick analógico sin solapamiento con `L`/`L2`/`R`/`R2` y botones `L`/`R` reubicados para no tapar marcadores en vertical).
+  - En **vertical**, la barra superior trunca nombres largos con puntos suspensivos (`...`) para mantener siempre accesibles los botones de velocidad (`⏩`) y menú (`☰`).
+  - En **horizontal**, la barra de título se oculta por completo y `⏩`/`☰` se ubican en los márgenes laterales (debajo de `L`/`R`) para dejar libre todo el área de video del juego.
+  - Vibración háptica y ocultación automática al detectar mando Bluetooth/USB.
+- **Menú rápido en partida con pausa real y avance rápido (`v0.2.2`):**
+  - Al abrir el menú `☰`, la emulación y el audio se pausan de inmediato (`frameSpeed = 0`, `audioEnabled = false`) manteniendo activo el hilo OpenGL para guardar estados, capturar miniaturas y reiniciar sin bloqueos; al cerrar el menú la partida se reanuda al instante.
+  - Selector de velocidad rápida **`1x` · `2x` · `3x` · `4x` · `8x`** en el menú rápido y ciclando desde el botón flotante `⏩`.
+  - Cambio rápido de core en partida (por ejemplo `FBNeo` ↔ `MAME 2003+` para juegos arcade con diferencias gráficas), relanzando el nuevo core tras completar `LibretroDroid.destroy()`.
+  - Guardado automático `.srm` en `saves/<consola>/` y 4 slots de *save states* con miniatura en `states/<consola>/`.
 
 ### C. Emuladores pesados en Android (`Intent` launcher)
 - Para consolas que requieren emulador standalone (**PS2** → NetherSX2, **GC/Wii** → Dolphin, **3DS** → Azahar, **PS Vita** → Vita3K, **Switch** → Eden/Citron):
-  - Si está instalado, lanzamiento directo vía `Intent` pasando el ROM.
+  - Si está instalado, lanzamiento directo vía `Intent` (`FileProvider`) pasando el ROM.
   - Si no está instalado, guía directa con enlace oficial de instalación.
 
 ---
 
 ## 3. Arquitectura en Windows (Fase posterior)
 
-- Reutiliza `systems-runtime.json`, biblioteca local, validador de BIOS y estructura `saves/` / `states/`.
+- Reutiliza `config/systems-runtime.json`, biblioteca local, validador de BIOS y estructura `saves/` / `states/`.
 - **Consolas Libretro:** proceso nativo hijo (abstracción `LibretroRunner`, compatible con RetroArch portable gestionado o reproductor C++/SDL2 propio) cargando `*_libretro.dll` bajo demanda.
 - **Consolas pesadas (`.exe` standalone):** manifiesto en Cloudflare R2 con descarga bajo demanda + verificación **SHA-256** en modo portable (`PCSX2`, `Dolphin`, `Azahar`, `Cemu`, `RPCS3`, `Ryujinx`, `shadPS4`, `Vita3K`, `Xenia`, `xemu`, `Supermodel`, `Model 2`, etc.) + extractor `7z`.
 
 ---
 
-## 4. Hitos de implementación (Estado `v0.1.0`)
+## 4. Hitos e historial de pre-lanzamientos (Estado `v0.2.2`)
 
-1. **Hito 1 (Android — Base de ejecución) ✅ Completado:** `config/systems-runtime.json`, almacenamiento modular (`roms/`, `bios/`, `saves/`, `states/`, `logs/`), biblioteca local (`▶ Jugar` + pestaña y filtro **Mis juegos**), filtro `arm64-v8a` y extractor automático `.zip`/`.7z` con caché temporal LRU para SAF y protección Zip Slip.
-2. **Hito 2 (Android — Motor Libretro nativo) ✅ Completado:** integración de `LibretroDroid 0.14.0`, `PlayerActivity` con `viewport` dinámico vertical/horizontal, descarga automatizada del pack de 12 cores `arm64-v8a` (`scripts/fetch-libretro-cores.cjs`), controles táctiles con háptica + auto-ocultamiento con mando físico, menú rápido in-game, guardado automático `.srm` y 4 slots de *save states* con miniatura.
-3. **Hito 3 (Android — BIOS + Standalone) ✅ Completado:** gestor y validador MD5 de BIOS en Ajustes con importación SAF hacia `bios/<consola>/`, y lanzador por `Intent` (`FileProvider`) para PS2 (NetherSX2), GC/Wii (Dolphin), 3DS (Azahar), PS Vita (Vita3K) y Switch (Eden/Citron) con guía de instalación si faltan.
+1. **Hito 1 (Android — Base de ejecución) ✅ Completado (`v0.1.0`):** `config/systems-runtime.json`, almacenamiento modular (`roms/`, `bios/`, `saves/`, `states/`, `logs/`), biblioteca local (`▶ Jugar` + pestaña **Mis juegos**), filtro `arm64-v8a` y extractor automático `.zip`/`.7z` con caché temporal LRU para SAF y protección Zip Slip.
+2. **Hito 2 (Android — Motor Libretro nativo) ✅ Completado (`v0.1.0` → `v0.2.2`):** integración de `LibretroDroid 0.14.0`, `PlayerActivity` con `viewport` dinámico vertical/horizontal, 13 cores `arm64-v8a` (incluyendo `mame2003_plus`), cambio de core en partida, controles táctiles visibles por defecto con layout sin solapamientos, pausa real en menú, velocidades `1x`–`8x`, guardado automático `.srm` y 4 slots de *save states* con miniatura.
+3. **Hito 3 (Android — BIOS + Standalone + Analítica) ✅ Completado (`v0.1.0` → `v0.2.2`):** gestor y validador MD5 de BIOS en Ajustes con importación SAF hacia `bios/<consola>/`, lanzador por `Intent` para consolas pesadas y analítica anónima opcional en Cloudflare Workers + D1 ([ANALITICA_ANONIMA.md](ANALITICA_ANONIMA.md)).
 4. **Hito 4 (Windows — Emuladores) 🚧 Backend completado (UI pendiente):** portados el registro compartido `systems-runtime.json`, biblioteca local, validador BIOS, `LibretroRunner` (`*_libretro.dll`) y gestor portable `.exe` con verificación **SHA-256** (`src/emulator-runtime.cjs`, `src/libretro-runner.cjs`, `src/standalone-emulator-manager.cjs` + IPC). Pendiente conectar las vistas **Mis juegos**, **`▶ Jugar`** y el gestor de BIOS en `src/renderer.js` / `index.html`.
+
+### Resumen de versiones Android publicadas
+- **`v0.1.0`:** primera versión Android `arm64-v8a` con 12 cores Libretro, biblioteca local, gestor de BIOS y lanzador standalone.
+- **`v0.2.0`:** inclusión del core `mame2003_plus` (13 cores en total), cambio rápido de core en partida y reubicación de botones `L`/`R` en vertical.
+- **`v0.2.1`:** corrección de solapamiento de controles en consolas con stick analógico (N64/PS1/PSP/DC) y cierre seguro al cambiar de core a MAME 2003+ con omisión de avisos.
+- **`v0.2.2`:** controles táctiles visibles por defecto, truncado de títulos largos en vertical, vista horizontal despejada, pausa real al abrir el menú, selector de velocidad rápida **`1x` · `2x` · `3x` · `4x` · `8x`** y telemetría anónima Cloudflare Workers + D1 con interruptor en Ajustes.

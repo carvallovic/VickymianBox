@@ -322,6 +322,15 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                 }.onFailure { err ->
                     logSession("WARN: Citra sysdata sync failed: ${err.message}")
                 }
+            } else if (coreLibrary.contains("flycast", ignoreCase = true)) {
+                runCatching {
+                    val synced = CoreSystemAssetsExtractor.syncFlycastBios(resolvedSystemDir)
+                    if (synced > 0) {
+                        logSession("Synced Flycast BIOS files ($synced updated) into ${File(resolvedSystemDir, "dc").absolutePath}")
+                    }
+                }.onFailure { err ->
+                    logSession("WARN: Flycast BIOS sync failed: ${err.message}")
+                }
             } else if (coreLibrary.contains("dolphin", ignoreCase = true)) {
                 runCatching {
                     if (CoreSystemAssetsExtractor.ensureCoreSystemAssets(this, coreLibrary, resolvedSystemDir)) {
@@ -1167,7 +1176,13 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                     Variable("ppsspp_language", "Spanish")
                 )
                 coreLibrary.contains("flycast", ignoreCase = true) -> arrayOf(
-                    Variable("reicast_language", "Spanish")
+                    Variable("reicast_language", "Spanish"),
+                    Variable("reicast_threaded_rendering", "disabled"),
+                    Variable("reicast_alpha_sorting", "per-triangle (normal)"),
+                    Variable("reicast_internal_resolution", "640x480"),
+                    Variable("reicast_delay_frame_swapping", "disabled"),
+                    Variable("reicast_enable_rttb", "disabled"),
+                    Variable("reicast_cable_type", "TV (Composite)")
                 )
                 coreLibrary.contains("dolphin", ignoreCase = true) -> arrayOf(
                     Variable("dolphin_renderer", "Hardware"),

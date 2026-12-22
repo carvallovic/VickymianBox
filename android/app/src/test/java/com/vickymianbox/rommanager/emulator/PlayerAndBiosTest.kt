@@ -122,6 +122,10 @@ class PlayerAndBiosTest {
         val dcVars = PlayerActivity.defaultCoreVariables("libflycast_libretro_android.so")
             .associate { it.key to it.value }
         assertEquals("Spanish", dcVars["reicast_language"])
+        assertEquals("disabled", dcVars["reicast_threaded_rendering"])
+        assertEquals("per-triangle (normal)", dcVars["reicast_alpha_sorting"])
+        assertEquals("640x480", dcVars["reicast_internal_resolution"])
+        assertEquals("disabled", dcVars["reicast_delay_frame_swapping"])
 
         val saturnVars = PlayerActivity.defaultCoreVariables("libyabasanshiro_libretro_android.so")
             .associate { it.key to it.value }
@@ -187,12 +191,14 @@ class PlayerAndBiosTest {
         File(biosDir, "aes_keys.txt").writeText("slot0x25KeyX=0000")
         File(biosDir, "boot9.bin").writeBytes(ByteArray(64) { 0x5A })
         File(biosDir, "otp.bin").writeBytes(ByteArray(16) { 0x11 })
+        File(biosDir, "shared_font.bin").writeBytes(ByteArray(32) { 0x22 })
 
         val copied = CoreSystemAssetsExtractor.syncCitraSysData(biosDir, savesDir)
-        assertEquals(3, copied)
+        assertEquals(4, copied)
         assertTrue(File(savesDir, "Citra/sysdata/aes_keys.txt").exists())
         assertTrue(File(savesDir, "Citra/sysdata/boot9.bin").exists())
         assertTrue(File(savesDir, "Citra/sysdata/otp.bin").exists())
+        assertTrue(File(savesDir, "Citra/sysdata/shared_font.bin").exists())
 
         // Segunda llamada idempotente
         assertEquals(0, CoreSystemAssetsExtractor.syncCitraSysData(biosDir, savesDir))
@@ -200,6 +206,6 @@ class PlayerAndBiosTest {
         val registry = loadRegistry()
         val threeDs = registry.resolve("3ds")!!
         val filenames = threeDs.spec.bios.map { it.filename }
-        assertTrue(filenames.containsAll(listOf("aes_keys.txt", "boot9.bin", "otp.bin")))
+        assertTrue(filenames.containsAll(listOf("aes_keys.txt", "boot9.bin", "otp.bin", "shared_font.bin")))
     }
 }

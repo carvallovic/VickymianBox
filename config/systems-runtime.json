@@ -813,6 +813,12 @@
           "required": true,
           "md5": "",
           "description": "Archivo OTP de Nintendo 3DS (256 B) para Citra"
+        },
+        {
+          "filename": "shared_font.bin",
+          "required": false,
+          "md5": "",
+          "description": "Fuente del sistema Nintendo 3DS (corrige tildes, ñ y signos ¡¿ en español)"
         }
       ]
     },

@@ -16,7 +16,28 @@ import java.util.zip.ZipInputStream
 object CoreSystemAssetsExtractor {
     const val DOLPHIN_ASSET_NAME = "dolphin-sys.zip"
     private const val DOLPHIN_MARKER_RELATIVE = "dolphin-emu/Sys/codehandler.bin"
-    private val CITRA_SYSDATA_FILES = listOf("aes_keys.txt", "boot9.bin", "otp.bin", "seeddb.bin")
+    private val CITRA_SYSDATA_FILES = listOf("aes_keys.txt", "boot9.bin", "otp.bin", "shared_font.bin", "seeddb.bin")
+    private val FLYCAST_BIOS_FILES = listOf("dc_boot.bin", "dc_flash.bin", "naomi.zip", "awbios.zip")
+
+    /**
+     * Flycast busca las BIOS de Dreamcast/NAOMI dentro de `<systemDir>/dc/`.
+     * Sincroniza automáticamente los archivos de `bios/<consola>/` hacia `<systemDir>/dc/`.
+     */
+    fun syncFlycastBios(biosDir: File): Int {
+        if (!biosDir.exists() || !biosDir.isDirectory) return 0
+        val dcDir = File(biosDir, "dc").apply { mkdirs() }
+        var copied = 0
+        for (name in FLYCAST_BIOS_FILES) {
+            val src = File(biosDir, name)
+            if (!src.exists() || !src.isFile || src.length() <= 0L) continue
+            val dst = File(dcDir, name)
+            if (!dst.exists() || dst.length() != src.length() || dst.lastModified() < src.lastModified()) {
+                src.copyTo(dst, overwrite = true)
+                copied++
+            }
+        }
+        return copied
+    }
 
     /**
      * Citra Libretro (con `citra_use_libretro_save_path = LibRetro Default`) lee sus claves

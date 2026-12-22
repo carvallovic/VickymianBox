@@ -471,6 +471,10 @@ fun VickymianBoxApp(
     if (state.showBiosDialog) {
         BiosManagerDialog(
             summaries = state.biosSummaries,
+            syncBusy = state.biosSyncBusy,
+            syncStatus = state.biosSyncStatus,
+            onSyncAllFromR2 = viewModel::syncAllBiosFromR2,
+            onDownloadBiosFromR2 = viewModel::downloadSingleBiosFromR2,
             onImportBios = viewModel::requestImportBios,
             onDeleteBios = viewModel::deleteBiosFile,
             onDismiss = viewModel::dismissBiosManager
@@ -669,16 +673,20 @@ private fun LaunchPreparationDialog(
 @Composable
 private fun BiosManagerDialog(
     summaries: List<ConsoleBiosSummary>,
+    syncBusy: Boolean,
+    syncStatus: String,
+    onSyncAllFromR2: () -> Unit,
+    onDownloadBiosFromR2: (String, BiosRequirement) -> Unit,
     onImportBios: (String, BiosRequirement) -> Unit,
     onDeleteBios: (java.io.File) -> Unit,
     onDismiss: () -> Unit
 ) {
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!syncBusy) onDismiss() },
         containerColor = BgCard,
         title = {
             Column {
-                Text("VERIFICADOR MD5 · bios/<consola>/", color = NeonMagenta, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text("VERIFICADOR MD5/SHA-256 · bios/<consola>/", color = NeonMagenta, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 Text("Gestor de BIOS", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             }
         },
@@ -687,6 +695,28 @@ private fun BiosManagerDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                Button(
+                    onClick = onSyncAllFromR2,
+                    enabled = !syncBusy,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = NeonEmerald,
+                        contentColor = Color(0xFF052418)
+                    )
+                ) {
+                    Text(
+                        text = if (syncBusy) "Sincronizando BIOS desde R2…" else "Descargar BIOS disponibles desde R2",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp
+                    )
+                }
+                if (syncStatus.isNotBlank()) {
+                    Text(
+                        text = syncStatus,
+                        color = NeonCyan,
+                        fontSize = 11.sp
+                    )
+                }
                 summaries.forEach { summary ->
                     Surface(
                         color = BgCardElevated,
@@ -727,16 +757,27 @@ private fun BiosManagerDialog(
                                         Text(status.requirement.filename, color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                         Text(statusText, color = statusColor, fontSize = 11.sp)
                                     }
-                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        if (!status.isReady) {
+                                            TextButton(
+                                                onClick = { onDownloadBiosFromR2(summary.storageFolder, status.requirement) },
+                                                enabled = !syncBusy,
+                                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                                            ) {
+                                                Text("R2", color = NeonEmerald, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                            }
+                                        }
                                         TextButton(
                                             onClick = { onImportBios(summary.storageFolder, status.requirement) },
-                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                            enabled = !syncBusy,
+                                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
                                         ) {
-                                            Text(if (status.exists) "Reemplazar" else "Importar", color = NeonCyan, fontSize = 11.sp)
+                                            Text(if (status.exists) "Cambiar" else "Importar", color = NeonCyan, fontSize = 11.sp)
                                         }
                                         if (status.exists) {
                                             TextButton(
                                                 onClick = { onDeleteBios(status.file) },
+                                                enabled = !syncBusy,
                                                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
                                             ) {
                                                 Text("Quitar", color = ErrorCoral, fontSize = 11.sp)
@@ -753,6 +794,7 @@ private fun BiosManagerDialog(
         confirmButton = {
             Button(
                 onClick = onDismiss,
+                enabled = !syncBusy,
                 colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = Color(0xFF041320))
             ) {
                 Text("Cerrar", fontWeight = FontWeight.Bold)

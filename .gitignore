@@ -3,6 +3,7 @@ release/
 release-*/
 dist/
 catalogos/
+bios/
 build-data/
 *.vmb
 *.jks

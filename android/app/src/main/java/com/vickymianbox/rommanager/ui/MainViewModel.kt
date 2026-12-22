@@ -164,6 +164,8 @@ data class MainUiState(
     val romCacheSizeBytes: Long = 0L,
     val biosSummaries: List<ConsoleBiosSummary> = emptyList(),
     val showBiosDialog: Boolean = false,
+    val biosSyncBusy: Boolean = false,
+    val biosSyncStatus: String = "",
     val connectedGamepads: List<ConnectedGamepadInfo> = emptyList(),
     val controllerMapping: ControllerMappingConfig = ControllerMappingConfig(),
     val showControllerRemap: Boolean = false,
@@ -187,6 +189,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val romExtractor = app.romExtractor
     private val downloadRepo = app.downloadRepository
     private val updateRepo = app.updateRepository
+    private val biosRepo = app.biosRepository
     private val analytics = app.analyticsClient
 
     val downloads: StateFlow<List<DownloadRecord>> = downloadRepo.downloads
@@ -682,9 +685,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
                 when (runtime?.engineType) {
                     AndroidEngineType.LIBRETRO -> {
-                        if (plan.missingRequiredBios.isEmpty()) {
+                        var effectivePlan = plan
+                        if (plan.missingRequiredBios.isNotEmpty()) {
+                            _uiState.update { state ->
+                                state.copy(
+                                    launchState = state.launchState.copy(
+                                        stageLabel = "Descargando BIOS requerida desde R2…"
+                                    )
+                                )
+                            }
+                            val ensured = biosRepo.ensureRequiredBiosForConsole(runtime, storageLayout)
+                            if (ensured.downloadedFilenames.isNotEmpty()) {
+                                _messages.tryEmit("BIOS lista: ${ensured.downloadedFilenames.joinToString(", ")}")
+                                analytics.track(
+                                    event = AnalyticsClient.EVENT_FEATURE_USED,
+                                    consoleId = runtime.storageFolder,
+                                    detail = "bios_auto_download"
+                                )
+                            }
+                            _uiState.update { state ->
+                                state.copy(
+                                    biosSummaries = BiosManager.listAllBiosStatuses(runtimeRegistry, storageLayout)
+                                )
+                            }
+                            effectivePlan = plan.copy(
+                                biosStatus = storageLayout.checkBiosStatus(runtime)
+                            )
+                        }
+
+                        if (effectivePlan.missingRequiredBios.isEmpty()) {
                             _uiState.update { it.copy(launchState = LaunchUiState()) }
-                            _launchPlayer.tryEmit(plan)
+                            _launchPlayer.tryEmit(effectivePlan)
                         } else {
                             _uiState.update { state ->
                                 state.copy(
@@ -693,7 +724,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                         loading = false,
                                         title = entry.title,
                                         stageLabel = RomPreparationStage.READY.label,
-                                        plan = plan
+                                        plan = effectivePlan
                                     )
                                 )
                             }
@@ -783,11 +814,88 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun openBiosManager() {
         refreshBiosSummaries()
-        _uiState.update { it.copy(launchState = LaunchUiState(), showBiosDialog = true) }
+        _uiState.update {
+            it.copy(
+                launchState = LaunchUiState(),
+                showBiosDialog = true,
+                biosSyncStatus = ""
+            )
+        }
     }
 
     fun dismissBiosManager() {
-        _uiState.update { it.copy(showBiosDialog = false) }
+        _uiState.update { it.copy(showBiosDialog = false, biosSyncStatus = "") }
+    }
+
+    fun syncAllBiosFromR2() {
+        if (_uiState.value.biosSyncBusy) return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(biosSyncBusy = true, biosSyncStatus = "Consultando manifiesto de BIOS en R2…")
+            }
+            try {
+                val res = biosRepo.syncAllMissingBios(runtimeRegistry, storageLayout)
+                val summaries = withContext(Dispatchers.IO) {
+                    BiosManager.listAllBiosStatuses(runtimeRegistry, storageLayout)
+                }
+                if (res.downloadedCount > 0) {
+                    analytics.track(
+                        event = AnalyticsClient.EVENT_FEATURE_USED,
+                        detail = "bios_sync_r2:${res.downloadedCount}"
+                    )
+                }
+                val summaryMsg = buildString {
+                    when {
+                        res.downloadedCount > 0 -> append("${res.downloadedCount} BIOS descargada(s) y verificada(s)")
+                        res.alreadyPresentCount > 0 && res.notPublishedCount == 0 -> append("Todas las BIOS disponibles ya están instaladas")
+                        res.alreadyPresentCount > 0 -> append("BIOS disponibles ya instaladas (${res.alreadyPresentCount})")
+                        else -> append("No hay BIOS nuevas publicadas aún en R2")
+                    }
+                    if (res.notPublishedCount > 0) {
+                        append(" · ${res.notPublishedCount} aún no publicadas en R2")
+                    }
+                    if (res.failedMessages.isNotEmpty()) {
+                        append(" · ${res.failedMessages.size} con error")
+                    }
+                }
+                _uiState.update {
+                    it.copy(
+                        biosSummaries = summaries,
+                        biosSyncBusy = false,
+                        biosSyncStatus = summaryMsg
+                    )
+                }
+                _messages.tryEmit(summaryMsg)
+            } catch (e: Exception) {
+                val msg = e.message ?: "No se pudo sincronizar BIOS desde R2."
+                _uiState.update { it.copy(biosSyncBusy = false, biosSyncStatus = msg) }
+                _messages.tryEmit(msg)
+            }
+        }
+    }
+
+    fun downloadSingleBiosFromR2(consoleFolder: String, requirement: BiosRequirement) {
+        if (_uiState.value.biosSyncBusy) return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(biosSyncBusy = true, biosSyncStatus = "Descargando ${requirement.filename} desde R2…")
+            }
+            try {
+                val res = biosRepo.downloadSingleBios(consoleFolder, requirement.filename, storageLayout)
+                val summaries = withContext(Dispatchers.IO) {
+                    BiosManager.listAllBiosStatuses(runtimeRegistry, storageLayout)
+                }
+                val msg = "BIOS ${res.file.name} descargada y verificada desde R2."
+                _uiState.update {
+                    it.copy(biosSummaries = summaries, biosSyncBusy = false, biosSyncStatus = msg)
+                }
+                _messages.tryEmit(msg)
+            } catch (e: Exception) {
+                val msg = e.message ?: "No se pudo descargar ${requirement.filename} desde R2."
+                _uiState.update { it.copy(biosSyncBusy = false, biosSyncStatus = msg) }
+                _messages.tryEmit(msg)
+            }
+        }
     }
 
     fun refreshBiosSummaries() {

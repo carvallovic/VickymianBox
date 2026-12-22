@@ -8,6 +8,7 @@ import com.vickymianbox.rommanager.data.SecurePrefsStore
 import com.vickymianbox.rommanager.data.VaultKeyMaterial
 import com.vickymianbox.rommanager.download.ArchiveAuthClient
 import com.vickymianbox.rommanager.download.DownloadRepository
+import com.vickymianbox.rommanager.emulator.BiosRepository
 import com.vickymianbox.rommanager.emulator.LocalLibraryRepository
 import com.vickymianbox.rommanager.emulator.RomExtractor
 import com.vickymianbox.rommanager.emulator.SystemRuntimeRegistry
@@ -34,6 +35,8 @@ class VickymianBoxApplication : Application() {
     lateinit var downloadRepository: DownloadRepository
         private set
     lateinit var updateRepository: UpdateRepository
+        private set
+    lateinit var biosRepository: BiosRepository
         private set
     lateinit var analyticsClient: AnalyticsClient
         private set
@@ -89,6 +92,7 @@ class VickymianBoxApplication : Application() {
         )
         localLibraryRepository.reconcileCompletedDownloads(downloadRepository.downloads.value)
         updateRepository = UpdateRepository()
+        biosRepository = BiosRepository()
         analyticsClient.track(AnalyticsClient.EVENT_APP_OPEN)
     }
 }

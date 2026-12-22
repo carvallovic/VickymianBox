@@ -162,7 +162,7 @@ fun SettingsScreen(
             title = "Gestor y validador de BIOS",
             subtitle = "$readyBios de $totalBios BIOS listas" + if (requiredMissing > 0) " · $requiredMissing requeridas faltantes" else " · Requeridas completas",
             subtitleColor = if (requiredMissing == 0) NeonEmerald else NeonCyan,
-            description = "Verifica hash MD5 e importa archivos BIOS hacia bios/<consola>/ para PS1, Sega CD, FDS, Neo Geo, PC Engine CD, Dreamcast y PS2.",
+            description = "Descarga automáticamente BIOS desde tu manifiesto R2 (con verificación SHA-256/MD5) o impórtalas manualmente hacia bios/<consola>/.",
             primaryLabel = "Gestionar BIOS",
             onPrimary = onOpenBiosManager
         )

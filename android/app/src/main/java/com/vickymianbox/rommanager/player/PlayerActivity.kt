@@ -172,6 +172,13 @@ enum class CitraScreenLayout(val label: String, val coreValue: String) {
     SINGLE("Solo 1", "Single Screen Only")
 }
 
+enum class WiiControllerMode(val label: String, val deviceId: Int) {
+    NUNCHUK("Nunchuk", (3 shl 8) or 1),      // RETRO_DEVICE_WIIMOTE_NC = 769
+    SIDEWAYS("Horizontal", (2 shl 8) or 1),  // RETRO_DEVICE_WIIMOTE_SW = 513
+    CLASSIC("Classic", (4 shl 8) or 1),      // RETRO_DEVICE_WIIMOTE_CC = 1025
+    GAMECUBE("GameCube", (6 shl 8) or 1)     // RETRO_DEVICE_GC_ON_WII = 1537
+}
+
 class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
     private var retroView: GLRetroView? = null
     private lateinit var saveManager: SaveStateManager
@@ -196,6 +203,7 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
     private var videoFilter by mutableStateOf(VideoFilterOption.SHARP)
     private var ndsScreenLayout by mutableStateOf(NdsScreenLayout.TOP_BOTTOM)
     private var citraScreenLayout by mutableStateOf(CitraScreenLayout.TOP_BOTTOM)
+    private var wiiControllerMode by mutableStateOf(WiiControllerMode.NUNCHUK)
     private var physicalGamepadDetected by mutableStateOf(false)
     private var connectedGamepads by mutableStateOf<List<ConnectedGamepadInfo>>(emptyList())
     private var controllerMapping by mutableStateOf(ControllerMappingConfig())
@@ -387,14 +395,19 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                     when (event) {
                         GLRetroView.GLRetroEvents.SurfaceCreated -> {
                             logSession("GLRetroView surface created")
-                            // Dolphin (GameCube) y LRPS2 (PS2) requieren conectar explícitamente
-                            // RETRO_DEVICE_JOYPAD (1) en el puerto 0 tras cargar el juego.
+                            // Dolphin (GameCube/Wii) y LRPS2 (PS2) requieren conectar explícitamente
+                            // el dispositivo en el puerto 0 tras cargar el juego.
                             if (coreLibrary.contains("dolphin", ignoreCase = true) ||
                                 coreLibrary.contains("pcsx2", ignoreCase = true)
                             ) {
+                                val targetDeviceId = if (consoleId.equals("wii", ignoreCase = true)) {
+                                    wiiControllerMode.deviceId
+                                } else {
+                                    1 // RETRO_DEVICE_JOYPAD
+                                }
                                 runCatching {
-                                    view.setControllerType(0, 1)
-                                    logSession("Configured port 0 controller type = RETRO_DEVICE_JOYPAD (1) for $coreLibrary")
+                                    view.setControllerType(0, targetDeviceId)
+                                    logSession("Configured port 0 controller type = $targetDeviceId for $coreLibrary ($consoleId)")
                                 }.onFailure { err ->
                                     logSession("WARN: setControllerType failed: ${err.message}")
                                 }
@@ -463,6 +476,9 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                         ndsScreenLayout = ndsScreenLayout,
                         showCitraLayoutOption = coreLibrary.contains("citra", ignoreCase = true),
                         citraScreenLayout = citraScreenLayout,
+                        showWiiControllerOption = consoleId.equals("wii", ignoreCase = true) &&
+                            coreLibrary.contains("dolphin", ignoreCase = true),
+                        wiiControllerMode = wiiControllerMode,
                         framesRendered = framesRendered,
                         fatalError = fatalError,
                         statusBanner = statusToast,
@@ -500,6 +516,7 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                         onSelectVideoFilter = ::selectVideoFilter,
                         onSelectNdsScreenLayout = ::selectNdsScreenLayout,
                         onSelectCitraScreenLayout = ::selectCitraScreenLayout,
+                        onSelectWiiControllerMode = ::selectWiiControllerMode,
                         onToggleTouchControls = { showTouchControls = !showTouchControls },
                         onToggleAnalogAsDpad = {
                             analogAsDpadEnabled = !analogAsDpadEnabled
@@ -921,6 +938,12 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
         showToast("Pantalla 3DS: ${layout.label}")
     }
 
+    private fun selectWiiControllerMode(mode: WiiControllerMode) {
+        wiiControllerMode = mode
+        runCatching { retroView?.setControllerType(0, mode.deviceId) }
+        showToast("Control Wii: ${mode.label}")
+    }
+
     private fun resetGame() {
         val view = retroView ?: return
         lifecycleScope.launch(Dispatchers.IO) {
@@ -1228,6 +1251,7 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                     Variable("dolphin_dsp_hle", "enabled"),
                     Variable("dolphin_skip_gc_bios", "enabled"),
                     Variable("dolphin_cheats_enabled", "disabled"),
+                    Variable("dolphin_ir_mode", "1"),
                     Variable("dolphin_language", "4")
                 )
                 coreLibrary.contains("pcsx2", ignoreCase = true) -> buildList {
@@ -1269,7 +1293,7 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                 .replace("snes9x", "Snes9x")
                 .replace("melonds", "melonDS")
                 .replace("citra", "Citra 3DS")
-                .replace("dolphin", "Dolphin GC")
+                .replace("dolphin", "Dolphin")
                 .replace("pcsx2", "LRPS2 (PS2)")
                 .replace("play", "Play! PS2")
                 .replace("yabasanshiro", "YabaSanshiro")
@@ -1341,6 +1365,8 @@ private fun PlayerOverlay(
     ndsScreenLayout: NdsScreenLayout,
     showCitraLayoutOption: Boolean,
     citraScreenLayout: CitraScreenLayout,
+    showWiiControllerOption: Boolean,
+    wiiControllerMode: WiiControllerMode,
     framesRendered: Int,
     fatalError: String,
     statusBanner: String,
@@ -1363,6 +1389,7 @@ private fun PlayerOverlay(
     onSelectVideoFilter: (VideoFilterOption) -> Unit,
     onSelectNdsScreenLayout: (NdsScreenLayout) -> Unit,
     onSelectCitraScreenLayout: (CitraScreenLayout) -> Unit,
+    onSelectWiiControllerMode: (WiiControllerMode) -> Unit,
     onToggleTouchControls: () -> Unit,
     onToggleAnalogAsDpad: () -> Unit,
     onSwitchCore: () -> Unit,
@@ -1602,6 +1629,8 @@ private fun PlayerOverlay(
                 ndsScreenLayout = ndsScreenLayout,
                 showCitraLayoutOption = showCitraLayoutOption,
                 citraScreenLayout = citraScreenLayout,
+                showWiiControllerOption = showWiiControllerOption,
+                wiiControllerMode = wiiControllerMode,
                 showTouchControls = showTouchControls,
                 analogAsDpadEnabled = analogAsDpadEnabled,
                 physicalGamepadConnected = physicalGamepadConnected,
@@ -1615,6 +1644,7 @@ private fun PlayerOverlay(
                 onSelectVideoFilter = onSelectVideoFilter,
                 onSelectNdsScreenLayout = onSelectNdsScreenLayout,
                 onSelectCitraScreenLayout = onSelectCitraScreenLayout,
+                onSelectWiiControllerMode = onSelectWiiControllerMode,
                 onToggleTouchControls = onToggleTouchControls,
                 onToggleAnalogAsDpad = onToggleAnalogAsDpad,
                 onOpenRemapPanel = onOpenRemapPanel,
@@ -2146,6 +2176,8 @@ private fun InGameQuickMenu(
     ndsScreenLayout: NdsScreenLayout,
     showCitraLayoutOption: Boolean,
     citraScreenLayout: CitraScreenLayout,
+    showWiiControllerOption: Boolean,
+    wiiControllerMode: WiiControllerMode,
     showTouchControls: Boolean,
     analogAsDpadEnabled: Boolean,
     physicalGamepadConnected: Boolean,
@@ -2159,6 +2191,7 @@ private fun InGameQuickMenu(
     onSelectVideoFilter: (VideoFilterOption) -> Unit,
     onSelectNdsScreenLayout: (NdsScreenLayout) -> Unit,
     onSelectCitraScreenLayout: (CitraScreenLayout) -> Unit,
+    onSelectWiiControllerMode: (WiiControllerMode) -> Unit,
     onToggleTouchControls: () -> Unit,
     onToggleAnalogAsDpad: () -> Unit,
     onOpenRemapPanel: () -> Unit,
@@ -2479,6 +2512,32 @@ private fun InGameQuickMenu(
                             ) {
                                 Text(
                                     text = layout.label,
+                                    color = if (selected) NeonEmerald else TextSecondary,
+                                    fontSize = 10.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (showWiiControllerOption) {
+                    Text("CONTROL NINTENDO WII (PUERTO 1)", color = NeonCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        WiiControllerMode.entries.forEach { mode ->
+                            val selected = wiiControllerMode == mode
+                            OutlinedButton(
+                                onClick = { onSelectWiiControllerMode(mode) },
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(horizontal = 3.dp, vertical = 4.dp),
+                                border = BorderStroke(1.dp, if (selected) NeonEmerald else BorderSubtle)
+                            ) {
+                                Text(
+                                    text = mode.label,
                                     color = if (selected) NeonEmerald else TextSecondary,
                                     fontSize = 10.sp,
                                     maxLines = 1,

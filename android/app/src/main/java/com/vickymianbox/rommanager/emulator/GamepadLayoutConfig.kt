@@ -119,6 +119,21 @@ object GamepadLayoutFactory {
                 )
             }
 
+            "wii", "wiiware" -> {
+                GamepadLayoutProfile(
+                    consoleId = consoleId,
+                    showXYButtons = true,
+                    showShoulders = true,
+                    showL2R2 = true,
+                    showAnalogStick = true,
+                    showSelect = true,
+                    topButton = TouchButtonSpec("1", KeyEvent.KEYCODE_BUTTON_X),
+                    leftButton = TouchButtonSpec("2", KeyEvent.KEYCODE_BUTTON_Y),
+                    bottomButton = TouchButtonSpec("B", KeyEvent.KEYCODE_BUTTON_B),
+                    rightButton = TouchButtonSpec("A", KeyEvent.KEYCODE_BUTTON_A)
+                )
+            }
+
             "psp" -> {
                 GamepadLayoutProfile(
                     consoleId = consoleId,

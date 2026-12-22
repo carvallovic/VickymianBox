@@ -417,6 +417,7 @@ object ControllerMappingHelper {
         ConsoleRemapScope("nds", "NDS"),
         ConsoleRemapScope("3ds", "3DS"),
         ConsoleRemapScope("gamecube", "GameCube"),
+        ConsoleRemapScope("wii", "Wii"),
         ConsoleRemapScope("psx", "PS1"),
         ConsoleRemapScope("ps2", "PS2"),
         ConsoleRemapScope("psp", "PSP"),

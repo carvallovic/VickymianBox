@@ -771,6 +771,120 @@ function patchNdk27HeadersAndManifest() {
   }
 }
 
+function patchFramebufferUvAndAspectRefresh() {
+  // 1. renderer.h: exponer tamaño real asignado del FBO para recortar UVs cuando el juego
+  //    renderiza a una resolución menor (p.ej. PS2 512x512 dentro de un FBO 640x512).
+  const rendererH = path.join(moduleDir, "src", "main", "cpp", "renderers", "renderer.h");
+  let rSrc = fs.readFileSync(rendererH, "utf8").replace(/\r\n/g, "\n");
+  if (!rSrc.includes("getAllocatedSize")) {
+    rSrc = rSrc.replace(
+      "    virtual bool usesStencil() { return false; }",
+      "    virtual bool usesStencil() { return false; }\n    virtual std::pair<unsigned int, unsigned int> getAllocatedSize() { return {0, 0}; }"
+    );
+    fs.writeFileSync(rendererH, rSrc, "utf8");
+  }
+
+  // 2. framebufferrenderer.h: sobrescribir getAllocatedSize()
+  const fboH = path.join(moduleDir, "src", "main", "cpp", "renderers", "es3", "framebufferrenderer.h");
+  let fhSrc = fs.readFileSync(fboH, "utf8").replace(/\r\n/g, "\n");
+  if (!fhSrc.includes("getAllocatedSize")) {
+    fhSrc = fhSrc.replace(
+      "    bool usesStencil() override { return stencil; }",
+      "    bool usesStencil() override { return stencil; }\n    std::pair<unsigned int, unsigned int> getAllocatedSize() override { return {width, height}; }"
+    );
+    fs.writeFileSync(fboH, fhSrc, "utf8");
+  }
+
+  // 3. framebufferrenderer.cpp: ampliar el FBO si el core entrega un cuadro mayor al reservado
+  const fboCpp = path.join(moduleDir, "src", "main", "cpp", "renderers", "es3", "framebufferrenderer.cpp");
+  let fcSrc = fs.readFileSync(fboCpp, "utf8").replace(/\r\n/g, "\n");
+  if (!fcSrc.includes("VICKYMIAN_GROW_FBO_ON_FRAME")) {
+    fcSrc = fcSrc.replace(
+      `void FramebufferRenderer::onNewFrame(const void *data, unsigned width, unsigned height, size_t pitch) {
+    Renderer::onNewFrame(data, width, height, pitch);`,
+      `void FramebufferRenderer::onNewFrame(const void *data, unsigned width, unsigned height, size_t pitch) {
+    // VICKYMIAN_GROW_FBO_ON_FRAME
+    Renderer::onNewFrame(data, width, height, pitch);
+    if (width > this->width || height > this->height) {
+        this->width = std::max(this->width, width);
+        this->height = std::max(this->height, height);
+        isDirty = true;
+    }`
+    );
+    fs.writeFileSync(fboCpp, fcSrc, "utf8");
+  }
+
+  // 4. video.cpp: recortar coordenadas UV en el pase 0 a (lastFrameSize / allocatedFboSize)
+  //    para que juegos PS2 de 512px de ancho llenen el 100% del cuadro 4:3 sin franja negra derecha.
+  const videoCpp = path.join(moduleDir, "src", "main", "cpp", "video.cpp");
+  let vSrc = fs.readFileSync(videoCpp, "utf8").replace(/\r\n/g, "\n");
+  if (!vSrc.includes("VICKYMIAN_SUBRECT_UV_CROP")) {
+    const uvAnchor = `        auto coordinates = videoLayout.getTextureCoordinates();
+        glVertexAttribPointer(shader.gvCoordinateHandle, 2, GL_FLOAT, GL_FALSE, 0, coordinates.data());`;
+    const uvPatched = `        // VICKYMIAN_SUBRECT_UV_CROP:
+        // Cuando un core HW (como LRPS2/PS2) dibuja 512x512 en un FBO 640x512, muestrear solo [0..uMax, 0..vMax].
+        auto coordinates = videoLayout.getTextureCoordinates();
+        if (i == 0) {
+            auto allocated = renderer->getAllocatedSize();
+            if (allocated.first > 0 && allocated.second > 0 &&
+                renderer->lastFrameSize.first > 0 && renderer->lastFrameSize.second > 0) {
+                float uMax = std::min(1.0f, static_cast<float>(renderer->lastFrameSize.first) / static_cast<float>(allocated.first));
+                float vMax = std::min(1.0f, static_cast<float>(renderer->lastFrameSize.second) / static_cast<float>(allocated.second));
+                for (size_t idx = 0; idx < coordinates.size(); idx += 2) {
+                    coordinates[idx] *= uMax;
+                    coordinates[idx + 1] *= vMax;
+                }
+            }
+        }
+        glVertexAttribPointer(shader.gvCoordinateHandle, 2, GL_FLOAT, GL_FALSE, 0, coordinates.data());`;
+    if (!vSrc.includes(uvAnchor)) {
+      throw new Error("No se encontró el ancla de coordenadas UV en video.cpp.");
+    }
+    vSrc = vSrc.replace(uvAnchor, uvPatched);
+    fs.writeFileSync(videoCpp, vSrc, "utf8");
+  }
+
+  // 5. libretrodroid.cpp: reservar FBO en max(base, max) y refrescar aspect ratio en onSurfaceCreated y SET_GEOMETRY
+  const lrdCpp = path.join(moduleDir, "src", "main", "cpp", "libretrodroid.cpp");
+  let lcSrc = fs.readFileSync(lrdCpp, "utf8").replace(/\r\n/g, "\n");
+  if (!lcSrc.includes("VICKYMIAN_FBO_MAX_GEOMETRY")) {
+    lcSrc = lcSrc.replace(
+      `    Video::RenderingOptions renderingOptions {
+        Environment::getInstance().isUseHwAcceleration(),
+        system_av_info.geometry.base_width,
+        system_av_info.geometry.base_height,`,
+      `    // VICKYMIAN_FBO_MAX_GEOMETRY
+    Video::RenderingOptions renderingOptions {
+        Environment::getInstance().isUseHwAcceleration(),
+        std::max(system_av_info.geometry.base_width, system_av_info.geometry.max_width),
+        std::max(system_av_info.geometry.base_height, system_av_info.geometry.max_height),`
+    );
+    lcSrc = lcSrc.replace(
+      `    video = std::unique_ptr<Video>(newVideo);
+    glFlush();`,
+      `    video = std::unique_ptr<Video>(newVideo);
+    refreshAspectRatio();
+    glFlush();`
+    );
+    lcSrc = lcSrc.replace(
+      `        video->updateRendererSize(
+            Environment::getInstance().getGameGeometryWidth(),
+            Environment::getInstance().getGameGeometryHeight()
+        );
+
+        dirtyVideo = true;`,
+      `        video->updateRendererSize(
+            Environment::getInstance().getGameGeometryWidth(),
+            Environment::getInstance().getGameGeometryHeight()
+        );
+        refreshAspectRatio();
+
+        dirtyVideo = true;`
+    );
+    fs.writeFileSync(lrdCpp, lcSrc, "utf8");
+  }
+}
+
 function main() {
   ensureUpstreamCloned();
   writeModuleGradleFile();
@@ -782,7 +896,8 @@ function main() {
   patchEnvironmentCpp();
   patchSharedContextRendererAndCore();
   patchInputBitmasksAndAnalogButtons();
-  console.log(`LibretroDroid ${LIBRETRODROID_TAG} preparado y parcheado (aislamiento GLES3 + HW shared context + joypad bitmasks/analog + guard HW render) en ${moduleDir}`);
+  patchFramebufferUvAndAspectRefresh();
+  console.log(`LibretroDroid ${LIBRETRODROID_TAG} preparado y parcheado (GLES3 + HW shared context + UV sub-rect + joypad bitmasks) en ${moduleDir}`);
 }
 
 main();

@@ -59,6 +59,7 @@ class SystemRuntimeRegistryTest {
             "ps2" to "pcsx2",
             "gamecube" to "dolphin",
             "gc" to "dolphin",
+            "wii" to "dolphin",
             "psp" to "ppsspp",
             "fbneo" to "fbneo",
             "mame" to "mame2003_plus",
@@ -89,7 +90,7 @@ class SystemRuntimeRegistryTest {
     fun resolvesStandaloneAndroidEmulatorsAndArchiveExtractionRules() {
         val registry = loadRealRegistry()
 
-        for (id in listOf("wii", "psvita", "switch")) {
+        for (id in listOf("psvita", "switch")) {
             val resolved = registry.resolve(id)
             assertNotNull("Debe resolver sistema standalone $id", resolved)
             assertEquals(AndroidEngineType.STANDALONE_INTENT, resolved!!.engineType)
@@ -116,12 +117,12 @@ class SystemRuntimeRegistryTest {
         val registry = loadRealRegistry()
 
         // Por defecto (includeExternal = false): solo consolas con core Libretro empaquetado (sin apps externas)
-        for (id in listOf("nes", "snes", "gba", "n64", "nds", "3ds", "psx", "ps2", "gamecube", "psp", "saturn", "sega32x", "dreamcast", "fbneo", "mame")) {
+        for (id in listOf("nes", "snes", "gba", "n64", "nds", "3ds", "psx", "ps2", "gamecube", "wii", "psp", "saturn", "sega32x", "dreamcast", "fbneo", "mame")) {
             assertTrue("$id debe ser visible/integrada en Android", registry.isSupportedOnAndroid(id))
         }
 
-        // Externas (Wii, PS Vita, Switch) ocultas por defecto, visibles al activar includeExternal = true
-        for (id in listOf("wii", "psvita", "switch")) {
+        // Externas (PS Vita, Switch) ocultas por defecto, visibles al activar includeExternal = true
+        for (id in listOf("psvita", "switch")) {
             assertFalse("$id debe ocultarse por defecto en Android", registry.isSupportedOnAndroid(id, includeExternal = false))
             assertTrue("$id debe mostrarse al habilitar emuladores externos", registry.isSupportedOnAndroid(id, includeExternal = true))
         }

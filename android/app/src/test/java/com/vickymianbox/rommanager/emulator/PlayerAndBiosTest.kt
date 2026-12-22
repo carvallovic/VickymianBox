@@ -104,12 +104,28 @@ class PlayerAndBiosTest {
         assertEquals("Top/Bottom", ndsVars["melonds_screen_layout"])
         assertEquals("enabled", ndsVars["melonds_threaded_renderer"])
         assertEquals("enabled", ndsVars["melonds_boot_directly"])
+        assertEquals("disabled", ndsVars["melonds_use_fw_settings"])
+        assertEquals("Spanish", ndsVars["melonds_language"])
 
         val citraVars = PlayerActivity.defaultCoreVariables("libcitra_libretro_android.so")
             .associate { it.key to it.value }
         assertEquals("enabled", citraVars["citra_touch_touchscreen"])
         assertEquals("disabled", citraVars["citra_mouse_touchscreen"])
         assertEquals("Default Top-Bottom Screen", citraVars["citra_layout_option"])
+        assertEquals("Auto", citraVars["citra_region_value"])
+        assertEquals("Spanish", citraVars["citra_language"])
+
+        val pspVars = PlayerActivity.defaultCoreVariables("libppsspp_libretro_android.so")
+            .associate { it.key to it.value }
+        assertEquals("Spanish", pspVars["ppsspp_language"])
+
+        val dcVars = PlayerActivity.defaultCoreVariables("libflycast_libretro_android.so")
+            .associate { it.key to it.value }
+        assertEquals("Spanish", dcVars["reicast_language"])
+
+        val saturnVars = PlayerActivity.defaultCoreVariables("libyabasanshiro_libretro_android.so")
+            .associate { it.key to it.value }
+        assertEquals("spanish", saturnVars["yabasanshiro_system_language"])
 
         val dolphinVars = PlayerActivity.defaultCoreVariables("libdolphin_libretro_android.so")
             .associate { it.key to it.value }

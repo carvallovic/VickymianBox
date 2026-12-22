@@ -1148,7 +1148,9 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                     Variable("melonds_touch_mode", "Touch"),
                     Variable("melonds_screen_layout", NdsScreenLayout.TOP_BOTTOM.coreValue),
                     Variable("melonds_threaded_renderer", "enabled"),
-                    Variable("melonds_boot_directly", "enabled")
+                    Variable("melonds_boot_directly", "enabled"),
+                    Variable("melonds_use_fw_settings", "disabled"),
+                    Variable("melonds_language", "Spanish")
                 )
                 coreLibrary.contains("citra", ignoreCase = true) -> arrayOf(
                     Variable("citra_touch_touchscreen", "enabled"),
@@ -1157,7 +1159,15 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                     Variable("citra_use_cpu_jit", "enabled"),
                     Variable("citra_use_hw_shaders", "enabled"),
                     Variable("citra_use_libretro_save_path", "LibRetro Default"),
-                    Variable("citra_resolution_factor", "1x (Native)")
+                    Variable("citra_resolution_factor", "1x (Native)"),
+                    Variable("citra_region_value", "Auto"),
+                    Variable("citra_language", "Spanish")
+                )
+                coreLibrary.contains("ppsspp", ignoreCase = true) -> arrayOf(
+                    Variable("ppsspp_language", "Spanish")
+                )
+                coreLibrary.contains("flycast", ignoreCase = true) -> arrayOf(
+                    Variable("reicast_language", "Spanish")
                 )
                 coreLibrary.contains("dolphin", ignoreCase = true) -> arrayOf(
                     Variable("dolphin_renderer", "Hardware"),
@@ -1179,7 +1189,8 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                 coreLibrary.contains("yabasanshiro", ignoreCase = true) -> arrayOf(
                     Variable("yabasanshiro_force_hle_bios", "enabled"),
                     Variable("yabasanshiro_resolution_mode", "original"),
-                    Variable("yabasanshiro_frameskip", "enabled")
+                    Variable("yabasanshiro_frameskip", "enabled"),
+                    Variable("yabasanshiro_system_language", "spanish")
                 )
                 else -> emptyArray()
             }

@@ -63,6 +63,7 @@ import com.vickymianbox.rommanager.data.DownloadRecord
 import com.vickymianbox.rommanager.emulator.AndroidEngineType
 import com.vickymianbox.rommanager.emulator.BiosRequirement
 import com.vickymianbox.rommanager.emulator.ConsoleBiosSummary
+import com.vickymianbox.rommanager.emulator.ControllerMappingHelper
 import com.vickymianbox.rommanager.emulator.RomLaunchPlan
 import com.vickymianbox.rommanager.ui.theme.BgCard
 import com.vickymianbox.rommanager.ui.theme.BgCardElevated
@@ -121,7 +122,15 @@ fun VickymianBoxApp(
         }
     }
 
-    BackHandler(enabled = state.currentTab != AppTab.CONSOLES) {
+    BackHandler(enabled = state.showControllerRemap) {
+        if (state.capturingGamepadButton != null) {
+            viewModel.cancelCapturingGamepadButton()
+        } else {
+            viewModel.dismissControllerRemap()
+        }
+    }
+
+    BackHandler(enabled = !state.showControllerRemap && state.currentTab != AppTab.CONSOLES) {
         viewModel.selectTab(AppTab.CONSOLES)
     }
 
@@ -135,6 +144,7 @@ fun VickymianBoxApp(
         add(Triple(AppTab.SETTINGS, "Ajustes", Icons.Default.Settings))
     }
 
+    Box(modifier = Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = BgDeep,
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -327,6 +337,8 @@ fun VickymianBoxApp(
                             onScanLocalLibrary = { viewModel.scanLocalLibrary(showMessage = true) },
                             onClearRomCache = viewModel::clearRomExtractCache,
                             onOpenBiosManager = viewModel::openBiosManager,
+                            onOpenControllerRemap = viewModel::openControllerRemap,
+                            onResetAllControllerMappings = viewModel::resetAllControllerMappings,
                             onToggleAnalytics = viewModel::setAnalyticsEnabled,
                             onSaveArchive = viewModel::saveArchiveAccount,
                             onClearArchive = viewModel::clearArchiveAccount,
@@ -338,6 +350,25 @@ fun VickymianBoxApp(
                 }
             }
         }
+    }
+
+    if (state.showControllerRemap) {
+        ControllerRemapOverlay(
+            config = state.controllerMapping,
+            connectedGamepads = state.connectedGamepads,
+            scopes = ControllerMappingHelper.REMAP_SCOPES,
+            selectedScopeId = state.controllerRemapScopeId,
+            capturingButton = state.capturingGamepadButton,
+            statusMessage = state.controllerRemapStatus,
+            onSelectScope = viewModel::selectControllerRemapScope,
+            onStartCapture = viewModel::startCapturingGamepadButton,
+            onCancelCapture = viewModel::cancelCapturingGamepadButton,
+            onUnbindButton = viewModel::unbindGamepadButton,
+            onApplyPreset = viewModel::applyControllerPreset,
+            onResetScope = viewModel::resetCurrentControllerScope,
+            onClose = viewModel::dismissControllerRemap
+        )
+    }
     }
 
     if (state.update.showDialog) {

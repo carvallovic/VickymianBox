@@ -3,6 +3,7 @@ package com.vickymianbox.rommanager.data
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import com.vickymianbox.rommanager.emulator.ControllerMappingConfig
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.security.KeyStore
@@ -146,6 +147,16 @@ class SecurePrefsStore(context: Context) {
         prefs.edit().putBoolean(KEY_ANALYTICS_ENABLED, enabled).apply()
     }
 
+    fun getControllerMappingConfig(): ControllerMappingConfig {
+        val raw = prefs.getString(KEY_CONTROLLER_MAPPING, null) ?: return ControllerMappingConfig()
+        return runCatching { json.decodeFromString<ControllerMappingConfig>(raw) }
+            .getOrDefault(ControllerMappingConfig())
+    }
+
+    fun saveControllerMappingConfig(config: ControllerMappingConfig) {
+        prefs.edit().putString(KEY_CONTROLLER_MAPPING, json.encodeToString(config)).apply()
+    }
+
     companion object {
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val KEY_ALIAS = "vickymianbox_master_aes_key"
@@ -157,5 +168,6 @@ class SecurePrefsStore(context: Context) {
         private const val KEY_LOCAL_ROMS_TREE_URI = "local_roms_tree_uri"
         private const val KEY_DOWNLOADS = "downloads_queue_json"
         private const val KEY_ANALYTICS_ENABLED = "analytics_enabled"
+        private const val KEY_CONTROLLER_MAPPING = "controller_mapping_json"
     }
 }

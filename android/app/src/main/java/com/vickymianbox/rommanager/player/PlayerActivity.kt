@@ -96,10 +96,18 @@ import com.swordfish.libretrodroid.Variable
 import com.swordfish.libretrodroid.ViewportAlignment
 import com.vickymianbox.rommanager.VickymianBoxApplication
 import com.vickymianbox.rommanager.analytics.AnalyticsClient
+import com.vickymianbox.rommanager.emulator.ConnectedGamepadInfo
+import com.vickymianbox.rommanager.emulator.ConsoleRemapScope
+import com.vickymianbox.rommanager.emulator.ControllerMappingConfig
+import com.vickymianbox.rommanager.emulator.ControllerMappingHelper
+import com.vickymianbox.rommanager.emulator.ControllerPreset
 import com.vickymianbox.rommanager.emulator.GamepadLayoutFactory
 import com.vickymianbox.rommanager.emulator.GamepadLayoutProfile
+import com.vickymianbox.rommanager.emulator.RetroButton
 import com.vickymianbox.rommanager.emulator.SaveStateManager
 import com.vickymianbox.rommanager.emulator.SaveStateSlotInfo
+import com.vickymianbox.rommanager.emulator.normalizeConsoleScope
+import com.vickymianbox.rommanager.ui.ControllerRemapOverlay
 import com.vickymianbox.rommanager.ui.theme.BgCard
 import com.vickymianbox.rommanager.ui.theme.BgCardElevated
 import com.vickymianbox.rommanager.ui.theme.BgDeep
@@ -167,7 +175,18 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
     private var hapticsEnabled by mutableStateOf(true)
     private var videoFilter by mutableStateOf(VideoFilterOption.SHARP)
     private var physicalGamepadDetected by mutableStateOf(false)
+    private var connectedGamepads by mutableStateOf<List<ConnectedGamepadInfo>>(emptyList())
+    private var controllerMapping by mutableStateOf(ControllerMappingConfig())
+    private var remapPanelOpen by mutableStateOf(false)
+    private var remapScopeId by mutableStateOf<String?>(null)
+    private var capturingButton by mutableStateOf<RetroButton?>(null)
+    private var remapStatusBanner by mutableStateOf("")
+    private var lastCapturedPhysicalKey: Int = 0
+    private val digitalTriggerSeenByPort = mutableSetOf<Pair<Int, Int>>()
+    private val analogTriggerStateByPort = mutableMapOf<Pair<Int, Int>, Boolean>()
+    private val hatDirectionStateByPort = mutableMapOf<Pair<Int, Int>, Boolean>()
     private var showTouchControls by mutableStateOf(true)
+    private var analogAsDpadEnabled by mutableStateOf(true)
     private var framesRendered by mutableIntStateOf(0)
     private var firstFrameLogged = false
     private var sessionStartedAtMs = 0L
@@ -192,6 +211,7 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
         logsDirPath = intent.getStringExtra(EXTRA_LOGS_DIR).orEmpty().ifBlank { File(filesDir, "logs").absolutePath }
 
         layoutProfile = GamepadLayoutFactory.forConsole(consoleId)
+        analogAsDpadEnabled = !layoutProfile.showAnalogStick
         saveManager = SaveStateManager(
             savesDir = File(savesDirPath),
             statesDir = File(statesDirPath),
@@ -202,17 +222,20 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
         saveSlots = saveManager.listSlots()
 
         inputManager = getSystemService(Context.INPUT_SERVICE) as? InputManager
-        physicalGamepadDetected = GamepadLayoutFactory.hasPhysicalGamepadConnected()
+        refreshConnectedGamepads(notifyChange = false)
+        controllerMapping = prefsStore()?.getControllerMappingConfig() ?: ControllerMappingConfig()
+        remapScopeId = normalizeConsoleScope(consoleId)
         inputManager?.registerInputDeviceListener(this, Handler(Looper.getMainLooper()))
 
         logSession("Starting session: console=$consoleId title='$gameTitle' core=$coreLibrary rom=$romPath")
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (fatalError.isNotEmpty()) {
-                    finish()
-                } else {
-                    updateMenuState(!menuOpen)
+                when {
+                    fatalError.isNotEmpty() -> finish()
+                    capturingButton != null -> capturingButton = null
+                    remapPanelOpen -> remapPanelOpen = false
+                    else -> updateMenuState(!menuOpen)
                 }
             }
         })
@@ -315,7 +338,14 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                         fallbackCoreName = if (hasFallbackCore) formatCoreDisplayName(fallbackCoreLibrary) else "",
                         profile = layoutProfile,
                         showTouchControls = showTouchControls,
+                        analogAsDpadEnabled = analogAsDpadEnabled,
                         physicalGamepadConnected = physicalGamepadDetected,
+                        connectedGamepads = connectedGamepads,
+                        controllerMapping = controllerMapping,
+                        remapPanelOpen = remapPanelOpen,
+                        remapScopeId = remapScopeId,
+                        capturingButton = capturingButton,
+                        remapStatusBanner = remapStatusBanner,
                         menuOpen = menuOpen,
                         emulationSpeed = emulationSpeed,
                         audioEnabled = audioEnabled,
@@ -328,12 +358,43 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                         slotRefreshVersion = slotRefreshVersion,
                         onOpenMenu = { updateMenuState(true) },
                         onCloseMenu = { updateMenuState(false) },
+                        onOpenRemapPanel = {
+                            remapScopeId = normalizeConsoleScope(consoleId)
+                            capturingButton = null
+                            remapStatusBanner = ""
+                            remapPanelOpen = true
+                        },
+                        onCloseRemapPanel = {
+                            capturingButton = null
+                            remapPanelOpen = false
+                        },
+                        onSelectRemapScope = { scope ->
+                            capturingButton = null
+                            remapStatusBanner = ""
+                            remapScopeId = scope
+                        },
+                        onStartCaptureButton = { btn ->
+                            capturingButton = btn
+                            remapStatusBanner = ""
+                        },
+                        onCancelCaptureButton = { capturingButton = null },
+                        onUnbindButton = ::unbindControllerButton,
+                        onApplyPreset = ::applyControllerPreset,
+                        onResetRemapScope = ::resetControllerScope,
                         onCycleSpeed = ::cycleEmulationSpeed,
                         onSelectSpeed = ::selectEmulationSpeed,
                         onToggleAudio = ::toggleAudio,
                         onToggleHaptics = { hapticsEnabled = !hapticsEnabled },
                         onSelectVideoFilter = ::selectVideoFilter,
                         onToggleTouchControls = { showTouchControls = !showTouchControls },
+                        onToggleAnalogAsDpad = {
+                            analogAsDpadEnabled = !analogAsDpadEnabled
+                            releaseSynthesizedDpad(retroView)
+                            showToast(
+                                if (analogAsDpadEnabled) "Análogos como cruceta activados"
+                                else "Análogos como cruceta desactivados"
+                            )
+                        },
                         onSwitchCore = ::switchToFallbackCore,
                         onViewportChange = { rect ->
                             if (framesRendered > 0) {
@@ -382,29 +443,83 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
     }
 
     override fun onInputDeviceAdded(deviceId: Int) {
-        physicalGamepadDetected = GamepadLayoutFactory.hasPhysicalGamepadConnected()
+        refreshConnectedGamepads(notifyChange = true)
     }
 
     override fun onInputDeviceRemoved(deviceId: Int) {
-        physicalGamepadDetected = GamepadLayoutFactory.hasPhysicalGamepadConnected()
+        refreshConnectedGamepads(notifyChange = true)
     }
 
     override fun onInputDeviceChanged(deviceId: Int) {
-        physicalGamepadDetected = GamepadLayoutFactory.hasPhysicalGamepadConnected()
+        refreshConnectedGamepads(notifyChange = true)
+    }
+
+    private fun refreshConnectedGamepads(notifyChange: Boolean) {
+        val wasConnected = physicalGamepadDetected
+        val list = ControllerMappingHelper.listConnectedGamepads()
+        val nowConnected = list.isNotEmpty()
+        connectedGamepads = list
+        physicalGamepadDetected = nowConnected
+
+        if (!notifyChange) {
+            // Al iniciar: si hay mando físico conectado, ocultar controles táctiles automáticamente;
+            // si no hay mando físico, dejar los botones táctiles visibles por defecto.
+            showTouchControls = !nowConnected
+        } else if (nowConnected && !wasConnected) {
+            showTouchControls = false
+            showToast("Mando físico conectado: controles táctiles ocultos")
+        } else if (!nowConnected && wasConnected) {
+            showTouchControls = true
+            showToast("Mando físico desconectado: controles táctiles visibles")
+        }
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        val view = retroView
-        if (view != null && !menuOpen && fatalError.isEmpty()) {
-            if (event.keyCode == KeyEvent.KEYCODE_BUTTON_MODE) {
-                if (event.action == KeyEvent.ACTION_UP) updateMenuState(true)
+        // 1. Modo captura interactiva en el panel de remapeo dentro del menú
+        val targetCapture = capturingButton
+        if (remapPanelOpen && targetCapture != null) {
+            if (event.keyCode == KeyEvent.KEYCODE_BACK) {
+                if (event.action == KeyEvent.ACTION_UP) {
+                    capturingButton = null
+                    remapStatusBanner = "Captura cancelada."
+                }
                 return true
             }
-            val mapped = mapPhysicalOrKeyboardKey(event.keyCode)
-            if (mapped != null) {
+            if (ControllerMappingHelper.isCapturablePhysicalKey(event.keyCode)) {
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                    lastCapturedPhysicalKey = event.keyCode
+                    applyCapturedPhysicalKey(targetCapture, event.keyCode)
+                }
+                return true
+            }
+            return super.dispatchKeyEvent(event)
+        }
+
+        // Evitar que el ACTION_UP inmediato tras capturar dispare un clic en la UI
+        if (remapPanelOpen && lastCapturedPhysicalKey != 0 && event.keyCode == lastCapturedPhysicalKey) {
+            if (event.action == KeyEvent.ACTION_UP) {
+                lastCapturedPhysicalKey = 0
+            }
+            return true
+        }
+
+        val view = retroView
+        if (view != null && fatalError.isEmpty()) {
+            val resolved = controllerMapping.resolvePhysicalKey(consoleId, event.keyCode)
+
+            // Permitir abrir/cerrar menú con el botón asignado a MENU incluso cuando está abierto
+            if (resolved == RetroButton.MENU && !remapPanelOpen) {
+                if (event.action == KeyEvent.ACTION_UP) updateMenuState(!menuOpen)
+                return true
+            }
+
+            if (!menuOpen && resolved != null) {
+                val port = ((event.device?.controllerNumber ?: 1) - 1).coerceAtLeast(0)
+                if (event.keyCode == KeyEvent.KEYCODE_BUTTON_L2 || event.keyCode == KeyEvent.KEYCODE_BUTTON_R2) {
+                    digitalTriggerSeenByPort.add(port to event.keyCode)
+                }
                 if (event.repeatCount == 0) {
-                    val port = ((event.device?.controllerNumber ?: 1) - 1).coerceAtLeast(0)
-                    view.sendKeyEvent(event.action, mapped, port)
+                    dispatchResolvedRetroButton(view, resolved, event.action, port)
                 }
                 return true
             }
@@ -413,64 +528,205 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        val isJoystick = (event.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+        if (!isJoystick) return super.dispatchGenericMotionEvent(event)
+
+        // 1. Captura de gatillos analógicos (L2/R2) y cruceta HAT durante remapeo interactivo
+        val targetCapture = capturingButton
+        if (remapPanelOpen && targetCapture != null) {
+            val l2 = maxOf(
+                event.getAxisValue(MotionEvent.AXIS_LTRIGGER),
+                event.getAxisValue(MotionEvent.AXIS_BRAKE)
+            )
+            val r2 = maxOf(
+                event.getAxisValue(MotionEvent.AXIS_RTRIGGER),
+                event.getAxisValue(MotionEvent.AXIS_GAS)
+            )
+            val hatX = event.getAxisValue(MotionEvent.AXIS_HAT_X)
+            val hatY = event.getAxisValue(MotionEvent.AXIS_HAT_Y)
+            val synthesized = when {
+                l2 >= 0.6f -> KeyEvent.KEYCODE_BUTTON_L2
+                r2 >= 0.6f -> KeyEvent.KEYCODE_BUTTON_R2
+                hatY <= -0.6f -> KeyEvent.KEYCODE_DPAD_UP
+                hatY >= 0.6f -> KeyEvent.KEYCODE_DPAD_DOWN
+                hatX <= -0.6f -> KeyEvent.KEYCODE_DPAD_LEFT
+                hatX >= 0.6f -> KeyEvent.KEYCODE_DPAD_RIGHT
+                else -> 0
+            }
+            if (synthesized != 0) {
+                applyCapturedPhysicalKey(targetCapture, synthesized)
+            }
+            return true
+        }
+
         val view = retroView
         if (view != null && !menuOpen && fatalError.isEmpty()) {
-            if ((event.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK) {
-                val port = ((event.device?.controllerNumber ?: 1) - 1).coerceAtLeast(0)
-                view.sendMotionEvent(
-                    GLRetroView.MOTION_SOURCE_DPAD,
-                    event.getAxisValue(MotionEvent.AXIS_HAT_X),
-                    event.getAxisValue(MotionEvent.AXIS_HAT_Y),
-                    port
-                )
-                view.sendMotionEvent(
-                    GLRetroView.MOTION_SOURCE_ANALOG_LEFT,
-                    event.getAxisValue(MotionEvent.AXIS_X),
-                    event.getAxisValue(MotionEvent.AXIS_Y),
-                    port
-                )
-                view.sendMotionEvent(
-                    GLRetroView.MOTION_SOURCE_ANALOG_RIGHT,
-                    event.getAxisValue(MotionEvent.AXIS_Z),
-                    event.getAxisValue(MotionEvent.AXIS_RZ),
-                    port
-                )
-                return true
+            val port = ((event.device?.controllerNumber ?: 1) - 1).coerceAtLeast(0)
+            val hatX = event.getAxisValue(MotionEvent.AXIS_HAT_X)
+            val hatY = event.getAxisValue(MotionEvent.AXIS_HAT_Y)
+            val leftX = event.getAxisValue(MotionEvent.AXIS_X)
+            val leftY = event.getAxisValue(MotionEvent.AXIS_Y)
+            val rightX = event.getAxisValue(MotionEvent.AXIS_Z)
+            val rightY = event.getAxisValue(MotionEvent.AXIS_RZ)
+
+            val mergedDpad = ControllerMappingHelper.resolveMergedDpadState(
+                hatX = hatX,
+                hatY = hatY,
+                leftStickX = leftX,
+                leftStickY = leftY,
+                rightStickX = rightX,
+                rightStickY = rightY,
+                analogAsDpad = analogAsDpadEnabled,
+                includeRightStick = !layoutProfile.showAnalogStick
+            )
+
+            if (controllerMapping.isDpadCustomized(consoleId)) {
+                dispatchSynthesizedAxisKey(view, port, KeyEvent.KEYCODE_DPAD_LEFT, mergedDpad.left, hatDirectionStateByPort)
+                dispatchSynthesizedAxisKey(view, port, KeyEvent.KEYCODE_DPAD_RIGHT, mergedDpad.right, hatDirectionStateByPort)
+                dispatchSynthesizedAxisKey(view, port, KeyEvent.KEYCODE_DPAD_UP, mergedDpad.up, hatDirectionStateByPort)
+                dispatchSynthesizedAxisKey(view, port, KeyEvent.KEYCODE_DPAD_DOWN, mergedDpad.down, hatDirectionStateByPort)
+            } else {
+                view.sendMotionEvent(GLRetroView.MOTION_SOURCE_DPAD, mergedDpad.axisX, mergedDpad.axisY, port)
             }
+
+            view.sendMotionEvent(
+                GLRetroView.MOTION_SOURCE_ANALOG_LEFT,
+                leftX,
+                leftY,
+                port
+            )
+            view.sendMotionEvent(
+                GLRetroView.MOTION_SOURCE_ANALOG_RIGHT,
+                rightX,
+                rightY,
+                port
+            )
+
+            // Gatillos analógicos L2/R2 en mandos Xbox/PlayStation/Android que no emiten botón digital
+            val l2Value = maxOf(
+                event.getAxisValue(MotionEvent.AXIS_LTRIGGER),
+                event.getAxisValue(MotionEvent.AXIS_BRAKE)
+            )
+            if ((port to KeyEvent.KEYCODE_BUTTON_L2) !in digitalTriggerSeenByPort) {
+                val wasPressed = analogTriggerStateByPort[port to KeyEvent.KEYCODE_BUTTON_L2] == true
+                val nowPressed = if (wasPressed) l2Value > 0.35f else l2Value >= 0.55f
+                dispatchSynthesizedAxisKey(view, port, KeyEvent.KEYCODE_BUTTON_L2, nowPressed, analogTriggerStateByPort)
+            }
+            val r2Value = maxOf(
+                event.getAxisValue(MotionEvent.AXIS_RTRIGGER),
+                event.getAxisValue(MotionEvent.AXIS_GAS)
+            )
+            if ((port to KeyEvent.KEYCODE_BUTTON_R2) !in digitalTriggerSeenByPort) {
+                val wasPressed = analogTriggerStateByPort[port to KeyEvent.KEYCODE_BUTTON_R2] == true
+                val nowPressed = if (wasPressed) r2Value > 0.35f else r2Value >= 0.55f
+                dispatchSynthesizedAxisKey(view, port, KeyEvent.KEYCODE_BUTTON_R2, nowPressed, analogTriggerStateByPort)
+            }
+            return true
         }
         return super.dispatchGenericMotionEvent(event)
     }
 
-    private fun mapPhysicalOrKeyboardKey(keyCode: Int): Int? {
-        return when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
-            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
-            KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B,
-            KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y,
-            KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1,
-            KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2,
-            KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_SELECT,
-            KeyEvent.KEYCODE_BUTTON_THUMBL, KeyEvent.KEYCODE_BUTTON_THUMBR -> keyCode
-            // Teclado físico / emulador para pruebas rápidas
-            KeyEvent.KEYCODE_Z -> KeyEvent.KEYCODE_BUTTON_B
-            KeyEvent.KEYCODE_X -> KeyEvent.KEYCODE_BUTTON_A
-            KeyEvent.KEYCODE_A -> KeyEvent.KEYCODE_BUTTON_Y
-            KeyEvent.KEYCODE_S -> KeyEvent.KEYCODE_BUTTON_X
-            KeyEvent.KEYCODE_Q -> KeyEvent.KEYCODE_BUTTON_L1
-            KeyEvent.KEYCODE_W -> KeyEvent.KEYCODE_BUTTON_R1
-            KeyEvent.KEYCODE_ENTER -> KeyEvent.KEYCODE_BUTTON_START
-            KeyEvent.KEYCODE_SHIFT_RIGHT -> KeyEvent.KEYCODE_BUTTON_SELECT
-            else -> null
+    private fun dispatchSynthesizedAxisKey(
+        view: GLRetroView,
+        port: Int,
+        physicalKeyCode: Int,
+        pressed: Boolean,
+        stateMap: MutableMap<Pair<Int, Int>, Boolean>
+    ) {
+        val stateKey = port to physicalKeyCode
+        val previous = stateMap[stateKey] == true
+        if (pressed == previous) return
+        stateMap[stateKey] = pressed
+        val resolved = controllerMapping.resolvePhysicalKey(consoleId, physicalKeyCode) ?: return
+        val action = if (pressed) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP
+        dispatchResolvedRetroButton(view, resolved, action, port)
+    }
+
+    private fun dispatchResolvedRetroButton(
+        view: GLRetroView,
+        button: RetroButton,
+        action: Int,
+        port: Int
+    ) {
+        when (button) {
+            RetroButton.MENU -> {
+                if (action == KeyEvent.ACTION_UP) updateMenuState(!menuOpen)
+            }
+            RetroButton.FAST_FORWARD -> {
+                if (action == KeyEvent.ACTION_DOWN) cycleEmulationSpeed()
+            }
+            else -> {
+                if (button.libretroKeyCode != 0) {
+                    view.sendKeyEvent(action, button.libretroKeyCode, port)
+                }
+            }
+        }
+    }
+
+    private fun applyCapturedPhysicalKey(target: RetroButton, physicalKeyCode: Int) {
+        val updated = controllerMapping.rebind(remapScopeId, target, physicalKeyCode)
+        saveControllerMapping(updated)
+        capturingButton = null
+        val (btnTitle, _) = target.labelForConsole(remapScopeId)
+        val keyLabel = ControllerMappingHelper.formatPhysicalKeyLabel(physicalKeyCode)
+        remapStatusBanner = "$btnTitle → $keyLabel"
+        analyticsClient()?.track(
+            event = AnalyticsClient.EVENT_FEATURE_USED,
+            consoleId = consoleId,
+            detail = "gamepad_remap"
+        )
+    }
+
+    private fun unbindControllerButton(target: RetroButton) {
+        val updated = controllerMapping.unbind(remapScopeId, target)
+        saveControllerMapping(updated)
+        capturingButton = null
+        val (btnTitle, _) = target.labelForConsole(remapScopeId)
+        remapStatusBanner = "$btnTitle quedó sin asignar."
+    }
+
+    private fun applyControllerPreset(preset: ControllerPreset) {
+        val updated = controllerMapping.applyPreset(remapScopeId, preset)
+        saveControllerMapping(updated)
+        remapStatusBanner = "Ajuste aplicado: ${preset.label}"
+    }
+
+    private fun resetControllerScope() {
+        val updated = controllerMapping.resetScope(remapScopeId)
+        saveControllerMapping(updated)
+        remapStatusBanner = if (remapScopeId == null) {
+            "Perfil Global restablecido a posición original."
+        } else {
+            "Consola restablecida para heredar el perfil Global."
+        }
+    }
+
+    private fun saveControllerMapping(config: ControllerMappingConfig) {
+        controllerMapping = config
+        prefsStore()?.saveControllerMappingConfig(config)
+    }
+
+    private fun prefsStore() = (application as? VickymianBoxApplication)?.prefsStore
+
+    private fun releaseSynthesizedDpad(view: GLRetroView?) {
+        if (view == null) return
+        view.sendMotionEvent(GLRetroView.MOTION_SOURCE_DPAD, 0f, 0f, 0)
+        val activeKeys = hatDirectionStateByPort.filterValues { it }.keys.toList()
+        for ((port, physicalKeyCode) in activeKeys) {
+            dispatchSynthesizedAxisKey(view, port, physicalKeyCode, false, hatDirectionStateByPort)
         }
     }
 
     private fun updateMenuState(open: Boolean) {
         if (open) {
+            releaseSynthesizedDpad(retroView)
             saveSlots = saveManager.listSlots()
             menuOpen = true
             retroView?.frameSpeed = 0
             retroView?.audioEnabled = false
         } else {
+            capturingButton = null
+            remapPanelOpen = false
             menuOpen = false
             retroView?.frameSpeed = emulationSpeed.multiplier
             retroView?.audioEnabled = audioEnabled
@@ -804,7 +1060,14 @@ private fun PlayerOverlay(
     fallbackCoreName: String,
     profile: GamepadLayoutProfile,
     showTouchControls: Boolean,
+    analogAsDpadEnabled: Boolean,
     physicalGamepadConnected: Boolean,
+    connectedGamepads: List<ConnectedGamepadInfo>,
+    controllerMapping: ControllerMappingConfig,
+    remapPanelOpen: Boolean,
+    remapScopeId: String?,
+    capturingButton: RetroButton?,
+    remapStatusBanner: String,
     menuOpen: Boolean,
     emulationSpeed: EmulationSpeed,
     audioEnabled: Boolean,
@@ -817,12 +1080,21 @@ private fun PlayerOverlay(
     slotRefreshVersion: Int,
     onOpenMenu: () -> Unit,
     onCloseMenu: () -> Unit,
+    onOpenRemapPanel: () -> Unit,
+    onCloseRemapPanel: () -> Unit,
+    onSelectRemapScope: (String?) -> Unit,
+    onStartCaptureButton: (RetroButton) -> Unit,
+    onCancelCaptureButton: () -> Unit,
+    onUnbindButton: (RetroButton) -> Unit,
+    onApplyPreset: (ControllerPreset) -> Unit,
+    onResetRemapScope: () -> Unit,
     onCycleSpeed: () -> Unit,
     onSelectSpeed: (EmulationSpeed) -> Unit,
     onToggleAudio: () -> Unit,
     onToggleHaptics: () -> Unit,
     onSelectVideoFilter: (VideoFilterOption) -> Unit,
     onToggleTouchControls: () -> Unit,
+    onToggleAnalogAsDpad: () -> Unit,
     onSwitchCore: () -> Unit,
     onViewportChange: (RectF) -> Unit,
     onResetGame: () -> Unit,
@@ -838,12 +1110,17 @@ private fun PlayerOverlay(
 
     LaunchedEffect(isLandscape, showTouchControls, firstFrameReady) {
         if (!firstFrameReady) return@LaunchedEffect
-        val targetViewport = if (!isLandscape && showTouchControls) {
-            // En vertical: área limpia bajo la barra superior y por encima del bloque completo de controles
-            val bottomFraction = if (profile.showAnalogStick) 0.51f else 0.56f
-            RectF(0f, 0.08f, 1f, bottomFraction)
-        } else {
-            RectF(0f, 0f, 1f, 1f)
+        val targetViewport = when {
+            !isLandscape && showTouchControls -> {
+                // En vertical con controles táctiles: área limpia bajo la barra superior y sobre los botones
+                val bottomFraction = if (profile.showAnalogStick) 0.51f else 0.56f
+                RectF(0f, 0.08f, 1f, bottomFraction)
+            }
+            !isLandscape -> {
+                // En vertical con mando físico (controles táctiles ocultos): aprovecha casi toda la pantalla bajo el título
+                RectF(0f, 0.08f, 1f, 0.98f)
+            }
+            else -> RectF(0f, 0f, 1f, 1f)
         }
         onViewportChange(targetViewport)
     }
@@ -1042,7 +1319,7 @@ private fun PlayerOverlay(
             )
         }
 
-        if (menuOpen) {
+        if (menuOpen && !remapPanelOpen) {
             InGameQuickMenu(
                 gameTitle = gameTitle,
                 activeCoreName = activeCoreName,
@@ -1052,6 +1329,7 @@ private fun PlayerOverlay(
                 hapticsEnabled = hapticsEnabled,
                 videoFilter = videoFilter,
                 showTouchControls = showTouchControls,
+                analogAsDpadEnabled = analogAsDpadEnabled,
                 physicalGamepadConnected = physicalGamepadConnected,
                 statusBanner = statusBanner,
                 slots = slots,
@@ -1062,11 +1340,42 @@ private fun PlayerOverlay(
                 onToggleHaptics = onToggleHaptics,
                 onSelectVideoFilter = onSelectVideoFilter,
                 onToggleTouchControls = onToggleTouchControls,
+                onToggleAnalogAsDpad = onToggleAnalogAsDpad,
+                onOpenRemapPanel = onOpenRemapPanel,
                 onSwitchCore = onSwitchCore,
                 onResetGame = onResetGame,
                 onSaveSlot = onSaveSlot,
                 onLoadSlot = onLoadSlot,
                 onExitGame = onExitGame
+            )
+        }
+
+        if (menuOpen && remapPanelOpen) {
+            val normalizedScope = normalizeConsoleScope(consoleId)
+            val consoleLabel = ControllerMappingHelper.REMAP_SCOPES
+                .firstOrNull { it.id == normalizedScope }
+                ?.label
+                ?: consoleId.uppercase()
+            val scopes = buildList {
+                if (normalizedScope != null) {
+                    add(ConsoleRemapScope(normalizedScope, "Esta consola ($consoleLabel)"))
+                }
+                add(ConsoleRemapScope(null, "Global (todas)"))
+            }
+            ControllerRemapOverlay(
+                config = controllerMapping,
+                connectedGamepads = connectedGamepads,
+                scopes = scopes,
+                selectedScopeId = remapScopeId,
+                capturingButton = capturingButton,
+                statusMessage = remapStatusBanner,
+                onSelectScope = onSelectRemapScope,
+                onStartCapture = onStartCaptureButton,
+                onCancelCapture = onCancelCaptureButton,
+                onUnbindButton = onUnbindButton,
+                onApplyPreset = onApplyPreset,
+                onResetScope = onResetRemapScope,
+                onClose = onCloseRemapPanel
             )
         }
     }
@@ -1558,6 +1867,7 @@ private fun InGameQuickMenu(
     hapticsEnabled: Boolean,
     videoFilter: VideoFilterOption,
     showTouchControls: Boolean,
+    analogAsDpadEnabled: Boolean,
     physicalGamepadConnected: Boolean,
     statusBanner: String,
     slots: List<SaveStateSlotInfo>,
@@ -1568,6 +1878,8 @@ private fun InGameQuickMenu(
     onToggleHaptics: () -> Unit,
     onSelectVideoFilter: (VideoFilterOption) -> Unit,
     onToggleTouchControls: () -> Unit,
+    onToggleAnalogAsDpad: () -> Unit,
+    onOpenRemapPanel: () -> Unit,
     onSwitchCore: () -> Unit,
     onResetGame: () -> Unit,
     onSaveSlot: (Int) -> Unit,
@@ -1781,9 +2093,37 @@ private fun InGameQuickMenu(
                 }
                 if (physicalGamepadConnected) {
                     Text(
-                        "Mando físico detectado (puedes ocultar los botones táctiles con el botón Táctil OFF).",
+                        "Mando físico detectado: controles táctiles ocultos automáticamente (puedes reactivarlos con Táctil ON).",
                         color = NeonEmerald,
                         fontSize = 11.sp
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = onToggleAnalogAsDpad,
+                    modifier = Modifier.fillMaxWidth(),
+                    border = BorderStroke(1.dp, if (analogAsDpadEnabled) NeonEmerald.copy(alpha = 0.65f) else BorderSubtle)
+                ) {
+                    Text(
+                        if (analogAsDpadEnabled) "Análogos como cruceta: ON" else "Análogos como cruceta: OFF",
+                        color = if (analogAsDpadEnabled) NeonEmerald else TextSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = onOpenRemapPanel,
+                    modifier = Modifier.fillMaxWidth(),
+                    border = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.65f))
+                ) {
+                    Icon(Icons.Default.Gamepad, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        "Remapear botones de mando físico",
+                        color = NeonCyan,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
 

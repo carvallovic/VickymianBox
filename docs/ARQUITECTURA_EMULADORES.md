@@ -2,7 +2,7 @@
 
 Documento técnico de referencia en español para la integración de emuladores nativos en **VickymianBox** (prioridad inicial: **Android `arm64-v8a`**, seguido de **Windows x64**).
 
-> **Estado actual:** pre-lanzamiento **`v0.2.2`** (Android `arm64-v8a` completo con 13 cores Libretro, menú con pausa real, velocidades `1x`–`8x`, controles táctiles responsivos, gestor de BIOS, lanzador standalone y analítica anónima opcional).
+> **Estado actual:** pre-lanzamiento **`v0.2.3`** (Android `arm64-v8a` completo con 13 cores Libretro, mapeo posicional y remapeo de mandos físicos, análogos como cruceta, auto-ocultamiento táctil, menú con pausa real, velocidades `1x`–`8x`, gestor de BIOS, lanzador standalone y analítica anónima opcional).
 
 ---
 
@@ -38,12 +38,15 @@ Documento técnico de referencia en español para la integración de emuladores 
   - **Sega:** Master System / Game Gear / Mega Drive / Sega CD (`genesis_plus_gx`), Dreamcast (`flycast`).
   - **Sony:** PS1 (`pcsx_rearmed`), PSP (`ppsspp`).
   - **Arcade / Otros:** Neo Geo + CPS1/2/3 + Arcade (`fbneo` y core alternativo **`mame2003_plus`** con omisión automática de avisos legales/disclaimer), PC Engine (`mednafen_pce_fast`), Atari 2600 (`stella`).
-- **Controles táctiles y diseño responsivo (`v0.2.0`–`v0.2.2`):**
-  - Visibles por defecto al abrir cualquier juego (alternables desde el menú rápido).
-  - Adaptados dinámicamente según consola (incluyendo stick analógico sin solapamiento con `L`/`L2`/`R`/`R2` y botones `L`/`R` reubicados para no tapar marcadores en vertical).
-  - En **vertical**, la barra superior trunca nombres largos con puntos suspensivos (`...`) para mantener siempre accesibles los botones de velocidad (`⏩`) y menú (`☰`).
+- **Controles táctiles, mandos físicos y diseño responsivo (`v0.2.0`–`v0.2.3`):**
+  - Controles táctiles visibles por defecto sin mando físico, y **ocultación automática** al detectar un mando Bluetooth/USB conectado (reaparecen al desconectarlo y se pueden alternar manualmente con `Táctil ON / OFF`).
+  - **Mapeo posicional original (`ControllerMapping.kt`):** los mandos físicos (Xbox, PlayStation, Android HID) se mapean según la **posición física original de la consola** (Sur→Sur, Este→Este, Oeste→Oeste, Norte→Norte), no por el nombre impreso del botón, con soporte para gatillos analógicos `L2`/`R2`.
+  - **Sticks analógicos como cruceta:** en consolas de solo cruceta (SNES, NES, GBA, GB/GBC, NDS, Mega Drive, Master System, Game Gear, PC Engine, Atari 2600, Arcade/Neo Geo), ambos sticks analógicos actúan automáticamente como cruceta (con diagonales y zona muerta de `0.38`) combinados con el HAT; en consolas analógicas (PS1, PSP, N64, Dreamcast) se mantiene el análogo nativo con interruptor opcional en el menú rápido.
+  - **Remapeo interactivo global y por consola:** disponible tanto en *Ajustes → Mandos físicos y remapeo* como dentro del menú rápido en partida, con captura en vivo de botones/cruceta/gatillos, intercambio automático en conflictos, presets (*Posicional Xbox/PS* e *Invertir A↔B / X↔Y*) y atajos asignables para Menú y Avance rápido.
+  - Adaptados dinámicamente según consola (incluyendo stick analógico sin solapamiento con `L`/`L2`/`R`/`R2`, etiquetas fieles en N64/Dreamcast y botones `L`/`R` reubicados para no tapar marcadores en vertical).
+  - En **vertical**, la barra superior trunca nombres largos con puntos suspensivos (`...`) para mantener siempre accesibles los botones de velocidad (`⏩`) y menú (`☰`), y al ocultarse los controles táctiles el video se expande a casi toda la pantalla.
   - En **horizontal**, la barra de título se oculta por completo y `⏩`/`☰` se ubican en los márgenes laterales (debajo de `L`/`R`) para dejar libre todo el área de video del juego.
-  - Vibración háptica y ocultación automática al detectar mando Bluetooth/USB.
+  - Vibración háptica configurable desde el menú rápido.
 - **Menú rápido en partida con pausa real y avance rápido (`v0.2.2`):**
   - Al abrir el menú `☰`, la emulación y el audio se pausan de inmediato (`frameSpeed = 0`, `audioEnabled = false`) manteniendo activo el hilo OpenGL para guardar estados, capturar miniaturas y reiniciar sin bloqueos; al cerrar el menú la partida se reanuda al instante.
   - Selector de velocidad rápida **`1x` · `2x` · `3x` · `4x` · `8x`** en el menú rápido y ciclando desde el botón flotante `⏩`.
@@ -65,10 +68,10 @@ Documento técnico de referencia en español para la integración de emuladores 
 
 ---
 
-## 4. Hitos e historial de pre-lanzamientos (Estado `v0.2.2`)
+## 4. Hitos e historial de pre-lanzamientos (Estado `v0.2.3`)
 
 1. **Hito 1 (Android — Base de ejecución) ✅ Completado (`v0.1.0`):** `config/systems-runtime.json`, almacenamiento modular (`roms/`, `bios/`, `saves/`, `states/`, `logs/`), biblioteca local (`▶ Jugar` + pestaña **Mis juegos**), filtro `arm64-v8a` y extractor automático `.zip`/`.7z` con caché temporal LRU para SAF y protección Zip Slip.
-2. **Hito 2 (Android — Motor Libretro nativo) ✅ Completado (`v0.1.0` → `v0.2.2`):** integración de `LibretroDroid 0.14.0`, `PlayerActivity` con `viewport` dinámico vertical/horizontal, 13 cores `arm64-v8a` (incluyendo `mame2003_plus`), cambio de core en partida, controles táctiles visibles por defecto con layout sin solapamientos, pausa real en menú, velocidades `1x`–`8x`, guardado automático `.srm` y 4 slots de *save states* con miniatura.
+2. **Hito 2 (Android — Motor Libretro nativo) ✅ Completado (`v0.1.0` → `v0.2.3`):** integración de `LibretroDroid 0.14.0`, `PlayerActivity` con `viewport` dinámico vertical/horizontal, 13 cores `arm64-v8a` (incluyendo `mame2003_plus`), cambio de core en partida, mapeo posicional y remapeo global/por consola de mandos físicos, sticks analógicos como cruceta en consolas de cruceta, auto-ocultamiento táctil al conectar mando, pausa real en menú, velocidades `1x`–`8x`, guardado automático `.srm` y 4 slots de *save states* con miniatura.
 3. **Hito 3 (Android — BIOS + Standalone + Analítica) ✅ Completado (`v0.1.0` → `v0.2.2`):** gestor y validador MD5 de BIOS en Ajustes con importación SAF hacia `bios/<consola>/`, lanzador por `Intent` para consolas pesadas y analítica anónima opcional en Cloudflare Workers + D1 ([ANALITICA_ANONIMA.md](ANALITICA_ANONIMA.md)).
 4. **Hito 4 (Windows — Emuladores) 🚧 Backend completado (UI pendiente):** portados el registro compartido `systems-runtime.json`, biblioteca local, validador BIOS, `LibretroRunner` (`*_libretro.dll`) y gestor portable `.exe` con verificación **SHA-256** (`src/emulator-runtime.cjs`, `src/libretro-runner.cjs`, `src/standalone-emulator-manager.cjs` + IPC). Pendiente conectar las vistas **Mis juegos**, **`▶ Jugar`** y el gestor de BIOS en `src/renderer.js` / `index.html`.
 
@@ -77,3 +80,4 @@ Documento técnico de referencia en español para la integración de emuladores 
 - **`v0.2.0`:** inclusión del core `mame2003_plus` (13 cores en total), cambio rápido de core en partida y reubicación de botones `L`/`R` en vertical.
 - **`v0.2.1`:** corrección de solapamiento de controles en consolas con stick analógico (N64/PS1/PSP/DC) y cierre seguro al cambiar de core a MAME 2003+ con omisión de avisos.
 - **`v0.2.2`:** controles táctiles visibles por defecto, truncado de títulos largos en vertical, vista horizontal despejada, pausa real al abrir el menú, selector de velocidad rápida **`1x` · `2x` · `3x` · `4x` · `8x`** y telemetría anónima Cloudflare Workers + D1 con interruptor en Ajustes.
+- **`v0.2.3`:** mapeo de mandos físicos por posición original de la consola (con soporte de gatillos analógicos), pantalla de remapeo interactivo global y por consola en Ajustes y en partida, auto-ocultamiento de controles táctiles al conectar mando físico y uso automático de sticks analógicos como cruceta en juegos de solo cruceta.

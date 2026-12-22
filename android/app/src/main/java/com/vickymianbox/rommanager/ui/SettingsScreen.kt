@@ -59,6 +59,8 @@ fun SettingsScreen(
     onScanLocalLibrary: () -> Unit,
     onClearRomCache: () -> Unit,
     onOpenBiosManager: () -> Unit,
+    onOpenControllerRemap: () -> Unit,
+    onResetAllControllerMappings: () -> Unit,
     onToggleAnalytics: (Boolean) -> Unit,
     onSaveArchive: (String, String, (Result<Unit>) -> Unit) -> Unit,
     onClearArchive: () -> Unit,
@@ -141,6 +143,29 @@ fun SettingsScreen(
             description = "Verifica hash MD5 e importa archivos BIOS hacia bios/<consola>/ para PS1, Sega CD, FDS, Neo Geo, PC Engine CD, Dreamcast y PS2.",
             primaryLabel = "Gestionar BIOS",
             onPrimary = onOpenBiosManager
+        )
+
+        val customProfilesCount = state.controllerMapping.consoleOverrides.size +
+            if (state.controllerMapping.globalBindings.isNotEmpty()) 1 else 0
+        val gamepadSubtitle = buildString {
+            if (state.connectedGamepads.isNotEmpty()) {
+                append("Conectado: ${state.connectedGamepads.joinToString(", ") { it.name }}")
+            } else {
+                append("Sin mando conectado · Mapeo posicional original activo")
+            }
+            if (customProfilesCount > 0) {
+                append(" · $customProfilesCount perfil(es) personalizado(s)")
+            }
+        }
+        SettingsCard(
+            title = "Mandos físicos y remapeo",
+            subtitle = gamepadSubtitle,
+            subtitleColor = if (state.connectedGamepads.isNotEmpty()) NeonEmerald else NeonCyan,
+            description = "Mapea los botones según su posición física en la consola original (no por el nombre impreso en mandos Xbox/PS). Permite remapear cualquier botón globalmente o por consola.",
+            primaryLabel = "Remapear mando",
+            onPrimary = onOpenControllerRemap,
+            secondaryLabel = if (customProfilesCount > 0) "Restablecer todo" else null,
+            onSecondary = onResetAllControllerMappings
         )
 
         Surface(

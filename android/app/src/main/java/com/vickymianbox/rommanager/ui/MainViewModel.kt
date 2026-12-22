@@ -19,10 +19,15 @@ import com.vickymianbox.rommanager.data.ScreenScraperCredentials
 import com.vickymianbox.rommanager.emulator.AndroidEngineType
 import com.vickymianbox.rommanager.emulator.BiosManager
 import com.vickymianbox.rommanager.emulator.BiosRequirement
+import com.vickymianbox.rommanager.emulator.ConnectedGamepadInfo
 import com.vickymianbox.rommanager.emulator.ConsoleBiosSummary
+import com.vickymianbox.rommanager.emulator.ControllerMappingConfig
+import com.vickymianbox.rommanager.emulator.ControllerMappingHelper
+import com.vickymianbox.rommanager.emulator.ControllerPreset
 import com.vickymianbox.rommanager.emulator.LocalLibraryIndex
 import com.vickymianbox.rommanager.emulator.LocalRomEntry
 import com.vickymianbox.rommanager.emulator.ResolvedSystemRuntime
+import com.vickymianbox.rommanager.emulator.RetroButton
 import com.vickymianbox.rommanager.emulator.RomLaunchPlan
 import com.vickymianbox.rommanager.emulator.RomPreparationStage
 import com.vickymianbox.rommanager.emulator.StandaloneEmulatorLauncher
@@ -159,6 +164,12 @@ data class MainUiState(
     val romCacheSizeBytes: Long = 0L,
     val biosSummaries: List<ConsoleBiosSummary> = emptyList(),
     val showBiosDialog: Boolean = false,
+    val connectedGamepads: List<ConnectedGamepadInfo> = emptyList(),
+    val controllerMapping: ControllerMappingConfig = ControllerMappingConfig(),
+    val showControllerRemap: Boolean = false,
+    val controllerRemapScopeId: String? = null,
+    val capturingGamepadButton: RetroButton? = null,
+    val controllerRemapStatus: String = "",
     val analyticsEnabled: Boolean = true,
     val settingsBusy: Boolean = false,
     val update: UpdateUiState = UpdateUiState()
@@ -313,6 +324,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 localRomsFolderConfigured = !localRomsUri.isNullOrBlank(),
                 romCacheSizeBytes = romExtractor.getCacheSizeBytes(),
                 biosSummaries = BiosManager.listAllBiosStatuses(runtimeRegistry, storageLayout),
+                connectedGamepads = ControllerMappingHelper.listConnectedGamepads(),
+                controllerMapping = prefs.getControllerMappingConfig(),
                 analyticsEnabled = prefs.isAnalyticsEnabled()
             )
         }
@@ -1084,6 +1097,148 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (enabled) "Estadísticas anónimas activadas."
             else "Estadísticas anónimas desactivadas."
         )
+    }
+
+    fun refreshConnectedGamepads() {
+        _uiState.update {
+            it.copy(
+                connectedGamepads = ControllerMappingHelper.listConnectedGamepads(),
+                controllerMapping = prefs.getControllerMappingConfig()
+            )
+        }
+    }
+
+    fun openControllerRemap() {
+        _uiState.update {
+            it.copy(
+                connectedGamepads = ControllerMappingHelper.listConnectedGamepads(),
+                controllerMapping = prefs.getControllerMappingConfig(),
+                showControllerRemap = true,
+                capturingGamepadButton = null,
+                controllerRemapStatus = ""
+            )
+        }
+    }
+
+    fun dismissControllerRemap() {
+        _uiState.update {
+            it.copy(
+                showControllerRemap = false,
+                capturingGamepadButton = null,
+                controllerRemapStatus = ""
+            )
+        }
+    }
+
+    fun selectControllerRemapScope(scopeId: String?) {
+        _uiState.update {
+            it.copy(
+                controllerRemapScopeId = scopeId,
+                capturingGamepadButton = null,
+                controllerRemapStatus = ""
+            )
+        }
+    }
+
+    fun startCapturingGamepadButton(button: RetroButton) {
+        _uiState.update {
+            it.copy(
+                capturingGamepadButton = button,
+                controllerRemapStatus = ""
+            )
+        }
+    }
+
+    fun cancelCapturingGamepadButton() {
+        _uiState.update {
+            it.copy(
+                capturingGamepadButton = null,
+                controllerRemapStatus = "Captura cancelada."
+            )
+        }
+    }
+
+    fun isCapturingGamepadButton(): Boolean {
+        val st = _uiState.value
+        return st.showControllerRemap && st.capturingGamepadButton != null
+    }
+
+    fun onPhysicalGamepadKeyCaptured(physicalKeyCode: Int) {
+        val st = _uiState.value
+        val target = st.capturingGamepadButton ?: return
+        val updated = st.controllerMapping.rebind(st.controllerRemapScopeId, target, physicalKeyCode)
+        prefs.saveControllerMappingConfig(updated)
+        val (btnLabel, _) = target.labelForConsole(st.controllerRemapScopeId)
+        val keyLabel = ControllerMappingHelper.formatPhysicalKeyLabel(physicalKeyCode)
+        analytics.track(
+            event = AnalyticsClient.EVENT_FEATURE_USED,
+            consoleId = st.controllerRemapScopeId.orEmpty(),
+            detail = "gamepad_remap"
+        )
+        _uiState.update {
+            it.copy(
+                controllerMapping = updated,
+                capturingGamepadButton = null,
+                controllerRemapStatus = "$btnLabel → $keyLabel"
+            )
+        }
+    }
+
+    fun unbindGamepadButton(button: RetroButton) {
+        val st = _uiState.value
+        val updated = st.controllerMapping.unbind(st.controllerRemapScopeId, button)
+        prefs.saveControllerMappingConfig(updated)
+        val (btnLabel, _) = button.labelForConsole(st.controllerRemapScopeId)
+        _uiState.update {
+            it.copy(
+                controllerMapping = updated,
+                capturingGamepadButton = null,
+                controllerRemapStatus = "$btnLabel quedó sin asignar."
+            )
+        }
+    }
+
+    fun applyControllerPreset(preset: ControllerPreset) {
+        val st = _uiState.value
+        val updated = st.controllerMapping.applyPreset(st.controllerRemapScopeId, preset)
+        prefs.saveControllerMappingConfig(updated)
+        _uiState.update {
+            it.copy(
+                controllerMapping = updated,
+                capturingGamepadButton = null,
+                controllerRemapStatus = "Ajuste aplicado: ${preset.label}"
+            )
+        }
+    }
+
+    fun resetCurrentControllerScope() {
+        val st = _uiState.value
+        val updated = st.controllerMapping.resetScope(st.controllerRemapScopeId)
+        prefs.saveControllerMappingConfig(updated)
+        _uiState.update {
+            it.copy(
+                controllerMapping = updated,
+                capturingGamepadButton = null,
+                controllerRemapStatus = if (st.controllerRemapScopeId == null) {
+                    "Perfil Global restablecido a posición original."
+                } else {
+                    "Consola restablecida para heredar el perfil Global."
+                }
+            )
+        }
+    }
+
+    fun resetAllControllerMappings() {
+        val updated = ControllerMappingConfig()
+        prefs.saveControllerMappingConfig(updated)
+        _uiState.update {
+            it.copy(
+                controllerMapping = updated,
+                capturingGamepadButton = null,
+                controllerRemapStatus = "Todos los perfiles fueron restablecidos a posición original."
+            )
+        }
+        _messages.tryEmit("Mapeo de mandos restablecido a posición original.")
     }
 
     fun saveTheGamesDbApiKey(apiKey: String) {

@@ -103,13 +103,32 @@ object GamepadLayoutFactory {
                 )
             }
 
-            "n64", "dreamcast" -> {
+            "n64" -> {
                 GamepadLayoutProfile(
                     consoleId = consoleId,
                     showXYButtons = true,
                     showShoulders = true,
                     showL2R2 = true,
-                    showAnalogStick = true
+                    showAnalogStick = true,
+                    topButton = TouchButtonSpec("C←", KeyEvent.KEYCODE_BUTTON_X),
+                    leftButton = TouchButtonSpec("B", KeyEvent.KEYCODE_BUTTON_Y),
+                    bottomButton = TouchButtonSpec("A", KeyEvent.KEYCODE_BUTTON_B),
+                    rightButton = TouchButtonSpec("C↓", KeyEvent.KEYCODE_BUTTON_A)
+                )
+            }
+
+            "dreamcast", "naomi" -> {
+                GamepadLayoutProfile(
+                    consoleId = consoleId,
+                    showXYButtons = true,
+                    showShoulders = true,
+                    showL2R2 = true,
+                    showAnalogStick = true,
+                    showSelect = false,
+                    topButton = TouchButtonSpec("Y", KeyEvent.KEYCODE_BUTTON_X),
+                    leftButton = TouchButtonSpec("X", KeyEvent.KEYCODE_BUTTON_Y),
+                    bottomButton = TouchButtonSpec("A", KeyEvent.KEYCODE_BUTTON_B),
+                    rightButton = TouchButtonSpec("B", KeyEvent.KEYCODE_BUTTON_A)
                 )
             }
 

@@ -2,12 +2,19 @@ package com.vickymianbox.rommanager
 
 import android.Manifest
 import android.app.DownloadManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.hardware.input.InputManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.DocumentsContract
+import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.MotionEvent
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -16,6 +23,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.core.content.ContextCompat
 import com.vickymianbox.rommanager.data.DownloadRecord
+import com.vickymianbox.rommanager.emulator.ControllerMappingHelper
 import com.vickymianbox.rommanager.emulator.RomLaunchPlan
 import com.vickymianbox.rommanager.player.PlayerActivity
 import com.vickymianbox.rommanager.ui.MainViewModel
@@ -23,8 +31,10 @@ import com.vickymianbox.rommanager.ui.VickymianBoxApp
 import com.vickymianbox.rommanager.ui.theme.VickymianBoxTheme
 import com.vickymianbox.rommanager.update.UpdateRepository
 
-class MainActivity : ComponentActivity() {
+class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
     private val viewModel: MainViewModel by viewModels()
+    private var inputManager: InputManager? = null
+    private var lastCapturedGamepadKey: Int = 0
 
     private val folderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
@@ -62,6 +72,9 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         requestNotificationPermissionIfNeeded()
 
+        inputManager = getSystemService(Context.INPUT_SERVICE) as? InputManager
+        inputManager?.registerInputDeviceListener(this, Handler(Looper.getMainLooper()))
+
         setContent {
             VickymianBoxTheme {
                 VickymianBoxApp(
@@ -77,6 +90,84 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        viewModel.refreshConnectedGamepads()
+    }
+
+    override fun onDestroy() {
+        inputManager?.unregisterInputDeviceListener(this)
+        super.onDestroy()
+    }
+
+    override fun onInputDeviceAdded(deviceId: Int) {
+        viewModel.refreshConnectedGamepads()
+    }
+
+    override fun onInputDeviceRemoved(deviceId: Int) {
+        viewModel.refreshConnectedGamepads()
+    }
+
+    override fun onInputDeviceChanged(deviceId: Int) {
+        viewModel.refreshConnectedGamepads()
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (viewModel.isCapturingGamepadButton()) {
+            if (event.keyCode == KeyEvent.KEYCODE_BACK) {
+                if (event.action == KeyEvent.ACTION_UP) {
+                    viewModel.cancelCapturingGamepadButton()
+                }
+                return true
+            }
+            if (ControllerMappingHelper.isCapturablePhysicalKey(event.keyCode)) {
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                    lastCapturedGamepadKey = event.keyCode
+                    viewModel.onPhysicalGamepadKeyCaptured(event.keyCode)
+                }
+                return true
+            }
+        }
+        if (lastCapturedGamepadKey != 0 && event.keyCode == lastCapturedGamepadKey) {
+            if (event.action == KeyEvent.ACTION_UP) {
+                lastCapturedGamepadKey = 0
+            }
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        if (viewModel.isCapturingGamepadButton() &&
+            (event.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+        ) {
+            val l2 = maxOf(
+                event.getAxisValue(MotionEvent.AXIS_LTRIGGER),
+                event.getAxisValue(MotionEvent.AXIS_BRAKE)
+            )
+            val r2 = maxOf(
+                event.getAxisValue(MotionEvent.AXIS_RTRIGGER),
+                event.getAxisValue(MotionEvent.AXIS_GAS)
+            )
+            val hatX = event.getAxisValue(MotionEvent.AXIS_HAT_X)
+            val hatY = event.getAxisValue(MotionEvent.AXIS_HAT_Y)
+            val synthesized = when {
+                l2 >= 0.6f -> KeyEvent.KEYCODE_BUTTON_L2
+                r2 >= 0.6f -> KeyEvent.KEYCODE_BUTTON_R2
+                hatY <= -0.6f -> KeyEvent.KEYCODE_DPAD_UP
+                hatY >= 0.6f -> KeyEvent.KEYCODE_DPAD_DOWN
+                hatX <= -0.6f -> KeyEvent.KEYCODE_DPAD_LEFT
+                hatX >= 0.6f -> KeyEvent.KEYCODE_DPAD_RIGHT
+                else -> 0
+            }
+            if (synthesized != 0) {
+                viewModel.onPhysicalGamepadKeyCaptured(synthesized)
+            }
+            return true
+        }
+        return super.dispatchGenericMotionEvent(event)
     }
 
     private fun launchLibretroPlayer(plan: RomLaunchPlan) {

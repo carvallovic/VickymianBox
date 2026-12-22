@@ -95,7 +95,7 @@ class LocalLibraryRepositoryTest {
         val cacheDir = tempFolder.newFolder("cache2")
         val indexFile = File(dataDir, "local-library/index.json")
         val layout = VickymianStorageLayout(dataDir, cacheDir, registry.storageConfig)
-        val extractor = RomExtractor(layout.romExtractCacheDir)
+        val extractor = RomExtractor(layout.romExtractCacheDir, persistentExtractRootDir = layout.extractedRomsRootDir)
         val repo = LocalLibraryRepository(null, indexFile, registry, layout, extractor)
 
         // Crear un ROM .zip de FDS (que requiere disksys.rom) y un .txt que debe ignorarse
@@ -122,5 +122,19 @@ class LocalLibraryRepositoryTest {
         assertTrue(plan.statesDir.exists())
         assertEquals(1, plan.missingRequiredBios.size)
         assertEquals("disksys.rom", plan.missingRequiredBios.first().requirement.filename)
+
+        // Debe persistir la ruta extraída y en la 2.ª ejecución abrir directo sin volver a descomprimir
+        val updatedEntry = repo.entries.value.single()
+        assertTrue(updatedEntry.hasReadyExtractedRom())
+        val extractedDir = File(updatedEntry.extractedDirPath!!)
+        assertTrue(extractedDir.exists())
+
+        val secondPlan = repo.prepareRomForLaunch(updatedEntry)
+        assertTrue("La segunda ejecución debe usar la ruta ya descomprimida al instante", secondPlan.prepared.cacheHit)
+        assertEquals(plan.prepared.romFile.absolutePath, secondPlan.prepared.romFile.absolutePath)
+
+        // Al quitar el juego de Mis juegos se limpia también su carpeta descomprimida persistente
+        repo.removeEntry(updatedEntry.id)
+        assertTrue("Quitar el juego debe liberar su carpeta descomprimida", !extractedDir.exists())
     }
 }

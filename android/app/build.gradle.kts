@@ -150,9 +150,10 @@ dependencies {
     // Motor Libretro nativo parcheado localmente (aislamiento de estado OpenGL ES 3.0 para Flycast/Citra)
     implementation(project(":libretrodroid"))
 
-    // Extractor .zip / .7z puro en JVM (LZMA/LZMA2 vía XZ) sin añadir librerías nativas extra
+    // Extractor .zip / .7z puro en JVM (LZMA/LZMA2 vía XZ) y .rar (RAR4/RAR5) nativo vía libarchive
     implementation("org.apache.commons:commons-compress:1.27.1")
     implementation("org.tukaani:xz:1.10")
+    implementation("me.zhanghai.android.libarchive:library:1.1.6")
 
     // BitTorrent nativo (libtorrent C++) exclusivamente para arm64-v8a (y x86_64 solo si includeX86ForEmulator=true)
     implementation("org.libtorrent4j:libtorrent4j:2.1.0-38")

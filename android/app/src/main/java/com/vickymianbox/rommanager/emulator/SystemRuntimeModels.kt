@@ -48,7 +48,7 @@ data class SystemRuntimeSpec(
     val storageFolder: String = "",
     val extensions: List<String> = emptyList(),
     val extractArchives: Boolean = true,
-    val archiveExtensions: List<String> = listOf(".zip", ".7z"),
+    val archiveExtensions: List<String> = listOf(".zip", ".7z", ".rar"),
     val android: AndroidRuntimeSpec = AndroidRuntimeSpec(),
     val windows: WindowsRuntimeSpec = WindowsRuntimeSpec(),
     val bios: List<BiosRequirement> = emptyList()

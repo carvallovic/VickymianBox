@@ -1,6 +1,6 @@
 {
   "name": "vickymianbox",
-  "version": "0.2.19",
+  "version": "0.2.20",
   "description": "VickymianBox — Biblioteca, descarga y ejecución de juegos con emuladores nativos para Windows y Android",
   "private": true,
   "main": "src/main.cjs",

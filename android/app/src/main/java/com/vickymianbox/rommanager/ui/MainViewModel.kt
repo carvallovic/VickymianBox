@@ -730,11 +730,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearRomExtractCache() {
         viewModelScope.launch {
-            val freed = withContext(Dispatchers.IO) { romExtractor.clearCache() }
+            val freed = withContext(Dispatchers.IO) {
+                val bytes = romExtractor.clearCache()
+                localLibrary.clearAllExtractedRomPaths()
+                bytes
+            }
             _uiState.update { it.copy(romCacheSizeBytes = romExtractor.getCacheSizeBytes()) }
             _messages.tryEmit(
-                if (freed > 0L) "Caché liberada (${formatBytesEs(freed)})."
-                else "La caché temporal ya estaba vacía."
+                if (freed > 0L) "Archivos descomprimidos y caché liberados (${formatBytesEs(freed)})."
+                else "No había archivos descomprimidos ni caché temporal."
             )
         }
     }

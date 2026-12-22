@@ -240,4 +240,66 @@ class RomExtractorTest {
             assertTrue(e.message.orEmpty().contains("HTML", ignoreCase = true))
         }
     }
+
+    @Test
+    fun extractsZipAndRarOnceIntoPersistentStorageWithoutLruEviction() = runTest {
+        val registry = loadRegistry()
+        val snes = registry.resolve("snes")!!
+        val cacheDir = tempFolder.newFolder("tempCache")
+        val persistentDir = tempFolder.newFolder("persistentExtracted")
+
+        var rarExtractCalls = 0
+        val fakeRarExtractor = RarArchiveExtractor { _, destDir, _, _, _, _, _, _ ->
+            rarExtractCalls++
+            val out = File(destDir, "Super Metroid (USA).sfc")
+            out.writeBytes(ByteArray(5000) { 0x7A })
+            listOf(out)
+        }
+
+        // Límite LRU diminuto (4000 bytes) que borraría en cacheDir, pero NUNCA debe borrar persistentDir
+        val extractor = RomExtractor(
+            cacheRootDir = cacheDir,
+            maxCacheBytes = 4000L,
+            persistentExtractRootDir = persistentDir,
+            rarExtractor = fakeRarExtractor
+        )
+
+        val zip1 = tempFolder.newFile("game1.zip")
+        ZipOutputStream(FileOutputStream(zip1)).use { zos ->
+            zos.putNextEntry(ZipEntry("Game 1.sfc"))
+            zos.write(ByteArray(5000) { 0x11 })
+            zos.closeEntry()
+        }
+
+        val rar2 = tempFolder.newFile("metroid.rar").apply {
+            // Firma RAR5: Rar!\x1A\x07\x01\x00
+            writeBytes(byteArrayOf(0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x01, 0x00, 0x00, 0x00))
+        }
+
+        val firstZip = extractor.prepareRom(RomSourceInput.LocalFile(zip1), "snes", snes)
+        assertTrue(firstZip.extractedFromArchive)
+        assertFalse(firstZip.cacheHit)
+        assertTrue(firstZip.romFile.canonicalPath.startsWith(persistentDir.canonicalPath))
+
+        val firstRar = extractor.prepareRom(RomSourceInput.LocalFile(rar2), "snes", snes)
+        assertTrue(firstRar.extractedFromArchive)
+        assertFalse(firstRar.cacheHit)
+        assertEquals(1, rarExtractCalls)
+        assertEquals("Super Metroid (USA).sfc", firstRar.romFile.name)
+        assertTrue(firstRar.romFile.canonicalPath.startsWith(persistentDir.canonicalPath))
+
+        // Ambos juegos deben seguir descomprimidos y listos sin haber sido purgados por LRU
+        assertTrue("El primer ZIP persistente no debe ser purgado por LRU", firstZip.romFile.exists())
+        assertTrue("El RAR persistente no debe ser purgado por LRU", firstRar.romFile.exists())
+
+        // Segunda ejecución de ambos: 100% instantánea (cacheHit = true) y sin volver a descomprimir RAR
+        val secondZip = extractor.prepareRom(RomSourceInput.LocalFile(zip1), "snes", snes)
+        assertTrue(secondZip.cacheHit)
+        assertEquals(firstZip.romFile.absolutePath, secondZip.romFile.absolutePath)
+
+        val secondRar = extractor.prepareRom(RomSourceInput.LocalFile(rar2), "snes", snes)
+        assertTrue(secondRar.cacheHit)
+        assertEquals(1, rarExtractCalls)
+        assertEquals(firstRar.romFile.absolutePath, secondRar.romFile.absolutePath)
+    }
 }

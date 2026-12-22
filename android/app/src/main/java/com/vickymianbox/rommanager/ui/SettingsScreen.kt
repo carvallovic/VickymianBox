@@ -150,12 +150,22 @@ fun SettingsScreen(
             onSecondary = if (state.localRomsFolderConfigured) onResetLocalRomsFolder else onPickLocalRomsFolder
         )
 
+        val extractedReadyCount = state.localRoms.count { it.hasReadyExtractedRom() }
         SettingsCard(
-            title = "Caché temporal (.zip / .7z y microSD)",
-            subtitle = if (state.romCacheSizeBytes > 0L) "Uso actual: ${formatBytesEs(state.romCacheSizeBytes)}" else "Caché vacía",
-            subtitleColor = NeonCyan,
-            description = "Descomprime automáticamente ROMs .zip/.7z y prepara archivos de microSD (SAF) en ruta local directa para LibretroDroid (gestión LRU hasta 2 GB).",
-            primaryLabel = "Limpiar caché",
+            title = "ROMs descomprimidos y caché (.zip / .7z / .rar)",
+            subtitle = if (state.romCacheSizeBytes > 0L) {
+                buildString {
+                    append("Uso actual: ${formatBytesEs(state.romCacheSizeBytes)}")
+                    if (extractedReadyCount > 0) {
+                        append(" · $extractedReadyCount ${if (extractedReadyCount == 1) "juego listo" else "juegos listos"}")
+                    }
+                }
+            } else {
+                "Sin archivos descomprimidos ni caché"
+            },
+            subtitleColor = if (extractedReadyCount > 0) NeonEmerald else NeonCyan,
+            description = "Los juegos en .zip, .7z y .rar se descomprimen una sola vez en almacenamiento permanente para arrancar al instante en siguientes ejecuciones. Usa este botón solo si quieres liberar espacio.",
+            primaryLabel = "Limpiar descomprimidos y caché",
             onPrimary = onClearRomCache
         )
 

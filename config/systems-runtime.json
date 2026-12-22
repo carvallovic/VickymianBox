@@ -14,7 +14,7 @@
       "storageFolder": "nes",
       "extensions": [".nes", ".unf", ".unif"],
       "extractArchives": true,
-      "archiveExtensions": [".zip", ".7z"],
+      "archiveExtensions": [".zip", ".7z", ".rar"],
       "android": {
         "engine": "libretro",
         "core": "fceumm",
@@ -33,7 +33,7 @@
       "storageFolder": "fds",
       "extensions": [".fds"],
       "extractArchives": true,
-      "archiveExtensions": [".zip", ".7z"],
+      "archiveExtensions": [".zip", ".7z", ".rar"],
       "android": {
         "engine": "libretro",
         "core": "fceumm",
@@ -59,7 +59,7 @@
       "storageFolder": "snes",
       "extensions": [".sfc", ".smc", ".swc", ".fig", ".bs", ".st"],
       "extractArchives": true,
-      "archiveExtensions": [".zip", ".7z"],
+      "archiveExtensions": [".zip", ".7z", ".rar"],
       "android": {
         "engine": "libretro",
         "core": "snes9x",
@@ -78,7 +78,7 @@
       "storageFolder": "gb",
       "extensions": [".gb"],
       "extractArchives": true,
-      "archiveExtensions": [".zip", ".7z"],
+      "archiveExtensions": [".zip", ".7z", ".rar"],
       "android": {
         "engine": "libretro",
         "core": "mgba",
@@ -104,7 +104,7 @@
       "storageFolder": "gbc",
       "extensions": [".gbc", ".gb"],
       "extractArchives": true,
-      "archiveExtensions": [".zip", ".7z"],
+      "archiveExtensions": [".zip", ".7z", ".rar"],
       "android": {
         "engine": "libretro",
         "core": "mgba",
@@ -130,7 +130,7 @@
       "storageFolder": "gba",
       "extensions": [".gba"],
       "extractArchives": true,
-      "archiveExtensions": [".zip", ".7z"],
+      "archiveExtensions": [".zip", ".7z", ".rar"],
       "android": {
         "engine": "libretro",
         "core": "mgba",
@@ -156,7 +156,7 @@
       "storageFolder": "n64",
       "extensions": [".z64", ".n64", ".v64", ".ndd"],
       "extractArchives": true,
-      "archiveExtensions": [".zip", ".7z"],
+      "archiveExtensions": [".zip", ".7z", ".rar"],
       "android": {
         "engine": "libretro",
         "core": "mupen64plus_next_gles3",
@@ -175,7 +175,7 @@
       "storageFolder": "nds",
       "extensions": [".nds", ".dsi"],
       "extractArchives": true,
-      "archiveExtensions": [".zip", ".7z"],
+      "archiveExtensions": [".zip", ".7z", ".rar"],
       "android": {
         "engine": "libretro",
         "core": "melonds",
@@ -213,7 +213,7 @@
       "storageFolder": "mastersystem",
       "extensions": [".sms", ".sg"],
       "extractArchives": true,
-      "archiveExtensions": [".zip", ".7z"],
+      "archiveExtensions": [".zip", ".7z", ".rar"],
       "android": {
         "engine": "libretro",
         "core": "genesis_plus_gx",
@@ -232,7 +232,7 @@
       "storageFolder": "sg1000",
       "extensions": [".sg", ".sc"],
       "extractArchives": true,
-      "archiveExtensions": [".zip", ".7z"],
+      "archiveExtensions": [".zip", ".7z", ".rar"],
       "android": {
         "engine": "libretro",
         "core": "genesis_plus_gx",
@@ -251,7 +251,7 @@
       "storageFolder": "gamegear",
       "extensions": [".gg"],
       "extractArchives": true,
-      "archiveExtensions": [".zip", ".7z"],
+      "archiveExtensions": [".zip", ".7z", ".rar"],
       "android": {
         "engine": "libretro",
         "core": "genesis_plus_gx",
@@ -270,7 +270,7 @@
       "storageFolder": "megadrive",
       "extensions": [".md", ".gen", ".smd", ".bin"],
       "extractArchives": true,
-      "archiveExtensions": [".zip", ".7z"],
+      "archiveExtensions": [".zip", ".7z", ".rar"],
       "android": {
         "engine": "libretro",
         "core": "genesis_plus_gx",
@@ -289,7 +289,7 @@
       "storageFolder": "megacd",
       "extensions": [".chd", ".m3u", ".cue", ".iso", ".bin"],
       "extractArchives": true,
-      "archiveExtensions": [".zip", ".7z"],
+      "archiveExtensions": [".zip", ".7z", ".rar"],
       "android": {
         "engine": "libretro",
         "core": "genesis_plus_gx",
@@ -327,7 +327,7 @@
       "storageFolder": "sega32x",
       "extensions": [".32x", ".md", ".bin"],
       "extractArchives": true,
-      "archiveExtensions": [".zip", ".7z"],
+      "archiveExtensions": [".zip", ".7z", ".rar"],
       "android": {
         "engine": "libretro",
         "core": "picodrive",
@@ -346,7 +346,7 @@
       "storageFolder": "dreamcast",
       "extensions": [".chd", ".gdi", ".cdi", ".m3u", ".cue"],
       "extractArchives": true,
-      "archiveExtensions": [".zip", ".7z"],
+      "archiveExtensions": [".zip", ".7z", ".rar"],
       "android": {
         "engine": "libretro",
         "core": "flycast",
@@ -430,7 +430,7 @@
       "storageFolder": "psx",
       "extensions": [".chd", ".pbp", ".m3u", ".cue", ".bin", ".img", ".iso"],
       "extractArchives": true,
-      "archiveExtensions": [".zip", ".7z"],
+      "archiveExtensions": [".zip", ".7z", ".rar"],
       "android": {
         "engine": "libretro",
         "core": "pcsx_rearmed",
@@ -469,7 +469,7 @@
       "storageFolder": "psp",
       "extensions": [".iso", ".cso", ".pbp", ".chd"],
       "extractArchives": true,
-      "archiveExtensions": [".zip", ".7z"],
+      "archiveExtensions": [".zip", ".7z", ".rar"],
       "android": {
         "engine": "libretro",
         "core": "ppsspp",
@@ -613,7 +613,7 @@
       "storageFolder": "pcengine",
       "extensions": [".pce", ".sgx"],
       "extractArchives": true,
-      "archiveExtensions": [".zip", ".7z"],
+      "archiveExtensions": [".zip", ".7z", ".rar"],
       "android": {
         "engine": "libretro",
         "core": "mednafen_pce_fast",
@@ -632,7 +632,7 @@
       "storageFolder": "pcenginecd",
       "extensions": [".chd", ".m3u", ".cue", ".ccd", ".pce"],
       "extractArchives": true,
-      "archiveExtensions": [".zip", ".7z"],
+      "archiveExtensions": [".zip", ".7z", ".rar"],
       "android": {
         "engine": "libretro",
         "core": "mednafen_pce_fast",
@@ -658,7 +658,7 @@
       "storageFolder": "atari2600",
       "extensions": [".a26", ".bin"],
       "extractArchives": true,
-      "archiveExtensions": [".zip", ".7z"],
+      "archiveExtensions": [".zip", ".7z", ".rar"],
       "android": {
         "engine": "libretro",
         "core": "stella",
@@ -677,7 +677,7 @@
       "storageFolder": "ps2",
       "extensions": [".chd", ".iso", ".cso", ".gz", ".bin"],
       "extractArchives": true,
-      "archiveExtensions": [".zip", ".7z"],
+      "archiveExtensions": [".zip", ".7z", ".rar"],
       "android": {
         "engine": "libretro",
         "core": "pcsx2",
@@ -740,7 +740,7 @@
       "storageFolder": "gamecube",
       "extensions": [".rvz", ".iso", ".gcm", ".ciso", ".gcz", ".dol", ".m3u"],
       "extractArchives": true,
-      "archiveExtensions": [".zip", ".7z"],
+      "archiveExtensions": [".zip", ".7z", ".rar"],
       "android": {
         "engine": "libretro",
         "core": "dolphin",
@@ -760,7 +760,7 @@
       "storageFolder": "wii",
       "extensions": [".rvz", ".wbfs", ".iso", ".ciso", ".gcz", ".wad", ".dol"],
       "extractArchives": true,
-      "archiveExtensions": [".zip", ".7z"],
+      "archiveExtensions": [".zip", ".7z", ".rar"],
       "android": {
         "engine": "libretro",
         "core": "dolphin",
@@ -780,7 +780,7 @@
       "storageFolder": "3ds",
       "extensions": [".3ds", ".cci", ".cxi", ".cia", ".app"],
       "extractArchives": true,
-      "archiveExtensions": [".zip", ".7z"],
+      "archiveExtensions": [".zip", ".7z", ".rar"],
       "android": {
         "engine": "libretro",
         "core": "citra",
@@ -858,7 +858,7 @@
       "storageFolder": "switch",
       "extensions": [".nsp", ".xci", ".nca", ".nro"],
       "extractArchives": true,
-      "archiveExtensions": [".zip", ".7z"],
+      "archiveExtensions": [".zip", ".7z", ".rar"],
       "android": {
         "engine": "standalone_intent",
         "appName": "Eden / Citron",
@@ -883,7 +883,7 @@
       "storageFolder": "saturn",
       "extensions": [".chd", ".cue", ".iso", ".bin", ".m3u"],
       "extractArchives": true,
-      "archiveExtensions": [".zip", ".7z"],
+      "archiveExtensions": [".zip", ".7z", ".rar"],
       "android": {
         "engine": "libretro",
         "core": "yabasanshiro",
@@ -909,7 +909,7 @@
       "storageFolder": "wiiu",
       "extensions": [".wua", ".wux", ".wud", ".rpx"],
       "extractArchives": true,
-      "archiveExtensions": [".zip", ".7z"],
+      "archiveExtensions": [".zip", ".7z", ".rar"],
       "android": {
         "engine": "unsupported"
       },
@@ -926,7 +926,7 @@
       "storageFolder": "ps3",
       "extensions": [".iso", ".pkg", ".bin"],
       "extractArchives": true,
-      "archiveExtensions": [".zip", ".7z"],
+      "archiveExtensions": [".zip", ".7z", ".rar"],
       "android": {
         "engine": "unsupported"
       },
@@ -943,7 +943,7 @@
       "storageFolder": "ps4",
       "extensions": [".pkg"],
       "extractArchives": true,
-      "archiveExtensions": [".zip", ".7z"],
+      "archiveExtensions": [".zip", ".7z", ".rar"],
       "android": {
         "engine": "unsupported"
       },
@@ -960,7 +960,7 @@
       "storageFolder": "xbox",
       "extensions": [".xiso", ".iso"],
       "extractArchives": true,
-      "archiveExtensions": [".zip", ".7z"],
+      "archiveExtensions": [".zip", ".7z", ".rar"],
       "android": {
         "engine": "unsupported"
       },
@@ -977,7 +977,7 @@
       "storageFolder": "xbox360",
       "extensions": [".iso", ".xex", ".zar"],
       "extractArchives": true,
-      "archiveExtensions": [".zip", ".7z"],
+      "archiveExtensions": [".zip", ".7z", ".rar"],
       "android": {
         "engine": "unsupported"
       },

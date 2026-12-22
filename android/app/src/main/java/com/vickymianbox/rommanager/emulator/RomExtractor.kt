@@ -43,7 +43,7 @@ sealed class RomSourceInput {
         val lastModifiedMs: Long = 0L
     ) : RomSourceInput() {
         override val cacheIdentity: String
-            get() = "uri:$uri:$lastModifiedMs"
+            get() = "uri:$uri"
 
         fun openStream(): InputStream {
             return context.contentResolver.openInputStream(uri)
@@ -93,15 +93,18 @@ internal enum class DetectedArchiveFormat {
 }
 
 /**
- * Extractor automático .zip (con soporte ZIP64 >4 GB vía Apache Commons Compress) y .7z +
- * caché temporal para ROMs alojados en microSD (SAF).
- * Entrega siempre una ruta directa de archivo (File) lista para LibretroDroid o emuladores standalone.
+ * Extractor automático .zip (con soporte ZIP64 >4 GB vía Apache Commons Compress), .7z y .rar
+ * (RAR4/RAR5 vía libarchive nativo) + caché temporal para ROMs alojados en microSD (SAF).
+ * Cuando se configura `persistentExtractRootDir`, los archivos descomprimidos se guardan de forma
+ * permanente (fuera de `cacheDir` y sin evicción LRU) para que cada juego se descomprima una sola vez.
  */
 class RomExtractor(
     private val cacheRootDir: File,
     private val maxCacheBytes: Long = DEFAULT_MAX_CACHE_BYTES,
     private val maxExtractedBytes: Long = DEFAULT_MAX_EXTRACTED_BYTES,
-    private val maxEntries: Int = DEFAULT_MAX_ENTRIES
+    private val maxEntries: Int = DEFAULT_MAX_ENTRIES,
+    private val persistentExtractRootDir: File? = null,
+    private val rarExtractor: RarArchiveExtractor = LibarchiveRarExtractor
 ) {
     @Serializable
     private data class CacheReadyMarker(
@@ -122,9 +125,10 @@ class RomExtractor(
     ): PreparedRomResult = withContext(Dispatchers.IO) {
         onStage(RomPreparationStage.CHECKING_CACHE)
         cacheRootDir.mkdirs()
+        persistentExtractRootDir?.mkdirs()
 
         val ext = ResolvedSystemRuntime.extractExtension(source.filename)
-        val isSupportedArchive = ext == ".zip" || ext == ".7z"
+        val isSupportedArchive = ext == ".zip" || ext == ".7z" || ext == ".rar"
         val shouldExtract = if (runtime != null) {
             isSupportedArchive && runtime.shouldExtractArchive(source.filename)
         } else {
@@ -150,19 +154,43 @@ class RomExtractor(
         }
 
         val cacheKey = buildCacheKey(consoleId, source, shouldExtract)
-        val entryDir = File(cacheRootDir, cacheKey)
+        val usePersistentDir = shouldExtract && persistentExtractRootDir != null
+        val targetBaseDir = if (usePersistentDir) {
+            val safeConsole = VickymianStorageLayout.sanitizeSegment(runtime?.storageFolder ?: consoleId)
+            File(persistentExtractRootDir!!, safeConsole).apply { mkdirs() }
+        } else {
+            cacheRootDir
+        }
+        val entryDir = File(targetBaseDir, cacheKey)
         val markerFile = File(entryDir, READY_MARKER_NAME)
 
-        // Comprobar caché existente
+        // Comprobar extracción persistente o caché existente
         tryReadValidCache(entryDir, markerFile, source.sizeBytes, consoleId, runtime)?.let { cached ->
             entryDir.setLastModified(System.currentTimeMillis())
             onStage(RomPreparationStage.READY)
             return@withContext cached
         }
 
-        // Limpiar caché antigua ANTES de extraer archivos grandes (PS2/Wii/GC) para maximizar espacio libre
+        // Si migramos desde la caché temporal antigua hacia almacenamiento persistente, reutilizarla si existe
+        if (usePersistentDir) {
+            val legacyDir = File(cacheRootDir, cacheKey)
+            val legacyMarker = File(legacyDir, READY_MARKER_NAME)
+            tryReadValidCache(legacyDir, legacyMarker, source.sizeBytes, consoleId, runtime)?.let {
+                if (legacyDir.renameTo(entryDir)) {
+                    tryReadValidCache(entryDir, markerFile, source.sizeBytes, consoleId, runtime)?.let { moved ->
+                        entryDir.setLastModified(System.currentTimeMillis())
+                        onStage(RomPreparationStage.READY)
+                        return@withContext moved
+                    }
+                }
+            }
+        }
+
+        // Limpiar restos parciales; solo aplicar evicción LRU sobre cacheRootDir temporal (NUNCA sobre ROMs extraídos)
         if (entryDir.exists()) entryDir.deleteRecursively()
-        evictCacheIfNeeded(protectedDir = null)
+        if (!usePersistentDir) {
+            evictCacheIfNeeded(protectedDir = null)
+        }
         entryDir.mkdirs()
 
         var tempArchiveFile: File? = null
@@ -196,13 +224,13 @@ class RomExtractor(
                 )
             }
 
-            // Caso 3: archivo .zip o .7z que SÍ debe extraerse
+            // Caso 3: archivo .zip, .7z o .rar que SÍ debe extraerse una sola vez
             val copiedFromSaf = source !is RomSourceInput.LocalFile
             if (source is RomSourceInput.LocalFile && (!source.file.exists() || !source.file.isFile)) {
                 throw IllegalStateException("El archivo comprimido ya no existe: ${source.file.name}")
             }
 
-            // Inspeccionar magic bytes reales (detecta .chd/.iso/.7z mal nombrados como .zip o HTML/RAR)
+            // Inspeccionar magic bytes reales (detecta .chd/.iso/.7z/.rar mal nombrados como .zip o HTML)
             val detectedFormat = sniffFormatFromSource(source)
             when (detectedFormat) {
                 DetectedArchiveFormat.HTML_OR_TEXT -> {
@@ -210,15 +238,10 @@ class RomExtractor(
                         "El archivo ${source.filename} no es un comprimido válido (el servidor devolvió HTML o un error). Elimínalo y descarga otra versión."
                     )
                 }
-                DetectedArchiveFormat.RAR -> {
-                    throw IllegalStateException(
-                        "El archivo ${source.filename} está en formato RAR (aunque termina en $ext). Descomprímelo manualmente o descarga otra versión (.chd / .iso / .zip)."
-                    )
-                }
                 DetectedArchiveFormat.CHD,
                 DetectedArchiveFormat.ISO,
                 DetectedArchiveFormat.GZIP -> {
-                    // El archivo YA es una imagen de disco (.chd / .iso / .gz) renombrada por error como .zip
+                    // El archivo YA es una imagen de disco (.chd / .iso / .gz) renombrada por error como .zip/.rar
                     val realExt = when (detectedFormat) {
                         DetectedArchiveFormat.CHD -> ".chd"
                         DetectedArchiveFormat.ISO -> ".iso"
@@ -230,14 +253,14 @@ class RomExtractor(
                     copySourceToFile(source, destFile)
                     val marker = CacheReadyMarker(
                         primaryRelativePath = targetName,
-                        extractedFromArchive = false,
+                        extractedFromArchive = true,
                         copiedFromSafCache = copiedFromSaf,
                         sourceSizeBytes = source.sizeBytes,
                         allRelativePaths = listOf(targetName)
                     )
                     markerFile.writeText(json.encodeToString(marker), Charsets.UTF_8)
                     entryDir.setLastModified(System.currentTimeMillis())
-                    evictCacheIfNeeded(protectedDir = entryDir)
+                    if (!usePersistentDir) evictCacheIfNeeded(protectedDir = entryDir)
                     onStage(RomPreparationStage.READY)
                     return@withContext PreparedRomResult(
                         romFile = destFile,
@@ -253,9 +276,10 @@ class RomExtractor(
                 else -> Unit
             }
 
-            val effectiveExt = when {
-                detectedFormat == DetectedArchiveFormat.SEVEN_Z -> ".7z"
-                detectedFormat == DetectedArchiveFormat.ZIP -> ".zip"
+            val effectiveExt = when (detectedFormat) {
+                DetectedArchiveFormat.SEVEN_Z -> ".7z"
+                DetectedArchiveFormat.ZIP -> ".zip"
+                DetectedArchiveFormat.RAR -> ".rar"
                 else -> ext
             }
 
@@ -274,6 +298,16 @@ class RomExtractor(
                     runtime = runtime,
                     onStage = onStage,
                     onTempArchive = { tempArchiveFile = it }
+                )
+                ".rar" -> rarExtractor.extract(
+                    source = source,
+                    destDir = entryDir,
+                    runtime = runtime,
+                    maxEntries = maxEntries,
+                    maxExtractedBytes = maxExtractedBytes,
+                    onStage = onStage,
+                    onTempArchive = { tempArchiveFile = it },
+                    copySourceToFile = { src, dest -> copySourceToFile(src, dest) }
                 )
                 else -> throw IllegalArgumentException("Formato comprimido no soportado: $effectiveExt")
             }
@@ -296,7 +330,9 @@ class RomExtractor(
             )
             markerFile.writeText(json.encodeToString(marker), Charsets.UTF_8)
             entryDir.setLastModified(System.currentTimeMillis())
-            evictCacheIfNeeded(protectedDir = entryDir)
+            if (!usePersistentDir) {
+                evictCacheIfNeeded(protectedDir = entryDir)
+            }
 
             onStage(RomPreparationStage.READY)
             PreparedRomResult(
@@ -318,14 +354,25 @@ class RomExtractor(
     }
 
     fun getCacheSizeBytes(): Long {
-        if (!cacheRootDir.exists()) return 0L
-        return computeDirectorySize(cacheRootDir)
+        var total = 0L
+        if (cacheRootDir.exists()) total += computeDirectorySize(cacheRootDir)
+        val persistent = persistentExtractRootDir
+        if (persistent != null && persistent.exists() && persistent.canonicalPath != cacheRootDir.canonicalPath) {
+            total += computeDirectorySize(persistent)
+        }
+        return total
     }
 
     fun clearCache(): Long {
         val before = getCacheSizeBytes()
         if (cacheRootDir.exists()) {
             cacheRootDir.listFiles()?.forEach { child ->
+                runCatching { child.deleteRecursively() }
+            }
+        }
+        val persistent = persistentExtractRootDir
+        if (persistent != null && persistent.exists() && persistent.canonicalPath != cacheRootDir.canonicalPath) {
+            persistent.listFiles()?.forEach { child ->
                 runCatching { child.deleteRecursively() }
             }
         }
@@ -816,7 +863,7 @@ class RomExtractor(
         private const val READY_MARKER_NAME = ".vmb-ready.json"
         private const val BUFFER_SIZE = 128 * 1024
         private const val SNIFF_HEADER_BYTES = 0x8010 // 32 KiB + 16 bytes (alcanza firma ISO9660 CD001 en 0x8001)
-        const val DEFAULT_MAX_CACHE_BYTES: Long = 2L * 1024L * 1024L * 1024L // 2 GiB
+        const val DEFAULT_MAX_CACHE_BYTES: Long = 8L * 1024L * 1024L * 1024L // 8 GiB para copias SAF temporales
         const val DEFAULT_MAX_EXTRACTED_BYTES: Long = 16L * 1024L * 1024L * 1024L // 16 GiB (DVD doble capa PS2/Wii/Switch)
         const val DEFAULT_MAX_ENTRIES: Int = 512
 
@@ -886,6 +933,8 @@ class RomExtractor(
             return ResolvedSystemRuntime.extractExtension(path) in NON_ROM_EXTENSIONS
         }
 
+        internal fun isNonRomMetadataPublic(path: String): Boolean = isNonRomMetadata(path)
+
         private fun isJunkEntry(relativePath: String): Boolean {
             val segments = relativePath.split('/')
             val name = segments.lastOrNull().orEmpty()
@@ -894,6 +943,8 @@ class RomExtractor(
                 name.equals(".DS_Store", ignoreCase = true) ||
                 name.equals("Thumbs.db", ignoreCase = true)
         }
+
+        internal fun isJunkEntryPublic(relativePath: String): Boolean = isJunkEntry(relativePath)
 
         internal fun normalizeArchiveEntryPath(rawName: String): String? {
             val normalized = rawName.replace('\\', '/').trim()

@@ -798,6 +798,7 @@ private fun LocalRomCard(
     onRemove: () -> Unit
 ) {
     val needsExtract = runtime?.shouldExtractArchive(entry.filename) == true
+    val isAlreadyExtracted = entry.hasReadyExtractedRom()
     val consoleLabel = runtime?.name ?: entry.consoleId.uppercase()
 
     Surface(
@@ -913,11 +914,11 @@ private fun LocalRomCard(
                 if (needsExtract) {
                     Surface(
                         shape = RoundedCornerShape(6.dp),
-                        color = NeonAmber.copy(alpha = 0.14f)
+                        color = if (isAlreadyExtracted) NeonEmerald.copy(alpha = 0.16f) else NeonAmber.copy(alpha = 0.14f)
                     ) {
                         Text(
-                            text = "Auto-extraer",
-                            color = NeonAmber,
+                            text = if (isAlreadyExtracted) "Listo (descomprimido)" else "Descompresión 1 vez",
+                            color = if (isAlreadyExtracted) NeonEmerald else NeonAmber,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)

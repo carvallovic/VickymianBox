@@ -37,8 +37,16 @@ data class LocalRomEntry(
     val addedAt: Long = System.currentTimeMillis(),
     val lastPlayedAt: Long? = null,
     val coverPath: String? = null,
-    val sourceKind: LocalRomSource = LocalRomSource.DOWNLOADED
-)
+    val sourceKind: LocalRomSource = LocalRomSource.DOWNLOADED,
+    val extractedRomPath: String? = null,
+    val extractedDirPath: String? = null
+) {
+    fun hasReadyExtractedRom(): Boolean {
+        val path = extractedRomPath ?: return false
+        val file = File(path)
+        return file.exists() && file.isFile && file.length() > 0L
+    }
+}
 
 data class LocalScanSummary(
     val totalCount: Int,
@@ -219,6 +227,9 @@ class LocalLibraryRepository(
                 it.sourceUri == record.destinationUri ||
                 it.id == entryId
         }
+        val sameSource = existing != null &&
+            existing.sourceUri == record.destinationUri &&
+            (existing.sizeBytes <= 0L || record.totalBytes <= 0L || existing.sizeBytes == record.totalBytes)
         val nextEntry = LocalRomEntry(
             id = existing?.id ?: entryId,
             gameId = record.gameId.ifBlank { existing?.gameId.orEmpty() },
@@ -231,7 +242,9 @@ class LocalLibraryRepository(
             addedAt = existing?.addedAt ?: record.createdAt,
             lastPlayedAt = existing?.lastPlayedAt,
             coverPath = coverPath ?: existing?.coverPath,
-            sourceKind = LocalRomSource.DOWNLOADED
+            sourceKind = LocalRomSource.DOWNLOADED,
+            extractedRomPath = if (sameSource) existing?.extractedRomPath else null,
+            extractedDirPath = if (sameSource) existing?.extractedDirPath else null
         )
 
         val updated = (_entries.value.filterNot {
@@ -275,10 +288,51 @@ class LocalLibraryRepository(
     }
 
     @Synchronized
+    fun updateEntryExtractedRom(entryId: String, romPath: String?, dirPath: String?) {
+        val current = _entries.value
+        val updated = current.map {
+            if (it.id == entryId) it.copy(extractedRomPath = romPath, extractedDirPath = dirPath) else it
+        }
+        if (updated != current) {
+            _entries.value = updated
+            persistLocked(updated)
+        }
+    }
+
+    @Synchronized
+    fun clearAllExtractedRomPaths() {
+        val current = _entries.value
+        val updated = current.map {
+            if (it.extractedRomPath != null || it.extractedDirPath != null) {
+                it.copy(extractedRomPath = null, extractedDirPath = null)
+            } else {
+                it
+            }
+        }
+        if (updated != current) {
+            _entries.value = updated
+            persistLocked(updated)
+        }
+    }
+
+    @Synchronized
     fun removeEntry(entryId: String) {
+        val removed = _entries.value.firstOrNull { it.id == entryId }
         val updated = _entries.value.filterNot { it.id == entryId }
         _entries.value = updated
         persistLocked(updated)
+        removed?.extractedDirPath?.let { deleteIfInsideExtractedRoot(File(it)) }
+    }
+
+    private fun deleteIfInsideExtractedRoot(dir: File) {
+        runCatching {
+            val rootCanonical = storageLayout.extractedRomsRootDir.canonicalFile
+            val targetCanonical = dir.canonicalFile
+            val prefix = rootCanonical.path + File.separator
+            if (targetCanonical.path.startsWith(prefix) && targetCanonical.exists()) {
+                targetCanonical.deleteRecursively()
+            }
+        }
     }
 
     suspend fun scanLocalFolders(
@@ -317,7 +371,8 @@ class LocalLibraryRepository(
         val previous = _entries.value
         val previousByUri = previous.associateBy { it.sourceUri }
         val keptDownloaded = previous.filter { entry ->
-            entry.sourceKind == LocalRomSource.DOWNLOADED && isSourceAccessible(entry.sourceUri)
+            entry.sourceKind == LocalRomSource.DOWNLOADED &&
+                (entry.hasReadyExtractedRom() || isSourceAccessible(entry.sourceUri))
         }
 
         val mergedByUri = linkedMapOf<String, LocalRomEntry>()
@@ -473,6 +528,43 @@ class LocalLibraryRepository(
         val folder = runtime?.storageFolder ?: canonicalConsole
         storageLayout.ensureConsoleDirectories(folder)
 
+        // Ruta instantánea: si este juego ya fue descomprimido anteriormente en almacenamiento persistente,
+        // se abre directo sin volver a tocar SAF ni descomprimir.
+        val existingExtractedPath = entry.extractedRomPath
+        if (!existingExtractedPath.isNullOrBlank()) {
+            val extractedFile = File(existingExtractedPath)
+            if (extractedFile.exists() && extractedFile.isFile && extractedFile.length() > 0L) {
+                val parentDir = entry.extractedDirPath?.let { File(it) } ?: extractedFile.parentFile
+                val allFiles = parentDir
+                    ?.walkTopDown()
+                    ?.filter { it.isFile && !it.name.startsWith(".") }
+                    ?.toList()
+                    ?.takeIf { it.isNotEmpty() }
+                    ?: listOf(extractedFile)
+                val biosStatus = runtime?.let { storageLayout.checkBiosStatus(it) }.orEmpty()
+                markPlayed(entry.id)
+                onStage(RomPreparationStage.READY)
+                return@withContext RomLaunchPlan(
+                    entry = entry,
+                    prepared = PreparedRomResult(
+                        romFile = extractedFile,
+                        consoleId = canonicalConsole,
+                        runtime = runtime,
+                        extractedFromArchive = true,
+                        copiedFromSafCache = entry.sourceUri.startsWith("content://"),
+                        cacheHit = true,
+                        allExtractedFiles = allFiles,
+                        sizeBytes = extractedFile.length()
+                    ),
+                    runtime = runtime,
+                    biosStatus = biosStatus,
+                    savesDir = storageLayout.savesDir(folder),
+                    statesDir = storageLayout.statesDir(folder),
+                    biosDir = storageLayout.biosDir(folder)
+                )
+            }
+        }
+
         val sourceInput = resolveRomSourceInput(entry)
         val prepared = romExtractor.prepareRom(
             source = sourceInput,
@@ -480,11 +572,23 @@ class LocalLibraryRepository(
             runtime = runtime,
             onStage = onStage
         )
+
+        // Guardar ruta descomprimida persistente para que las siguientes ejecuciones sean instantáneas
+        val persistentEntryDir = resolvePersistentEntryDir(prepared.romFile)
+        val effectiveEntry = if (persistentEntryDir != null) {
+            val romPath = prepared.romFile.absolutePath
+            val dirPath = persistentEntryDir.absolutePath
+            updateEntryExtractedRom(entry.id, romPath, dirPath)
+            entry.copy(extractedRomPath = romPath, extractedDirPath = dirPath)
+        } else {
+            entry
+        }
+
         val biosStatus = runtime?.let { storageLayout.checkBiosStatus(it) }.orEmpty()
         markPlayed(entry.id)
 
         RomLaunchPlan(
-            entry = entry,
+            entry = effectiveEntry,
             prepared = prepared,
             runtime = runtime,
             biosStatus = biosStatus,
@@ -492,6 +596,24 @@ class LocalLibraryRepository(
             statesDir = storageLayout.statesDir(folder),
             biosDir = storageLayout.biosDir(folder)
         )
+    }
+
+    /**
+     * Devuelve el directorio `<extracted-roms>/<consola>/<cacheKey>` dueño del ROM extraído
+     * (incluso si el archivo estaba dentro de una subcarpeta del ZIP/RAR).
+     */
+    private fun resolvePersistentEntryDir(file: File): File? {
+        return runCatching {
+            val root = storageLayout.extractedRomsRootDir.canonicalFile
+            val canonical = file.canonicalFile
+            val rel = canonical.relativeToOrNull(root) ?: return null
+            val parts = rel.path.replace('\\', '/').split('/').filter { it.isNotEmpty() }
+            if (parts.size >= 3) {
+                File(File(root, parts[0]), parts[1])
+            } else {
+                canonical.parentFile?.takeIf { it.canonicalFile.path.startsWith(root.path + File.separator) }
+            }
+        }.getOrNull()
     }
 
     private fun resolveRomSourceInput(entry: LocalRomEntry): RomSourceInput {

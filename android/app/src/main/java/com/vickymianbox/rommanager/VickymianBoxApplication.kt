@@ -74,7 +74,10 @@ class VickymianBoxApplication : Application() {
         storageLayout = VickymianStorageLayout(this, systemRuntimeRegistry.storageConfig).apply {
             ensureBaseDirectories()
         }
-        romExtractor = RomExtractor(storageLayout.romExtractCacheDir)
+        romExtractor = RomExtractor(
+            cacheRootDir = storageLayout.romExtractCacheDir,
+            persistentExtractRootDir = storageLayout.extractedRomsRootDir
+        )
         localLibraryRepository = LocalLibraryRepository(
             context = this,
             runtimeRegistry = systemRuntimeRegistry,

@@ -53,7 +53,17 @@ class VickymianStorageLayout(
     val romExtractCacheDir: File
         get() = File(cacheRootDir, "rom-extract-cache")
 
+    /**
+     * Directorio persistente (fuera de cacheDir) para ROMs descomprimidos (.zip/.7z/.rar).
+     * Así cada juego se descomprime una sola vez y queda listo para arrancar al instante
+     * sin que Android ni la caché LRU borren los archivos extraídos.
+     */
+    val extractedRomsRootDir: File
+        get() = File(baseDataDir, "extracted-roms")
+
     fun romsDir(consoleFolder: String): File = File(romsRootDir, sanitizeSegment(consoleFolder))
+
+    fun extractedConsoleDir(consoleFolder: String): File = File(extractedRomsRootDir, sanitizeSegment(consoleFolder))
 
     fun biosDir(consoleFolder: String): File = File(biosRootDir, sanitizeSegment(consoleFolder))
 
@@ -68,6 +78,7 @@ class VickymianStorageLayout(
         statesRootDir.mkdirs()
         logsDir.mkdirs()
         romExtractCacheDir.mkdirs()
+        extractedRomsRootDir.mkdirs()
     }
 
     fun ensureConsoleDirectories(consoleFolder: String) {

@@ -50,6 +50,7 @@
             android:exported="false"
             android:hardwareAccelerated="true"
             android:launchMode="singleTop"
+            android:process=":player"
             android:theme="@style/Theme.VickymianBox" />
 
         <provider

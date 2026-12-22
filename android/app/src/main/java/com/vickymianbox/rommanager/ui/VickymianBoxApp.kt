@@ -1,6 +1,10 @@
 package com.vickymianbox.rommanager.ui
 
 import android.net.Uri
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -53,6 +57,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -563,6 +569,24 @@ private fun LaunchPreparationDialog(
 
                     launch.error.isNotEmpty() -> {
                         Text(launch.error, color = ErrorCoral, fontSize = 13.sp)
+                        if (launch.crashDiagnostic.isNotEmpty()) {
+                            Spacer(Modifier.height(10.dp))
+                            Surface(
+                                color = BgCardElevated,
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, BorderSubtle),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = launch.crashDiagnostic,
+                                    color = TextPrimary,
+                                    fontSize = 10.sp,
+                                    lineHeight = 14.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    modifier = Modifier.padding(10.dp)
+                                )
+                            }
+                        }
                     }
 
                     launch.plan != null -> {
@@ -621,9 +645,22 @@ private fun LaunchPreparationDialog(
         },
         confirmButton = {
             if (!launch.loading) {
+                val context = LocalContext.current
                 val missing = launch.standaloneMissingApp
                 val plan = launch.plan
                 when {
+                    launch.crashDiagnostic.isNotEmpty() -> {
+                        Button(
+                            onClick = {
+                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                cm?.setPrimaryClip(ClipData.newPlainText("VickymianBox diagnóstico", launch.crashDiagnostic))
+                                Toast.makeText(context, "Diagnóstico copiado al portapapeles", Toast.LENGTH_SHORT).show()
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = Color(0xFF041320))
+                        ) {
+                            Text("Copiar diagnóstico", fontWeight = FontWeight.Bold)
+                        }
+                    }
                     missing != null && missing.installUrl.isNotBlank() -> {
                         Button(
                             onClick = {

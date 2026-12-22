@@ -1,5 +1,6 @@
 package com.vickymianbox.rommanager.player
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -127,6 +128,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.text.SimpleDateFormat
@@ -196,6 +199,8 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
     private var physicalGamepadDetected by mutableStateOf(false)
     private var connectedGamepads by mutableStateOf<List<ConnectedGamepadInfo>>(emptyList())
     private var controllerMapping by mutableStateOf(ControllerMappingConfig())
+    private var controllerMappingModified = false
+    private val mappingJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private var remapPanelOpen by mutableStateOf(false)
     private var remapScopeId by mutableStateOf<String?>(null)
     private var capturingButton by mutableStateOf<RetroButton?>(null)
@@ -229,12 +234,21 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
         statesDirPath = intent.getStringExtra(EXTRA_STATES_DIR).orEmpty().ifBlank { File(filesDir, "states/$consoleId").absolutePath }
         logsDirPath = intent.getStringExtra(EXTRA_LOGS_DIR).orEmpty().ifBlank { File(filesDir, "logs").absolutePath }
 
+        val logsDirFile = File(logsDirPath)
+        PlayerCrashDiagnostics.resetSessionLogs(logsDirFile)
+        val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+            PlayerCrashDiagnostics.writeUncaughtException(logsDirFile, throwable)
+            PlayerCrashDiagnostics.appendMilestone(logsDirFile, "UNCAUGHT_JVM: ${throwable.javaClass.simpleName}: ${throwable.message}")
+            previousHandler?.uncaughtException(thread, throwable)
+        }
+
         layoutProfile = GamepadLayoutFactory.forConsole(consoleId)
         analogAsDpadEnabled = !layoutProfile.showAnalogStick
         saveManager = SaveStateManager(
             savesDir = File(savesDirPath),
             statesDir = File(statesDirPath),
-            logsDir = File(logsDirPath),
+            logsDir = logsDirFile,
             romFilename = File(romPath).name.ifBlank { gameTitle }
         )
         sessionLogFile = saveManager.createSessionLogFile(consoleId)
@@ -242,7 +256,13 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
 
         inputManager = getSystemService(Context.INPUT_SERVICE) as? InputManager
         refreshConnectedGamepads(notifyChange = false)
-        controllerMapping = prefsStore()?.getControllerMappingConfig() ?: ControllerMappingConfig()
+        val passedMappingJson = intent.getStringExtra(EXTRA_CONTROLLER_MAPPING_JSON).orEmpty()
+        controllerMapping = if (passedMappingJson.isNotBlank()) {
+            runCatching { mappingJson.decodeFromString<ControllerMappingConfig>(passedMappingJson) }
+                .getOrElse { prefsStore()?.getControllerMappingConfig() ?: ControllerMappingConfig() }
+        } else {
+            prefsStore()?.getControllerMappingConfig() ?: ControllerMappingConfig()
+        }
         remapScopeId = normalizeConsoleScope(consoleId)
         inputManager?.registerInputDeviceListener(this, Handler(Looper.getMainLooper()))
 
@@ -251,7 +271,7 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 when {
-                    fatalError.isNotEmpty() -> finish()
+                    fatalError.isNotEmpty() -> finishCleanly()
                     capturingButton != null -> capturingButton = null
                     remapPanelOpen -> remapPanelOpen = false
                     else -> updateMenuState(!menuOpen)
@@ -318,6 +338,7 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                 rumbleEventsEnabled = true
             }
 
+            logSession("Creating GLRetroView (core=${coreFile.name}, rom=${romFile.name}, size=${romFile.length()})")
             val view = GLRetroView(this, data).apply {
                 layoutParams = FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
@@ -334,6 +355,7 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
             retroView = view
             lifecycle.addObserver(view)
             root.addView(view)
+            logSession("GLRetroView attached to root")
 
             lifecycleScope.launch {
                 view.getGLRetroEvents().collect { event ->
@@ -758,7 +780,20 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
 
     private fun saveControllerMapping(config: ControllerMappingConfig) {
         controllerMapping = config
+        controllerMappingModified = true
         prefsStore()?.saveControllerMappingConfig(config)
+    }
+
+    private fun finishCleanly() {
+        logSession("CLEAN_EXIT")
+        val resultIntent = Intent().apply {
+            putExtra(EXTRA_CLEAN_EXIT, true)
+            if (controllerMappingModified) {
+                putExtra(EXTRA_UPDATED_MAPPING_JSON, mappingJson.encodeToString(controllerMapping))
+            }
+        }
+        setResult(Activity.RESULT_OK, resultIntent)
+        finish()
     }
 
     private fun prefsStore() = (application as? VickymianBoxApplication)?.prefsStore
@@ -977,17 +1012,18 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                 biosDir = biosDirPath,
                 savesDir = savesDirPath,
                 statesDir = statesDirPath,
-                logsDir = logsDirPath
+                logsDir = logsDirPath,
+                controllerMappingJson = mappingJson.encodeToString(controllerMapping)
             )
             pendingCoreSwitchIntent = relaunch
-            finish()
+            finishCleanly()
         }
     }
 
     private fun saveSrmAndExit() {
         val view = retroView
         if (view == null || framesRendered <= 0) {
-            finish()
+            finishCleanly()
             return
         }
         lifecycleScope.launch {
@@ -1000,7 +1036,7 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                     }
                 }
             }
-            finish()
+            finishCleanly()
         }
     }
 
@@ -1046,10 +1082,14 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
     }
 
     private fun logSession(line: String) {
-        val file = sessionLogFile ?: return
-        runCatching {
-            val ts = SimpleDateFormat("HH:mm:ss.SSS", Locale.US).format(Date())
-            file.appendText("[$ts] $line\n", Charsets.UTF_8)
+        val ts = SimpleDateFormat("HH:mm:ss.SSS", Locale.US).format(Date())
+        val formatted = "[$ts] $line"
+        val file = sessionLogFile
+        if (file != null) {
+            runCatching { file.appendText("$formatted\n", Charsets.UTF_8) }
+        }
+        if (logsDirPath.isNotBlank()) {
+            PlayerCrashDiagnostics.appendMilestone(File(logsDirPath), formatted)
         }
     }
 
@@ -1067,6 +1107,8 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
         private const val TAG = "VickymianPlayer"
         @Volatile
         private var pendingCoreSwitchIntent: Intent? = null
+        const val EXTRA_CLEAN_EXIT = "extra_clean_exit"
+        const val EXTRA_UPDATED_MAPPING_JSON = "extra_updated_mapping_json"
         private const val EXTRA_ROM_PATH = "extra_rom_path"
         private const val EXTRA_CONSOLE_ID = "extra_console_id"
         private const val EXTRA_GAME_TITLE = "extra_game_title"
@@ -1076,6 +1118,7 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
         private const val EXTRA_SAVES_DIR = "extra_saves_dir"
         private const val EXTRA_STATES_DIR = "extra_states_dir"
         private const val EXTRA_LOGS_DIR = "extra_logs_dir"
+        private const val EXTRA_CONTROLLER_MAPPING_JSON = "extra_controller_mapping_json"
 
         fun defaultCoreVariables(coreLibrary: String): Array<Variable> {
             return when {
@@ -1158,7 +1201,8 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
             biosDir: String,
             savesDir: String,
             statesDir: String,
-            logsDir: String
+            logsDir: String,
+            controllerMappingJson: String = ""
         ): Intent {
             return Intent(context, PlayerActivity::class.java).apply {
                 putExtra(EXTRA_ROM_PATH, romPath)
@@ -1170,6 +1214,9 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                 putExtra(EXTRA_SAVES_DIR, savesDir)
                 putExtra(EXTRA_STATES_DIR, statesDir)
                 putExtra(EXTRA_LOGS_DIR, logsDir)
+                if (controllerMappingJson.isNotBlank()) {
+                    putExtra(EXTRA_CONTROLLER_MAPPING_JSON, controllerMappingJson)
+                }
             }
         }
     }

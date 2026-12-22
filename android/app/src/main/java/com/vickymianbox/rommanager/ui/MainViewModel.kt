@@ -46,6 +46,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
 import java.util.Collections
 
 enum class AppTab {
@@ -119,7 +120,8 @@ data class LaunchUiState(
     val stageLabel: String = "",
     val plan: RomLaunchPlan? = null,
     val standaloneMissingApp: StandaloneLaunchResult.NotInstalled? = null,
-    val error: String = ""
+    val error: String = "",
+    val crashDiagnostic: String = ""
 )
 
 data class PendingBiosImport(
@@ -835,6 +837,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun dismissLaunchDialog() {
         _uiState.update { it.copy(launchState = LaunchUiState()) }
+    }
+
+    fun showPlayerCrashDialog(title: String, coreName: String, diagnostic: String) {
+        _uiState.update {
+            it.copy(
+                launchState = LaunchUiState(
+                    active = true,
+                    loading = false,
+                    title = title,
+                    error = "El core $coreName se cerró inesperadamente. La app principal siguió estable; copia este diagnóstico para corregirlo:",
+                    crashDiagnostic = diagnostic
+                )
+            )
+        }
+    }
+
+    fun applyControllerMappingJsonFromPlayer(rawJson: String) {
+        val decoded = runCatching {
+            Json { ignoreUnknownKeys = true }.decodeFromString<ControllerMappingConfig>(rawJson)
+        }.getOrNull() ?: return
+        prefs.saveControllerMappingConfig(decoded)
+        _uiState.update { it.copy(controllerMapping = decoded) }
     }
 
     fun openBiosManager() {

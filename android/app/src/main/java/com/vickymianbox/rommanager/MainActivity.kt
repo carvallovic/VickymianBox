@@ -1,6 +1,7 @@
 package com.vickymianbox.rommanager
 
 import android.Manifest
+import android.app.Activity
 import android.app.DownloadManager
 import android.content.Context
 import android.content.Intent
@@ -22,19 +23,65 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
 import com.vickymianbox.rommanager.data.DownloadRecord
 import com.vickymianbox.rommanager.emulator.ControllerMappingHelper
 import com.vickymianbox.rommanager.emulator.RomLaunchPlan
 import com.vickymianbox.rommanager.player.PlayerActivity
+import com.vickymianbox.rommanager.player.PlayerCrashDiagnostics
 import com.vickymianbox.rommanager.ui.MainViewModel
 import com.vickymianbox.rommanager.ui.VickymianBoxApp
 import com.vickymianbox.rommanager.ui.theme.VickymianBoxTheme
 import com.vickymianbox.rommanager.update.UpdateRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
     private val viewModel: MainViewModel by viewModels()
     private var inputManager: InputManager? = null
     private var lastCapturedGamepadKey: Int = 0
+    private var activePlayerPlan: RomLaunchPlan? = null
+    private var activePlayerLaunchMs: Long = 0L
+    private val mappingJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
+    private val playerLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            val updatedJson = result.data?.getStringExtra(PlayerActivity.EXTRA_UPDATED_MAPPING_JSON).orEmpty()
+            if (updatedJson.isNotBlank()) {
+                viewModel.applyControllerMappingJsonFromPlayer(updatedJson)
+            }
+            val cleanExit = result.resultCode == Activity.RESULT_OK &&
+                result.data?.getBooleanExtra(PlayerActivity.EXTRA_CLEAN_EXIT, false) == true
+            val plan = activePlayerPlan
+            val launchMs = activePlayerLaunchMs
+            activePlayerPlan = null
+            if (!cleanExit && plan != null) {
+                val app = application as VickymianBoxApplication
+                val coreLib = plan.runtime?.spec?.android?.coreLibrary.orEmpty()
+                lifecycleScope.launch {
+                    delay(300L)
+                    val report = withContext(Dispatchers.IO) {
+                        PlayerCrashDiagnostics.collectCrashReport(
+                            context = this@MainActivity,
+                            logsDir = app.storageLayout.logsDir,
+                            consoleId = plan.entry.consoleId,
+                            coreLibrary = coreLib,
+                            romName = plan.prepared.romFile.name,
+                            launchTimeMs = launchMs
+                        )
+                    }
+                    viewModel.showPlayerCrashDialog(
+                        title = plan.entry.title,
+                        coreName = PlayerActivity.formatCoreDisplayName(coreLib),
+                        diagnostic = report
+                    )
+                }
+            }
+        }
 
     private val folderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
@@ -187,9 +234,12 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
             biosDir = plan.biosDir.absolutePath,
             savesDir = plan.savesDir.absolutePath,
             statesDir = plan.statesDir.absolutePath,
-            logsDir = app.storageLayout.logsDir.absolutePath
+            logsDir = app.storageLayout.logsDir.absolutePath,
+            controllerMappingJson = mappingJson.encodeToString(app.prefsStore.getControllerMappingConfig())
         )
-        startActivity(intent)
+        activePlayerPlan = plan
+        activePlayerLaunchMs = System.currentTimeMillis()
+        playerLauncher.launch(intent)
     }
 
     private fun openExternalBrowserUrl(url: String) {

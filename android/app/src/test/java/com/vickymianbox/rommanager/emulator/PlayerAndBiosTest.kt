@@ -145,4 +145,22 @@ class PlayerAndBiosTest {
         assertTrue(File(dest, "dolphin-emu/Sys/codehandler.bin").exists())
         assertFalse(File(dest.parentFile, "evil.txt").exists())
     }
+
+    @Test
+    fun crashDiagnosticsExtractsSignalAbortAndBacktrace() {
+        val sample = """
+            *** *** *** *** *** *** *** ***
+            ABI: 'arm64'
+            signal 11 (SIGSEGV), code 1 (SEGV_MAPERR), fault addr 0x0
+            Abort message: 'Fatal GLES init error'
+            backtrace:
+              #00 pc 0000000000123456  /data/app/lib/arm64/libdolphin_libretro_android.so (Video_Init+48)
+              #01 pc 0000000000654321  /data/app/lib/arm64/liblibretrodroid.so (retro_load_game+12)
+        """.trimIndent()
+
+        val highlights = com.vickymianbox.rommanager.player.PlayerCrashDiagnostics.extractTombstoneHighlights(sample)
+        assertTrue(highlights.any { it.contains("SIGSEGV") })
+        assertTrue(highlights.any { it.contains("Abort message:") })
+        assertTrue(highlights.any { it.contains("libdolphin_libretro_android.so") })
+    }
 }

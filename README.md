@@ -3,7 +3,7 @@
 Aplicación multiplataforma (**Windows portable** y **Android APK nativo en Kotlin/Jetpack Compose**) diseñada para explorar, descargar, organizar y **ejecutar juegos retro y modernos mediante emuladores nativos integrados**.
 
 > [!NOTE]
-> **Estado del proyecto:** pre-lanzamiento **`v0.2.9`** con **18 cores Libretro integrados en Android (`arm64-v8a`, `com.vickymianbox.app`)** —incluyendo **PS2 (`play`)**, **Nintendo 3DS (`citra`)**, **GameCube (`dolphin`, con paquete de sistema `Sys` integrado)**, **Sega Saturn (`yabasanshiro`)** y **Sega 32X (`picodrive`)** sin instalar emuladores externos—, extractor ZIP64 (>4 GB), descarga automática de BIOS desde R2, vistas horizontales compactas, remapeo de mandos físicos, telemetría anónima opcional y base/backend en **Windows x64**.
+> **Estado del proyecto:** pre-lanzamiento **`v0.2.10`** con **18 cores Libretro integrados en Android (`arm64-v8a`, `com.vickymianbox.app`)** ejecutados en proceso aislado `:player` con diagnóstico automático de crashes nativos, extractor ZIP64 (>4 GB), descarga automática de BIOS desde R2, vistas horizontales compactas, remapeo de mandos físicos, telemetría anónima opcional y base/backend en **Windows x64**.
 
 ---
 

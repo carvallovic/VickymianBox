@@ -1,6 +1,7 @@
 package com.vickymianbox.rommanager
 
 import android.app.Application
+import android.os.Build
 import com.vickymianbox.rommanager.analytics.AnalyticsClient
 import com.vickymianbox.rommanager.artwork.ArtworkRepository
 import com.vickymianbox.rommanager.data.CatalogVaultReader
@@ -41,9 +42,28 @@ class VickymianBoxApplication : Application() {
     lateinit var analyticsClient: AnalyticsClient
         private set
 
+    private fun isPlayerProcess(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            Application.getProcessName().endsWith(":player")
+        } else {
+            false
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         prefsStore = SecurePrefsStore(this)
+        analyticsClient = AnalyticsClient(
+            appVersion = BuildConfig.VERSION_NAME,
+            isEnabledProvider = { prefsStore.isAnalyticsEnabled() }
+        )
+
+        // El proceso aislado `:player` no carga catálogos, portadas ni libtorrent4j para dejar
+        // espacio de memoria limpio a los cores Libretro 3D y evitar que un fallo nativo cierre la app.
+        if (isPlayerProcess()) {
+            return
+        }
+
         vaultReader = CatalogVaultReader(
             source = CatalogVaultReader.AssetVaultSource(this, "catalogs.vmb"),
             secret = VaultKeyMaterial.getVaultSecret()
@@ -60,10 +80,6 @@ class VickymianBoxApplication : Application() {
             runtimeRegistry = systemRuntimeRegistry,
             storageLayout = storageLayout,
             romExtractor = romExtractor
-        )
-        analyticsClient = AnalyticsClient(
-            appVersion = BuildConfig.VERSION_NAME,
-            isEnabledProvider = { prefsStore.isAnalyticsEnabled() }
         )
         downloadRepository = DownloadRepository(
             context = this,

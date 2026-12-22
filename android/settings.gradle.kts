@@ -17,3 +17,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "VickymianBox"
 include(":app")
+include(":libretrodroid")

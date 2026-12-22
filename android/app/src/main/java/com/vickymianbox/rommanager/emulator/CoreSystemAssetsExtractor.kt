@@ -18,8 +18,10 @@ object CoreSystemAssetsExtractor {
     private const val DOLPHIN_MARKER_RELATIVE = "dolphin-emu/Sys/codehandler.bin"
     private val CITRA_SYSDATA_FILES = listOf("aes_keys.txt", "boot9.bin", "otp.bin", "shared_font.bin", "seeddb.bin")
     private const val CITRA_NAND_FONT_SRC = "shared_font_00014002.app.romfs"
-    private const val CITRA_NAND_FONT_REL =
-        "Citra/nand/00000000000000000000000000000000/title/0004009b/00014002/content/00000000.app.romfs"
+    private val CITRA_NAND_FONT_TARGETS = listOf(
+        "Citra/nand/00000000000000000000000000000000/title/0004009b/00014002/content/00000000.app.romfs",
+        "Citra/nand/00000000000000000000000000000000/title/0004009b/20014002/content/00000000.app.romfs"
+    )
     private val FLYCAST_BIOS_FILES = listOf("dc_boot.bin", "dc_flash.bin", "naomi.zip", "awbios.zip")
 
     /**
@@ -47,30 +49,36 @@ object CoreSystemAssetsExtractor {
      * desde `<savesDir>/Citra/sysdata/` y la fuente oficial del sistema desde
      * `<savesDir>/Citra/nand/.../0004009b/00014002/content/00000000.app.romfs` (si falta el
      * archivo NAND, Citra usa su fuente HLE open-source sin tildes ni ñ).
+     * También sincroniza la variante New 3DS (`20014002`) y una copia de respaldo bajo `<biosDir>/Citra/`.
      */
     fun syncCitraSysData(biosDir: File, savesDir: File): Int {
         if (!biosDir.exists() || !biosDir.isDirectory) return 0
-        val sysDataDir = File(savesDir, "Citra/sysdata").apply { mkdirs() }
+        val targetRoots = listOf(savesDir, biosDir).distinctBy { it.absolutePath }
         var copied = 0
-        for (name in CITRA_SYSDATA_FILES) {
-            val src = File(biosDir, name)
-            if (!src.exists() || !src.isFile || src.length() <= 0L) continue
-            val dst = File(sysDataDir, name)
-            if (!dst.exists() || dst.length() != src.length() || dst.lastModified() < src.lastModified()) {
-                src.copyTo(dst, overwrite = true)
-                copied++
+        for (root in targetRoots) {
+            val sysDataDir = File(root, "Citra/sysdata").apply { mkdirs() }
+            for (name in CITRA_SYSDATA_FILES) {
+                val src = File(biosDir, name)
+                if (!src.exists() || !src.isFile || src.length() <= 0L) continue
+                val dst = File(sysDataDir, name)
+                if (!dst.exists() || dst.length() != src.length() || dst.lastModified() < src.lastModified()) {
+                    src.copyTo(dst, overwrite = true)
+                    copied++
+                }
             }
-        }
-        val nandFontSrc = File(biosDir, CITRA_NAND_FONT_SRC)
-        if (nandFontSrc.exists() && nandFontSrc.isFile && nandFontSrc.length() > 0L) {
-            val nandFontDst = File(savesDir, CITRA_NAND_FONT_REL)
-            nandFontDst.parentFile?.mkdirs()
-            if (!nandFontDst.exists() ||
-                nandFontDst.length() != nandFontSrc.length() ||
-                nandFontDst.lastModified() < nandFontSrc.lastModified()
-            ) {
-                nandFontSrc.copyTo(nandFontDst, overwrite = true)
-                copied++
+            val nandFontSrc = File(biosDir, CITRA_NAND_FONT_SRC)
+            if (nandFontSrc.exists() && nandFontSrc.isFile && nandFontSrc.length() > 0L) {
+                for (rel in CITRA_NAND_FONT_TARGETS) {
+                    val nandFontDst = File(root, rel)
+                    nandFontDst.parentFile?.mkdirs()
+                    if (!nandFontDst.exists() ||
+                        nandFontDst.length() != nandFontSrc.length() ||
+                        nandFontDst.lastModified() < nandFontSrc.lastModified()
+                    ) {
+                        nandFontSrc.copyTo(nandFontDst, overwrite = true)
+                        copied++
+                    }
+                }
             }
         }
         return copied

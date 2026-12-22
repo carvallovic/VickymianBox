@@ -126,6 +126,9 @@ async function main() {
       cwd: rootDir
     });
   }
+  runOrThrow(process.execPath, [path.join(__dirname, "prepare-libretrodroid.cjs")], {
+    cwd: rootDir
+  });
   await syncBrandingResources();
 
   const sdkDir = await resolveAndroidSdkDir();

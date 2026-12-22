@@ -147,8 +147,8 @@ dependencies {
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("org.brotli:dec:0.1.2")
 
-    // Motor Libretro nativo (OpenGL ES + Oboe) para emulación integrada
-    implementation("com.github.Swordfish90:LibretroDroid:0.14.0")
+    // Motor Libretro nativo parcheado localmente (aislamiento de estado OpenGL ES 3.0 para Flycast/Citra)
+    implementation(project(":libretrodroid"))
 
     // Extractor .zip / .7z puro en JVM (LZMA/LZMA2 vía XZ) sin añadir librerías nativas extra
     implementation("org.apache.commons:commons-compress:1.27.1")

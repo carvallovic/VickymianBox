@@ -17,6 +17,7 @@ android/.gradle/
 android/.idea/
 android/build/
 android/app/build/
+android/libretrodroid/
 android/app/src/main/assets/catalogs.vmb
 android/app/src/main/assets/dolphin-sys.zip
 android/app/src/main/assets/consolas/

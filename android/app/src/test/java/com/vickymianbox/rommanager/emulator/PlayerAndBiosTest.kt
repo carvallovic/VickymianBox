@@ -196,7 +196,8 @@ class PlayerAndBiosTest {
         File(biosDir, "shared_font_00014002.app.romfs").writeBytes(ByteArray(48) { 0x44 })
 
         val copied = CoreSystemAssetsExtractor.syncCitraSysData(biosDir, savesDir)
-        assertEquals(6, copied)
+        // 5 sysdata + 2 rutas NAND (Old 3DS 00014002 + New 3DS 20014002) en savesDir y biosDir = 14 copias
+        assertEquals(14, copied)
         assertTrue(File(savesDir, "Citra/sysdata/aes_keys.txt").exists())
         assertTrue(File(savesDir, "Citra/sysdata/boot9.bin").exists())
         assertTrue(File(savesDir, "Citra/sysdata/otp.bin").exists())
@@ -205,6 +206,18 @@ class PlayerAndBiosTest {
         assertTrue(
             File(
                 savesDir,
+                "Citra/nand/00000000000000000000000000000000/title/0004009b/00014002/content/00000000.app.romfs"
+            ).exists()
+        )
+        assertTrue(
+            File(
+                savesDir,
+                "Citra/nand/00000000000000000000000000000000/title/0004009b/20014002/content/00000000.app.romfs"
+            ).exists()
+        )
+        assertTrue(
+            File(
+                biosDir,
                 "Citra/nand/00000000000000000000000000000000/title/0004009b/00014002/content/00000000.app.romfs"
             ).exists()
         )

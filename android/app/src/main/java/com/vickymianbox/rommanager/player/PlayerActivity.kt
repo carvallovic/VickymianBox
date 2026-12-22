@@ -9,6 +9,7 @@ import android.hardware.input.InputManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.system.Os
 import android.util.Log
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
@@ -102,6 +103,7 @@ import com.vickymianbox.rommanager.emulator.ConsoleRemapScope
 import com.vickymianbox.rommanager.emulator.ControllerMappingConfig
 import com.vickymianbox.rommanager.emulator.ControllerMappingHelper
 import com.vickymianbox.rommanager.emulator.ControllerPreset
+import com.vickymianbox.rommanager.emulator.CoreSystemAssetsExtractor
 import com.vickymianbox.rommanager.emulator.GamepadLayoutFactory
 import com.vickymianbox.rommanager.emulator.GamepadLayoutProfile
 import com.vickymianbox.rommanager.emulator.RetroButton
@@ -279,10 +281,34 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                 logSession("Loaded SRAM (${existingSrm.size} bytes) from ${saveManager.srmFile().absolutePath}")
             }
 
+            val resolvedSystemDir = File(biosDirPath).apply { mkdirs() }
+            if (coreLibrary.contains("play", ignoreCase = true)) {
+                // Play! lee getenv("EXTERNAL_STORAGE") en retro_init() para crear "Play Data Files".
+                // En Android 10+ /storage/emulated/0 no es escribible (Scoped Storage) y lanza std::filesystem_error.
+                val playHome = File(saveManager.savesDir, "play_home").apply { mkdirs() }
+                File(playHome, "Play Data Files").mkdirs()
+                runCatching {
+                    Os.setenv("EXTERNAL_STORAGE", playHome.absolutePath, true)
+                    Os.setenv("HOME", playHome.absolutePath, true)
+                }.onSuccess {
+                    logSession("Configured Play! EXTERNAL_STORAGE=${playHome.absolutePath}")
+                }.onFailure { err ->
+                    logSession("WARN: Could not override EXTERNAL_STORAGE for Play!: ${err.message}")
+                }
+            } else if (coreLibrary.contains("dolphin", ignoreCase = true)) {
+                runCatching {
+                    if (CoreSystemAssetsExtractor.ensureCoreSystemAssets(this, coreLibrary, resolvedSystemDir)) {
+                        logSession("Extracted Dolphin Sys assets into ${resolvedSystemDir.absolutePath}")
+                    }
+                }.onFailure { err ->
+                    logSession("WARN: Dolphin Sys extraction failed: ${err.message}")
+                }
+            }
+
             val data = GLRetroViewData(this).apply {
                 coreFilePath = coreFile.absolutePath
                 gameFilePath = romFile.absolutePath
-                systemDirectory = File(biosDirPath).apply { mkdirs() }.absolutePath
+                systemDirectory = resolvedSystemDir.absolutePath
                 savesDirectory = saveManager.savesDir.absolutePath
                 saveRAMState = existingSrm
                 variables = defaultCoreVariables(coreLibrary)
@@ -1074,13 +1100,20 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                 )
                 coreLibrary.contains("dolphin", ignoreCase = true) -> arrayOf(
                     Variable("dolphin_renderer", "Hardware"),
-                    Variable("dolphin_efb_scale", "x1 (640 x 528)"),
+                    Variable("dolphin_efb_scale", "1"),
+                    Variable("dolphin_cpu_core", "4"),
+                    Variable("dolphin_fastmem", "disabled"),
+                    Variable("dolphin_fastmem_arena", "disabled"),
+                    Variable("dolphin_main_cpu_thread", "disabled"),
+                    Variable("dolphin_shader_compilation_mode", "0"),
                     Variable("dolphin_dsp_hle", "enabled"),
-                    Variable("dolphin_cpu_core", "JIT64")
+                    Variable("dolphin_skip_gc_bios", "enabled"),
+                    Variable("dolphin_cheats_enabled", "disabled")
                 )
                 coreLibrary.contains("play", ignoreCase = true) -> arrayOf(
                     Variable("play_res_multi", "1x"),
-                    Variable("play_bilinear_filtering", "enabled")
+                    Variable("play_presentation_mode", "Fit Screen"),
+                    Variable("play_bilinear_filtering", "false")
                 )
                 coreLibrary.contains("yabasanshiro", ignoreCase = true) -> arrayOf(
                     Variable("yabasanshiro_force_hle_bios", "enabled"),

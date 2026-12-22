@@ -5,6 +5,9 @@ const { spawnSync } = require("node:child_process");
 const rootDir = path.join(__dirname, "..");
 const manifestPath = path.join(rootDir, "config", "systems-runtime.json");
 const jniLibsBase = path.join(rootDir, "android", "app", "src", "main", "jniLibs");
+const assetsDir = path.join(rootDir, "android", "app", "src", "main", "assets");
+const DOLPHIN_SYS_URL = "https://buildbot.libretro.com/assets/system/Dolphin.zip";
+const DOLPHIN_SYS_DEST = path.join(assetsDir, "dolphin-sys.zip");
 
 function parseArgs(argv) {
   let abi = "arm64-v8a";
@@ -127,6 +130,19 @@ async function main() {
   }
 
   console.log(`Listo (${abi}): ${downloaded} descargados, ${skipped} ya existentes en ${outDir}`);
+
+  if (!onlyCores || onlyCores.has("dolphin")) {
+    await fs.mkdir(assetsDir, { recursive: true });
+    if (!force && await exists(DOLPHIN_SYS_DEST)) {
+      const stat = await fs.stat(DOLPHIN_SYS_DEST);
+      if (stat.size > 0) {
+        console.log(`  [OK existente] assets/dolphin-sys.zip (${(stat.size / (1024 * 1024)).toFixed(2)} MB)`);
+        return;
+      }
+    }
+    const bytes = await downloadFile(DOLPHIN_SYS_URL, DOLPHIN_SYS_DEST);
+    console.log(`  [Descargado] assets/dolphin-sys.zip (${(bytes / (1024 * 1024)).toFixed(2)} MB)`);
+  }
 }
 
 main().catch(err => {

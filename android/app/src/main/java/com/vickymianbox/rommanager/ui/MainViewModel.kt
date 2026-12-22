@@ -24,6 +24,7 @@ import com.vickymianbox.rommanager.emulator.ConsoleBiosSummary
 import com.vickymianbox.rommanager.emulator.ControllerMappingConfig
 import com.vickymianbox.rommanager.emulator.ControllerMappingHelper
 import com.vickymianbox.rommanager.emulator.ControllerPreset
+import com.vickymianbox.rommanager.emulator.CoreSystemAssetsExtractor
 import com.vickymianbox.rommanager.emulator.LocalLibraryIndex
 import com.vickymianbox.rommanager.emulator.LocalRomEntry
 import com.vickymianbox.rommanager.emulator.ResolvedSystemRuntime
@@ -719,6 +720,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         }
 
                         if (effectivePlan.missingRequiredBios.isEmpty()) {
+                            val coreLib = runtime.spec.android.coreLibrary
+                            if (coreLib.contains("dolphin", ignoreCase = true)) {
+                                _uiState.update { state ->
+                                    state.copy(
+                                        launchState = state.launchState.copy(
+                                            stageLabel = "Preparando archivos del sistema Dolphin…"
+                                        )
+                                    )
+                                }
+                                withContext(Dispatchers.IO) {
+                                    runCatching {
+                                        CoreSystemAssetsExtractor.ensureCoreSystemAssets(
+                                            app,
+                                            coreLib,
+                                            effectivePlan.biosDir
+                                        )
+                                    }
+                                }
+                            }
                             _uiState.update { it.copy(launchState = LaunchUiState()) }
                             _launchPlayer.tryEmit(effectivePlan)
                         } else {

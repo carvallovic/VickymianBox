@@ -110,5 +110,39 @@ class PlayerAndBiosTest {
         assertEquals("enabled", citraVars["citra_touch_touchscreen"])
         assertEquals("disabled", citraVars["citra_mouse_touchscreen"])
         assertEquals("Default Top-Bottom Screen", citraVars["citra_layout_option"])
+
+        val dolphinVars = PlayerActivity.defaultCoreVariables("libdolphin_libretro_android.so")
+            .associate { it.key to it.value }
+        assertEquals("Hardware", dolphinVars["dolphin_renderer"])
+        assertEquals("1", dolphinVars["dolphin_efb_scale"])
+        assertEquals("4", dolphinVars["dolphin_cpu_core"])
+        assertEquals("disabled", dolphinVars["dolphin_fastmem"])
+        assertEquals("disabled", dolphinVars["dolphin_fastmem_arena"])
+        assertEquals("disabled", dolphinVars["dolphin_main_cpu_thread"])
+        assertEquals("0", dolphinVars["dolphin_shader_compilation_mode"])
+
+        val playVars = PlayerActivity.defaultCoreVariables("libplay_libretro_android.so")
+            .associate { it.key to it.value }
+        assertEquals("1x", playVars["play_res_multi"])
+        assertEquals("false", playVars["play_bilinear_filtering"])
+    }
+
+    @Test
+    fun coreSystemAssetsExtractorUnpacksSafelyAndBlocksZipSlip() {
+        val zipBytes = java.io.ByteArrayOutputStream().apply {
+            java.util.zip.ZipOutputStream(this).use { zos ->
+                zos.putNextEntry(java.util.zip.ZipEntry("dolphin-emu/Sys/codehandler.bin"))
+                zos.write(byteArrayOf(0x01, 0x02, 0x03))
+                zos.closeEntry()
+                zos.putNextEntry(java.util.zip.ZipEntry("../evil.txt"))
+                zos.write("blocked".toByteArray())
+                zos.closeEntry()
+            }
+        }.toByteArray()
+
+        val dest = tempFolder.newFolder("dolphin_sys_test")
+        CoreSystemAssetsExtractor.extractZipSafely(zipBytes.inputStream(), dest)
+        assertTrue(File(dest, "dolphin-emu/Sys/codehandler.bin").exists())
+        assertFalse(File(dest.parentFile, "evil.txt").exists())
     }
 }

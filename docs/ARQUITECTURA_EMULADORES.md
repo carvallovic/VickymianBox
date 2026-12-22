@@ -2,7 +2,7 @@
 
 Documento técnico de referencia en español para la integración de emuladores nativos en **VickymianBox** (prioridad inicial: **Android `arm64-v8a`**, seguido de **Windows x64**).
 
-> **Estado actual:** pre-lanzamiento **`v0.2.4`** (Android `arm64-v8a` completo con 13 cores Libretro, pantalla táctil de Nintendo DS con selector de disposición, interfaz horizontal compacta de 4+ columnas, mapeo posicional y remapeo de mandos físicos, análogos como cruceta, auto-ocultamiento táctil, menú con pausa real, velocidades `1x`–`8x`, gestor de BIOS, lanzador standalone y analítica anónima opcional).
+> **Estado actual:** pre-lanzamiento **`v0.2.5`** (Android `arm64-v8a` completo con 13 cores Libretro, catálogo filtrado a consolas soportadas en Android, pantalla táctil de Nintendo DS con selector de disposición, interfaz horizontal compacta de 4+ columnas, mapeo posicional y remapeo de mandos físicos, análogos como cruceta, auto-ocultamiento táctil, menú con pausa real, velocidades `1x`–`8x`, gestor de BIOS, lanzador standalone y analítica anónima opcional).
 
 ---
 
@@ -68,9 +68,9 @@ Documento técnico de referencia en español para la integración de emuladores 
 
 ---
 
-## 4. Hitos e historial de pre-lanzamientos (Estado `v0.2.4`)
+## 4. Hitos e historial de pre-lanzamientos (Estado `v0.2.5`)
 
-1. **Hito 1 (Android — Base de ejecución) ✅ Completado (`v0.1.0` → `v0.2.4`):** `config/systems-runtime.json`, almacenamiento modular (`roms/`, `bios/`, `saves/`, `states/`, `logs/`), biblioteca local (`▶ Jugar` + pestaña **Mis juegos** + vistas horizontales compactas de 4+ columnas), filtro `arm64-v8a` y extractor automático `.zip`/`.7z` con caché temporal LRU para SAF y protección Zip Slip.
+1. **Hito 1 (Android — Base de ejecución) ✅ Completado (`v0.1.0` → `v0.2.5`):** `config/systems-runtime.json`, almacenamiento modular (`roms/`, `bios/`, `saves/`, `states/`, `logs/`), biblioteca local (`▶ Jugar` + pestaña **Mis juegos** + vistas horizontales compactas de 4+ columnas + filtrado automático de consolas soportadas en Android), filtro `arm64-v8a` y extractor automático `.zip`/`.7z` con caché temporal LRU para SAF y protección Zip Slip.
 2. **Hito 2 (Android — Motor Libretro nativo) ✅ Completado (`v0.1.0` → `v0.2.4`):** integración de `LibretroDroid 0.14.0`, `PlayerActivity` con `viewport` dinámico vertical/horizontal, 13 cores `arm64-v8a` (incluyendo `mame2003_plus` y `melonds` con pantalla táctil y layouts DS), cambio de core en partida, mapeo posicional y remapeo global/por consola de mandos físicos, sticks analógicos como cruceta en consolas de cruceta, auto-ocultamiento táctil al conectar mando, pausa real en menú, velocidades `1x`–`8x`, guardado automático `.srm` y 4 slots de *save states* con miniatura.
 3. **Hito 3 (Android — BIOS + Standalone + Analítica) ✅ Completado (`v0.1.0` → `v0.2.2`):** gestor y validador MD5 de BIOS en Ajustes con importación SAF hacia `bios/<consola>/`, lanzador por `Intent` para consolas pesadas y analítica anónima opcional en Cloudflare Workers + D1 ([ANALITICA_ANONIMA.md](ANALITICA_ANONIMA.md)).
 4. **Hito 4 (Windows — Emuladores) 🚧 Backend completado (UI pendiente):** portados el registro compartido `systems-runtime.json`, biblioteca local, validador BIOS, `LibretroRunner` (`*_libretro.dll`) y gestor portable `.exe` con verificación **SHA-256** (`src/emulator-runtime.cjs`, `src/libretro-runner.cjs`, `src/standalone-emulator-manager.cjs` + IPC). Pendiente conectar las vistas **Mis juegos**, **`▶ Jugar`** y el gestor de BIOS en `src/renderer.js` / `index.html`.
@@ -82,3 +82,4 @@ Documento técnico de referencia en español para la integración de emuladores 
 - **`v0.2.2`:** controles táctiles visibles por defecto, truncado de títulos largos en vertical, vista horizontal despejada, pausa real al abrir el menú, selector de velocidad rápida **`1x` · `2x` · `3x` · `4x` · `8x`** y telemetría anónima Cloudflare Workers + D1 con interruptor en Ajustes.
 - **`v0.2.3`:** mapeo de mandos físicos por posición original de la consola (con soporte de gatillos analógicos), pantalla de remapeo interactivo global y por consola en Ajustes y en partida, auto-ocultamiento de controles táctiles al conectar mando físico y uso automático de sticks analógicos como cruceta en juegos de solo cruceta.
 - **`v0.2.4`:** pantalla táctil de Nintendo DS (`melonDS`) habilitada por defecto + selector de disposición de pantallas DS en el menú rápido, y rediseño horizontal compacto en todas las vistas (*Mis juegos*, *Catálogo* y *Consolas* con mínimo 4 columnas, *Descargas* en 2 columnas y *Ajustes* compacto).
+- **`v0.2.5`:** filtrado automático en Android para ocultar consolas no soportadas en la plataforma (mostrando únicamente los sistemas ejecutables con emulador integrado o standalone Android en *Consolas*, *Mis juegos* y *Gestor de BIOS*).

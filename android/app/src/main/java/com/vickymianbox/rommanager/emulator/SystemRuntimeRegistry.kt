@@ -46,6 +46,10 @@ class SystemRuntimeRegistry private constructor(
         return lookupByIdOrAlias[normalizeKey(consoleId)]
     }
 
+    fun isSupportedOnAndroid(consoleId: String?): Boolean {
+        return resolve(consoleId)?.isSupportedOnAndroid == true
+    }
+
     fun canonicalConsoleId(consoleId: String?): String {
         val normalized = normalizeKey(consoleId.orEmpty())
         if (normalized.isEmpty()) return "otros"

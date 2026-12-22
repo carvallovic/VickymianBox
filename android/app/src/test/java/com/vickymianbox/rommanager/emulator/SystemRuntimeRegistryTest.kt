@@ -104,4 +104,19 @@ class SystemRuntimeRegistryTest {
         assertFalse("Neo Geo debe conservar el .zip sin extraer", neogeo.shouldExtractArchive("kof98.zip"))
         assertTrue(neogeo.spec.bios.any { it.filename == "neogeo.zip" && it.required })
     }
+
+    @Test
+    fun filtersAndroidSupportedConsolesCorrectly() {
+        val registry = loadRealRegistry()
+
+        // Libretro empaquetados y emuladores standalone soportados en Android
+        for (id in listOf("nes", "snes", "gba", "n64", "nds", "psx", "psp", "dreamcast", "fbneo", "mame", "ps2", "gamecube", "wii", "3ds", "psvita", "switch")) {
+            assertTrue("$id debe ser visible/soportada en Android", registry.isSupportedOnAndroid(id))
+        }
+
+        // No empaquetados aún o exclusivos de PC / sin motor Android deben ocultarse
+        for (id in listOf("saturn", "sega32x", "wiiu", "ps3", "ps4", "xbox", "xbox360", "model2", "model3", "c64", "amiga500", "unknown")) {
+            assertFalse("$id debe ocultarse en Android", registry.isSupportedOnAndroid(id))
+        }
+    }
 }

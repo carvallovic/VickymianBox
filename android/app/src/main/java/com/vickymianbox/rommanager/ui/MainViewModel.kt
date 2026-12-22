@@ -226,7 +226,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun observeLocalLibrary() {
         viewModelScope.launch {
-            localLibrary.entries.collect { entries ->
+            localLibrary.entries.collect { allEntries ->
+                val entries = allEntries.filter { runtimeRegistry.isSupportedOnAndroid(it.consoleId) }
                 localIndex = localLibrary.buildIndex(entries)
                 _uiState.update { state ->
                     val next = state.copy(
@@ -352,6 +353,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(consolesLoading = true, consolesError = "") }
             try {
                 val list = vault.readIndex(force = force)
+                    .filter { console -> runtimeRegistry.isSupportedOnAndroid(console.id) }
                 _uiState.update { it.copy(consolesLoading = false, consoles = list) }
                 if (force) _messages.tryEmit("Catálogos actualizados.")
             } catch (e: Exception) {

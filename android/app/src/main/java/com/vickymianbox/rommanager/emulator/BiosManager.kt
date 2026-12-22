@@ -30,7 +30,7 @@ object BiosManager {
         storageLayout: VickymianStorageLayout
     ): List<ConsoleBiosSummary> {
         return registry.allSystems()
-            .filter { it.spec.bios.isNotEmpty() }
+            .filter { it.isSupportedOnAndroid && it.spec.bios.isNotEmpty() }
             .map { runtime ->
                 ConsoleBiosSummary(
                     consoleId = runtime.canonicalId,

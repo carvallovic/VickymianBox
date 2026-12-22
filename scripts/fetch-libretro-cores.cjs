@@ -131,7 +131,19 @@ async function main() {
 
   console.log(`Listo (${abi}): ${downloaded} descargados, ${skipped} ya existentes en ${outDir}`);
 
-  if (!onlyCores || onlyCores.has("dolphin")) {
+  // Eliminar .so sobrantes que ya no estén declarados en systems-runtime.json (evita inflar el APK)
+  if (!onlyCores) {
+    const allowedLibs = new Set(coresMap.values());
+    const existingFiles = await fs.readdir(outDir);
+    for (const file of existingFiles) {
+      if (file.endsWith("_libretro_android.so") && !allowedLibs.has(file)) {
+        await fs.rm(path.join(outDir, file), { force: true });
+        console.log(`  [Limpiado] ${file} (no declarado en systems-runtime.json)`);
+      }
+    }
+  }
+
+  if (coresMap.has("dolphin") && (!onlyCores || onlyCores.has("dolphin"))) {
     await fs.mkdir(assetsDir, { recursive: true });
     if (!force && await exists(DOLPHIN_SYS_DEST)) {
       const stat = await fs.stat(DOLPHIN_SYS_DEST);
@@ -142,6 +154,9 @@ async function main() {
     }
     const bytes = await downloadFile(DOLPHIN_SYS_URL, DOLPHIN_SYS_DEST);
     console.log(`  [Descargado] assets/dolphin-sys.zip (${(bytes / (1024 * 1024)).toFixed(2)} MB)`);
+  } else if (!onlyCores && await exists(DOLPHIN_SYS_DEST)) {
+    await fs.rm(DOLPHIN_SYS_DEST, { force: true });
+    console.log("  [Limpiado] assets/dolphin-sys.zip (Dolphin en modo externo)");
   }
 }
 

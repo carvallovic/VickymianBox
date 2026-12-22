@@ -679,10 +679,11 @@
       "extractArchives": true,
       "archiveExtensions": [".zip", ".7z"],
       "android": {
-        "engine": "libretro",
-        "core": "play",
-        "coreLibrary": "libplay_libretro_android.so",
-        "packagedInApk": true
+        "engine": "standalone_intent",
+        "appName": "NetherSX2",
+        "packageNames": ["xyz.aethersx2.android"],
+        "activityClass": "xyz.aethersx2.android.EmulationActivity",
+        "installUrl": "https://github.com/Trixarian/NetherSX2-patch"
       },
       "windows": {
         "engine": "standalone_exe",
@@ -692,9 +693,9 @@
       "bios": [
         {
           "filename": "ps2_bios.bin",
-          "required": false,
+          "required": true,
           "md5": "",
-          "description": "BIOS opcional de PlayStation 2 (Play! incluye HLE integrado; requerida solo en PCSX2 PC)"
+          "description": "BIOS de PlayStation 2 (ej. SCPH-39001 o SCPH-70012)"
         }
       ]
     },
@@ -706,10 +707,11 @@
       "extractArchives": true,
       "archiveExtensions": [".zip", ".7z"],
       "android": {
-        "engine": "libretro",
-        "core": "dolphin",
-        "coreLibrary": "libdolphin_libretro_android.so",
-        "packagedInApk": true
+        "engine": "standalone_intent",
+        "appName": "Dolphin Emulator",
+        "packageNames": ["org.dolphinemu.dolphinemu", "org.dolphinemu.dolphinemu.debug"],
+        "activityClass": "org.dolphinemu.dolphinemu.ui.main.MainActivity",
+        "installUrl": "https://dolphin-emu.org/download/"
       },
       "windows": {
         "engine": "standalone_exe",

@@ -1,5 +1,6 @@
 package com.vickymianbox.rommanager.ui
 
+import android.content.res.Configuration
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -15,6 +16,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -32,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -60,6 +65,8 @@ fun DownloadsScreen(
     onOpenFolder: (DownloadRecord) -> Unit,
     onClearFinished: () -> Unit
 ) {
+    val configuration = LocalConfiguration.current
+    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val hasFinished = downloads.any {
         it.status == DownloadStatus.COMPLETED || it.status == DownloadStatus.CANCELLED || it.status == DownloadStatus.FAILED
     }
@@ -68,30 +75,73 @@ fun DownloadsScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(BgDeep)
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(
+                horizontal = if (isLandscape) 10.dp else 16.dp,
+                vertical = if (isLandscape) 6.dp else 12.dp
+            )
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text("ACTIVIDAD", color = NeonMagenta, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-                Text("Descargas", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                Text("Controla tus descargas y reanúdalas incluso tras cerrar la app.", color = TextSecondary, fontSize = 12.sp)
-            }
-            if (hasFinished) {
-                OutlinedButton(
-                    onClick = onClearFinished,
-                    border = BorderStroke(1.dp, BorderSubtle),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+        if (isLandscape) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(36.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text("Limpiar finalizadas", color = TextPrimary, fontSize = 11.sp)
+                    Text("Descargas", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = NeonCyan.copy(alpha = 0.16f)
+                    ) {
+                        Text(
+                            text = "${downloads.size}",
+                            color = NeonCyan,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+                if (hasFinished) {
+                    OutlinedButton(
+                        onClick = onClearFinished,
+                        border = BorderStroke(1.dp, BorderSubtle),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                        modifier = Modifier.height(30.dp)
+                    ) {
+                        Text("Limpiar finalizadas", color = TextPrimary, fontSize = 11.sp)
+                    }
                 }
             }
-        }
+            Spacer(Modifier.height(6.dp))
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("ACTIVIDAD", color = NeonMagenta, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                    Text("Descargas", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Text("Controla tus descargas y reanúdalas incluso tras cerrar la app.", color = TextSecondary, fontSize = 12.sp)
+                }
+                if (hasFinished) {
+                    OutlinedButton(
+                        onClick = onClearFinished,
+                        border = BorderStroke(1.dp, BorderSubtle),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Text("Limpiar finalizadas", color = TextPrimary, fontSize = 11.sp)
+                    }
+                }
+            }
 
-        Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(14.dp))
+        }
 
         if (downloads.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -99,6 +149,25 @@ fun DownloadsScreen(
                     Text("No hay descargas", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                     Spacer(Modifier.height(4.dp))
                     Text("Las descargas que inicies aparecerán aquí.", color = TextSecondary, fontSize = 13.sp)
+                }
+            }
+        } else if (isLandscape) {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(bottom = 12.dp),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                gridItems(downloads, key = { it.id }) { item ->
+                    DownloadItemCard(
+                        item = item,
+                        onPause = { onPause(item.id) },
+                        onResume = { onResume(item.id) },
+                        onCancel = { onCancel(item.id) },
+                        onPlay = { onPlayCompleted(item) },
+                        onOpenFolder = { onOpenFolder(item) }
+                    )
                 }
             }
         } else {

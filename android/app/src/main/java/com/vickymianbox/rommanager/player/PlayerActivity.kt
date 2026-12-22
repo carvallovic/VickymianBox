@@ -91,6 +91,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.swordfish.libretrodroid.GLRetroView
 import com.swordfish.libretrodroid.GLRetroViewData
+import com.swordfish.libretrodroid.LibretroDroid
 import com.swordfish.libretrodroid.ShaderConfig
 import com.swordfish.libretrodroid.Variable
 import com.swordfish.libretrodroid.ViewportAlignment
@@ -152,6 +153,13 @@ enum class EmulationSpeed(val multiplier: Int, val label: String) {
     }
 }
 
+enum class NdsScreenLayout(val label: String, val coreValue: String) {
+    TOP_BOTTOM("Arriba/Abajo", "Top/Bottom"),
+    LEFT_RIGHT("Lado a lado", "Left/Right"),
+    HYBRID_TOP("Híbrido", "Hybrid Top"),
+    BOTTOM_ONLY("Solo táctil", "Bottom Only")
+}
+
 class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
     private var retroView: GLRetroView? = null
     private lateinit var saveManager: SaveStateManager
@@ -174,6 +182,7 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
     private var audioEnabled by mutableStateOf(true)
     private var hapticsEnabled by mutableStateOf(true)
     private var videoFilter by mutableStateOf(VideoFilterOption.SHARP)
+    private var ndsScreenLayout by mutableStateOf(NdsScreenLayout.TOP_BOTTOM)
     private var physicalGamepadDetected by mutableStateOf(false)
     private var connectedGamepads by mutableStateOf<List<ConnectedGamepadInfo>>(emptyList())
     private var controllerMapping by mutableStateOf(ControllerMappingConfig())
@@ -281,6 +290,12 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     Gravity.CENTER
                 )
+                setOnTouchListener { _, ev ->
+                    if (ev.actionMasked == MotionEvent.ACTION_CANCEL) {
+                        LibretroDroid.onTouchEvent(-10f, 10f)
+                    }
+                    false
+                }
             }
             retroView = view
             lifecycle.addObserver(view)
@@ -351,6 +366,8 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                         audioEnabled = audioEnabled,
                         hapticsEnabled = hapticsEnabled,
                         videoFilter = videoFilter,
+                        showNdsLayoutOption = coreLibrary.contains("melonds", ignoreCase = true),
+                        ndsScreenLayout = ndsScreenLayout,
                         framesRendered = framesRendered,
                         fatalError = fatalError,
                         statusBanner = statusToast,
@@ -386,6 +403,7 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                         onToggleAudio = ::toggleAudio,
                         onToggleHaptics = { hapticsEnabled = !hapticsEnabled },
                         onSelectVideoFilter = ::selectVideoFilter,
+                        onSelectNdsScreenLayout = ::selectNdsScreenLayout,
                         onToggleTouchControls = { showTouchControls = !showTouchControls },
                         onToggleAnalogAsDpad = {
                             analogAsDpadEnabled = !analogAsDpadEnabled
@@ -720,6 +738,7 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
     private fun updateMenuState(open: Boolean) {
         if (open) {
             releaseSynthesizedDpad(retroView)
+            runCatching { LibretroDroid.onTouchEvent(-10f, 10f) }
             saveSlots = saveManager.listSlots()
             menuOpen = true
             retroView?.frameSpeed = 0
@@ -768,6 +787,15 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
             VideoFilterOption.CRT -> ShaderConfig.CRT
             VideoFilterOption.LCD -> ShaderConfig.LCD
         }
+    }
+
+    private fun selectNdsScreenLayout(layout: NdsScreenLayout) {
+        ndsScreenLayout = layout
+        retroView?.updateVariables(
+            Variable("melonds_screen_layout", layout.coreValue),
+            Variable("melonds_touch_mode", "Touch")
+        )
+        showToast("Pantalla NDS: ${layout.label}")
     }
 
     private fun resetGame() {
@@ -1008,6 +1036,12 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                     Variable("mame2003-plus_skip_disclaimer", "enabled"),
                     Variable("mame2003-plus_skip_warnings", "enabled")
                 )
+                coreLibrary.contains("melonds", ignoreCase = true) -> arrayOf(
+                    Variable("melonds_touch_mode", "Touch"),
+                    Variable("melonds_screen_layout", NdsScreenLayout.TOP_BOTTOM.coreValue),
+                    Variable("melonds_threaded_renderer", "enabled"),
+                    Variable("melonds_boot_directly", "enabled")
+                )
                 else -> emptyArray()
             }
         }
@@ -1019,6 +1053,12 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                 .replace("mame2003_plus", "MAME 2003+")
                 .replace("fbneo", "FBNeo")
                 .replace("snes9x", "Snes9x")
+                .replace("melonds", "melonDS")
+                .replace("mgba", "mGBA")
+                .replace("fceumm", "FCEUmm")
+                .replace("flycast", "Flycast")
+                .replace("ppsspp", "PPSSPP")
+                .replace("stella", "Stella")
                 .replace("pcsx_rearmed", "PCSX-ReARMed")
                 .replace("genesis_plus_gx", "Genesis Plus GX")
                 .replace("mupen64plus_next_gles3", "Mupen64Plus")
@@ -1073,6 +1113,8 @@ private fun PlayerOverlay(
     audioEnabled: Boolean,
     hapticsEnabled: Boolean,
     videoFilter: VideoFilterOption,
+    showNdsLayoutOption: Boolean,
+    ndsScreenLayout: NdsScreenLayout,
     framesRendered: Int,
     fatalError: String,
     statusBanner: String,
@@ -1093,6 +1135,7 @@ private fun PlayerOverlay(
     onToggleAudio: () -> Unit,
     onToggleHaptics: () -> Unit,
     onSelectVideoFilter: (VideoFilterOption) -> Unit,
+    onSelectNdsScreenLayout: (NdsScreenLayout) -> Unit,
     onToggleTouchControls: () -> Unit,
     onToggleAnalogAsDpad: () -> Unit,
     onSwitchCore: () -> Unit,
@@ -1328,6 +1371,8 @@ private fun PlayerOverlay(
                 audioEnabled = audioEnabled,
                 hapticsEnabled = hapticsEnabled,
                 videoFilter = videoFilter,
+                showNdsLayoutOption = showNdsLayoutOption,
+                ndsScreenLayout = ndsScreenLayout,
                 showTouchControls = showTouchControls,
                 analogAsDpadEnabled = analogAsDpadEnabled,
                 physicalGamepadConnected = physicalGamepadConnected,
@@ -1339,6 +1384,7 @@ private fun PlayerOverlay(
                 onToggleAudio = onToggleAudio,
                 onToggleHaptics = onToggleHaptics,
                 onSelectVideoFilter = onSelectVideoFilter,
+                onSelectNdsScreenLayout = onSelectNdsScreenLayout,
                 onToggleTouchControls = onToggleTouchControls,
                 onToggleAnalogAsDpad = onToggleAnalogAsDpad,
                 onOpenRemapPanel = onOpenRemapPanel,
@@ -1866,6 +1912,8 @@ private fun InGameQuickMenu(
     audioEnabled: Boolean,
     hapticsEnabled: Boolean,
     videoFilter: VideoFilterOption,
+    showNdsLayoutOption: Boolean,
+    ndsScreenLayout: NdsScreenLayout,
     showTouchControls: Boolean,
     analogAsDpadEnabled: Boolean,
     physicalGamepadConnected: Boolean,
@@ -1877,6 +1925,7 @@ private fun InGameQuickMenu(
     onToggleAudio: () -> Unit,
     onToggleHaptics: () -> Unit,
     onSelectVideoFilter: (VideoFilterOption) -> Unit,
+    onSelectNdsScreenLayout: (NdsScreenLayout) -> Unit,
     onToggleTouchControls: () -> Unit,
     onToggleAnalogAsDpad: () -> Unit,
     onOpenRemapPanel: () -> Unit,
@@ -2140,6 +2189,32 @@ private fun InGameQuickMenu(
                             border = BorderStroke(1.dp, if (selected) NeonCyan else BorderSubtle)
                         ) {
                             Text(opt.label, color = if (selected) NeonCyan else TextSecondary, fontSize = 11.sp)
+                        }
+                    }
+                }
+
+                if (showNdsLayoutOption) {
+                    Text("PANTALLA NINTENDO DS (TÁCTIL ACTIVO)", color = NeonCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        NdsScreenLayout.entries.forEach { layout ->
+                            val selected = ndsScreenLayout == layout
+                            OutlinedButton(
+                                onClick = { onSelectNdsScreenLayout(layout) },
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(horizontal = 3.dp, vertical = 4.dp),
+                                border = BorderStroke(1.dp, if (selected) NeonEmerald else BorderSubtle)
+                            ) {
+                                Text(
+                                    text = layout.label,
+                                    color = if (selected) NeonEmerald else TextSecondary,
+                                    fontSize = 10.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }

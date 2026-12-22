@@ -1,5 +1,6 @@
 package com.vickymianbox.rommanager.ui
 
+import android.content.res.Configuration
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,6 +26,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -66,6 +68,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -119,6 +122,8 @@ fun LibraryScreen(
     onRunArtworkSearch: (ArtworkProvider, Boolean) -> Unit,
     onSelectArtwork: (ArtworkCandidate) -> Unit
 ) {
+    val configuration = LocalConfiguration.current
+    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val activeConsole = state.activeConsole
     var showFiltersPanel by remember { mutableStateOf(false) }
     var showSortMenu by remember { mutableStateOf(false) }
@@ -127,127 +132,260 @@ fun LibraryScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(BgDeep)
-            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .padding(
+                horizontal = if (isLandscape) 10.dp else 16.dp,
+                vertical = if (isLandscape) 6.dp else 10.dp
+            )
     ) {
-        // Barra superior de consola activa
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = onBackToConsoles) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Todas las consolas", tint = NeonCyan)
-            }
-            Column(modifier = Modifier.weight(1f)) {
+        if (isLandscape) {
+            // Barra superior compacta en una sola fila (~38dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(38.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                IconButton(
+                    onClick = onBackToConsoles,
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Todas las consolas",
+                        tint = NeonCyan,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
                 Text(
                     text = activeConsole?.name ?: "Catálogo",
                     color = TextPrimary,
-                    fontSize = 19.sp,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 170.dp)
                 )
-                Text(
-                    text = "${state.filteredGroups.size} juegos en esta vista · ${state.allGroups.size} totales",
-                    color = TextSecondary,
-                    fontSize = 12.sp
-                )
-            }
-            Box {
-                IconButton(onClick = { showSortMenu = true }) {
-                    Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = "Ordenar", tint = NeonCyan)
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = NeonCyan.copy(alpha = 0.16f)
+                ) {
+                    Text(
+                        text = "${state.filteredGroups.size}",
+                        color = NeonCyan,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
                 }
-                DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
-                    SortOption.entries.forEach { option ->
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    option.label,
-                                    color = if (state.sortOption == option) NeonCyan else TextPrimary
-                                )
-                            },
-                            onClick = {
-                                showSortMenu = false
-                                onSortChange(option)
-                            }
+                CompactInlineSearchField(
+                    value = state.searchQuery,
+                    onValueChange = onSearchChange,
+                    placeholder = "Buscar juego…",
+                    accentColor = NeonCyan,
+                    onClear = onClearFilters,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(34.dp)
+                )
+                Box {
+                    IconButton(
+                        onClick = { showSortMenu = true },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.Sort,
+                            contentDescription = "Ordenar",
+                            tint = NeonCyan,
+                            modifier = Modifier.size(19.dp)
                         )
                     }
-                }
-            }
-            IconButton(onClick = { showFiltersPanel = !showFiltersPanel }) {
-                Icon(
-                    Icons.Default.FilterList,
-                    contentDescription = "Filtros",
-                    tint = if (state.filters.activeCount > 0 || showFiltersPanel) NeonMagenta else NeonCyan
-                )
-            }
-        }
-
-        // Sub-vistas (Todos / Mis juegos / Favoritos / Recientes)
-        LazyRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            items(LibrarySubView.entries) { view ->
-                val count = when (view) {
-                    LibrarySubView.ALL -> state.allGroups.size
-                    LibrarySubView.MY_GAMES -> localCountInConsole
-                    LibrarySubView.FAVORITES -> state.allGroups.count { g -> g.variants.any { it.id in state.favorites } }
-                    LibrarySubView.RECENT -> null
-                }
-                val isMyGames = view == LibrarySubView.MY_GAMES
-                FilterChip(
-                    selected = state.subView == view,
-                    onClick = { onSubViewChange(view) },
-                    label = { Text(if (count != null) "${view.label} ($count)" else view.label, fontSize = 12.sp) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = if (isMyGames) NeonEmerald.copy(alpha = 0.2f) else NeonCyan.copy(alpha = 0.2f),
-                        selectedLabelColor = if (isMyGames) NeonEmerald else NeonCyan,
-                        containerColor = BgCard,
-                        labelColor = TextSecondary
-                    )
-                )
-            }
-        }
-
-        Spacer(Modifier.height(6.dp))
-
-        // Búsqueda
-        OutlinedTextField(
-            value = state.searchQuery,
-            onValueChange = onSearchChange,
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("Buscar por nombre de juego…", color = TextSecondary) },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = NeonCyan) },
-            trailingIcon = {
-                if (state.searchQuery.isNotEmpty() || state.filters.activeCount > 0) {
-                    IconButton(onClick = onClearFilters) {
-                        Icon(Icons.Default.Close, contentDescription = "Limpiar búsqueda y filtros", tint = TextSecondary)
+                    DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
+                        SortOption.entries.forEach { option ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        option.label,
+                                        color = if (state.sortOption == option) NeonCyan else TextPrimary
+                                    )
+                                },
+                                onClick = {
+                                    showSortMenu = false
+                                    onSortChange(option)
+                                }
+                            )
+                        }
                     }
                 }
-            },
-            singleLine = true,
-            shape = RoundedCornerShape(12.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = BgCard,
-                unfocusedContainerColor = BgCard,
-                focusedBorderColor = NeonCyan,
-                unfocusedBorderColor = BorderSubtle,
-                focusedTextColor = TextPrimary,
-                unfocusedTextColor = TextPrimary
-            )
-        )
+                IconButton(
+                    onClick = { showFiltersPanel = !showFiltersPanel },
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        Icons.Default.FilterList,
+                        contentDescription = "Filtros",
+                        tint = if (state.filters.activeCount > 0 || showFiltersPanel) NeonMagenta else NeonCyan,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+            }
 
-        if (showFiltersPanel) {
-            Spacer(Modifier.height(8.dp))
-            FiltersBar(
-                filters = state.filters,
-                options = state.filterOptions,
-                onChange = onFiltersChange,
-                onClear = onClearFilters
+            Spacer(Modifier.height(5.dp))
+
+            // Sub-vistas compactas (~26dp)
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                items(LibrarySubView.entries) { view ->
+                    val count = when (view) {
+                        LibrarySubView.ALL -> state.allGroups.size
+                        LibrarySubView.MY_GAMES -> localCountInConsole
+                        LibrarySubView.FAVORITES -> state.allGroups.count { g -> g.variants.any { it.id in state.favorites } }
+                        LibrarySubView.RECENT -> null
+                    }
+                    val isMyGames = view == LibrarySubView.MY_GAMES
+                    CompactConsoleFilterPill(
+                        label = if (count != null) "${view.label} ($count)" else view.label,
+                        selected = state.subView == view,
+                        onClick = { onSubViewChange(view) },
+                        accentColor = if (isMyGames) NeonEmerald else NeonCyan
+                    )
+                }
+            }
+
+            if (showFiltersPanel) {
+                Spacer(Modifier.height(6.dp))
+                FiltersBar(
+                    filters = state.filters,
+                    options = state.filterOptions,
+                    onChange = onFiltersChange,
+                    onClear = onClearFilters
+                )
+            }
+
+            Spacer(Modifier.height(6.dp))
+        } else {
+            // Barra superior de consola activa (vertical)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onBackToConsoles) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Todas las consolas", tint = NeonCyan)
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = activeConsole?.name ?: "Catálogo",
+                        color = TextPrimary,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "${state.filteredGroups.size} juegos en esta vista · ${state.allGroups.size} totales",
+                        color = TextSecondary,
+                        fontSize = 12.sp
+                    )
+                }
+                Box {
+                    IconButton(onClick = { showSortMenu = true }) {
+                        Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = "Ordenar", tint = NeonCyan)
+                    }
+                    DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
+                        SortOption.entries.forEach { option ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        option.label,
+                                        color = if (state.sortOption == option) NeonCyan else TextPrimary
+                                    )
+                                },
+                                onClick = {
+                                    showSortMenu = false
+                                    onSortChange(option)
+                                }
+                            )
+                        }
+                    }
+                }
+                IconButton(onClick = { showFiltersPanel = !showFiltersPanel }) {
+                    Icon(
+                        Icons.Default.FilterList,
+                        contentDescription = "Filtros",
+                        tint = if (state.filters.activeCount > 0 || showFiltersPanel) NeonMagenta else NeonCyan
+                    )
+                }
+            }
+
+            // Sub-vistas (Todos / Mis juegos / Favoritos / Recientes)
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(LibrarySubView.entries) { view ->
+                    val count = when (view) {
+                        LibrarySubView.ALL -> state.allGroups.size
+                        LibrarySubView.MY_GAMES -> localCountInConsole
+                        LibrarySubView.FAVORITES -> state.allGroups.count { g -> g.variants.any { it.id in state.favorites } }
+                        LibrarySubView.RECENT -> null
+                    }
+                    val isMyGames = view == LibrarySubView.MY_GAMES
+                    FilterChip(
+                        selected = state.subView == view,
+                        onClick = { onSubViewChange(view) },
+                        label = { Text(if (count != null) "${view.label} ($count)" else view.label, fontSize = 12.sp) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = if (isMyGames) NeonEmerald.copy(alpha = 0.2f) else NeonCyan.copy(alpha = 0.2f),
+                            selectedLabelColor = if (isMyGames) NeonEmerald else NeonCyan,
+                            containerColor = BgCard,
+                            labelColor = TextSecondary
+                        )
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(6.dp))
+
+            // Búsqueda
+            OutlinedTextField(
+                value = state.searchQuery,
+                onValueChange = onSearchChange,
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text("Buscar por nombre de juego…", color = TextSecondary) },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = NeonCyan) },
+                trailingIcon = {
+                    if (state.searchQuery.isNotEmpty() || state.filters.activeCount > 0) {
+                        IconButton(onClick = onClearFilters) {
+                            Icon(Icons.Default.Close, contentDescription = "Limpiar búsqueda y filtros", tint = TextSecondary)
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = BgCard,
+                    unfocusedContainerColor = BgCard,
+                    focusedBorderColor = NeonCyan,
+                    unfocusedBorderColor = BorderSubtle,
+                    focusedTextColor = TextPrimary,
+                    unfocusedTextColor = TextPrimary
+                )
             )
+
+            if (showFiltersPanel) {
+                Spacer(Modifier.height(8.dp))
+                FiltersBar(
+                    filters = state.filters,
+                    options = state.filterOptions,
+                    onChange = onFiltersChange,
+                    onClear = onClearFilters
+                )
+            }
+
+            Spacer(Modifier.height(10.dp))
         }
-
-        Spacer(Modifier.height(10.dp))
 
         when {
             state.consoleLoading -> {
@@ -278,11 +416,16 @@ fun LibraryScreen(
 
             else -> {
                 val visible = state.filteredGroups.take(state.visibleLimit)
+                val gridColumns = if (isLandscape) {
+                    GridCells.Fixed(maxOf(4, (configuration.screenWidthDp - 96) / 155))
+                } else {
+                    GridCells.Adaptive(minSize = 270.dp)
+                }
                 LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 270.dp),
-                    contentPadding = PaddingValues(bottom = 24.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    columns = gridColumns,
+                    contentPadding = PaddingValues(bottom = if (isLandscape) 12.dp else 24.dp),
+                    horizontalArrangement = Arrangement.spacedBy(if (isLandscape) 8.dp else 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (isLandscape) 8.dp else 12.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
                     items(visible, key = { it.id }) { group ->
@@ -291,16 +434,28 @@ fun LibraryScreen(
                         }
                         val isFav = group.variants.any { it.id in state.favorites }
                         val localRom = findLocalRom(group)
-                        GameGroupCard(
-                            group = group,
-                            isFavorite = isFav,
-                            localRom = localRom,
-                            onToggleFavorite = { onToggleFavorite(group) },
-                            onOpenDetails = { onOpenDetails(group) },
-                            onPlay = { onPlayGroup(group) },
-                            onDownload = { onDownloadGroup(group) },
-                            onChangeArtwork = { onOpenArtworkSearch(group) }
-                        )
+                        if (isLandscape) {
+                            LandscapeGameGroupCard(
+                                group = group,
+                                isFavorite = isFav,
+                                localRom = localRom,
+                                onToggleFavorite = { onToggleFavorite(group) },
+                                onOpenDetails = { onOpenDetails(group) },
+                                onPlay = { onPlayGroup(group) },
+                                onDownload = { onDownloadGroup(group) }
+                            )
+                        } else {
+                            GameGroupCard(
+                                group = group,
+                                isFavorite = isFav,
+                                localRom = localRom,
+                                onToggleFavorite = { onToggleFavorite(group) },
+                                onOpenDetails = { onOpenDetails(group) },
+                                onPlay = { onPlayGroup(group) },
+                                onDownload = { onDownloadGroup(group) },
+                                onChangeArtwork = { onOpenArtworkSearch(group) }
+                            )
+                        }
                     }
 
                     if (visible.size < state.filteredGroups.size) {
@@ -455,6 +610,157 @@ private fun FilterSelectorChip(
                         onSelect(value)
                     }
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LandscapeGameGroupCard(
+    group: GameGroup,
+    isFavorite: Boolean,
+    localRom: LocalRomEntry?,
+    onToggleFavorite: () -> Unit,
+    onOpenDetails: () -> Unit,
+    onPlay: () -> Unit,
+    onDownload: () -> Unit
+) {
+    val game = group.primary
+    val isInstalled = localRom != null
+    val subtitle = buildList {
+        if (game.year.isNotBlank()) add(game.year)
+        if (game.genre.isNotBlank()) add(game.genre)
+        if (group.versionCount > 1) add("${group.versionCount} ver.")
+    }.joinToString(" · ")
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpenDetails),
+        shape = RoundedCornerShape(12.dp),
+        color = BgCard,
+        border = BorderStroke(1.dp, if (isInstalled) NeonEmerald.copy(alpha = 0.55f) else BorderSubtle)
+    ) {
+        Column {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(92.dp)
+                    .background(
+                        Brush.linearGradient(
+                            listOf(Color(0xFF1A2250), Color(0xFF331849), Color(0xFF14274A))
+                        )
+                    )
+            ) {
+                if (group.coverPath != null) {
+                    AsyncImage(
+                        model = File(group.coverPath),
+                        contentDescription = "Portada de ${game.name}",
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop
+                    )
+                } else {
+                    Text(
+                        text = game.icon.ifEmpty { "▦" },
+                        color = NeonCyan.copy(alpha = 0.4f),
+                        fontSize = 32.sp,
+                        modifier = Modifier.align(Alignment.Center)
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(34.dp)
+                        .align(Alignment.BottomCenter)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f))
+                            )
+                        )
+                )
+
+                // Etiqueta instalada o año arriba a la izquierda
+                if (isInstalled || game.year.isNotBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = if (isInstalled) Color(0xFF0A2A22).copy(alpha = 0.9f) else BgDeep.copy(alpha = 0.78f),
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(start = 5.dp, top = 5.dp, end = 32.dp)
+                    ) {
+                        Text(
+                            text = if (isInstalled) "Instalado" else game.year,
+                            color = if (isInstalled) NeonEmerald else TextPrimary,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+
+                // Favorito arriba a la derecha
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(5.dp)
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(BgDeep.copy(alpha = 0.76f))
+                        .clickable(onClick = onToggleFavorite),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                        contentDescription = "Favorito",
+                        tint = if (isFavorite) NeonMagenta else TextPrimary,
+                        modifier = Modifier.size(13.dp)
+                    )
+                }
+
+                // Botón rápido Jugar o Descargar abajo a la derecha
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(5.dp)
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .background(if (isInstalled) NeonEmerald else NeonCyan)
+                        .clickable(onClick = if (isInstalled) onPlay else onDownload),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (isInstalled) Icons.Default.PlayArrow else Icons.Default.Download,
+                        contentDescription = if (isInstalled) "Jugar" else "Descargar",
+                        tint = Color(0xFF041320),
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+
+            Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
+                Text(
+                    text = game.name,
+                    color = TextPrimary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    lineHeight = 14.sp,
+                    maxLines = 2,
+                    minLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (subtitle.isNotEmpty()) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = subtitle,
+                        color = TextSecondary,
+                        fontSize = 9.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }

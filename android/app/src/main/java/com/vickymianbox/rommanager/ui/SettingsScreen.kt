@@ -1,5 +1,6 @@
 package com.vickymianbox.rommanager.ui
 
+import android.content.res.Configuration
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -31,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -68,6 +70,8 @@ fun SettingsScreen(
     onClearScreenScraper: () -> Unit,
     onSaveTheGamesDbKey: (String) -> Unit
 ) {
+    val configuration = LocalConfiguration.current
+    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     var showArchiveDialog by remember { mutableStateOf(false) }
     var showScreenScraperDialog by remember { mutableStateOf(false) }
     var showTgdbDialog by remember { mutableStateOf(false) }
@@ -77,16 +81,34 @@ fun SettingsScreen(
             .fillMaxSize()
             .background(BgDeep)
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .padding(
+                horizontal = if (isLandscape) 12.dp else 16.dp,
+                vertical = if (isLandscape) 8.dp else 16.dp
+            ),
+        verticalArrangement = Arrangement.spacedBy(if (isLandscape) 8.dp else 12.dp)
     ) {
-        Text("CONFIGURACIÓN", color = NeonMagenta, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-        Text("Cuentas y descargas", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        Text(
-            "Todas las credenciales y claves se cifran localmente con Android Keystore.",
-            color = TextSecondary,
-            fontSize = 12.sp
-        )
+        if (isLandscape) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("Ajustes", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    "Cuentas cifradas con Android Keystore · v${BuildConfig.VERSION_NAME}",
+                    color = TextSecondary,
+                    fontSize = 11.sp
+                )
+            }
+        } else {
+            Text("CONFIGURACIÓN", color = NeonMagenta, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+            Text("Cuentas y descargas", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text(
+                "Todas las credenciales y claves se cifran localmente con Android Keystore.",
+                color = TextSecondary,
+                fontSize = 12.sp
+            )
+        }
 
         SettingsCard(
             title = "Actualizaciones automáticas",

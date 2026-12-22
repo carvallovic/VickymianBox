@@ -1,5 +1,6 @@
 package com.vickymianbox.rommanager.emulator
 
+import com.vickymianbox.rommanager.player.PlayerActivity
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -93,5 +94,15 @@ class PlayerAndBiosTest {
         val psx = GamepadLayoutFactory.forConsole("psx")
         assertTrue(psx.showL2R2)
         assertTrue(psx.showAnalogStick)
+    }
+
+    @Test
+    fun melonDsEnablesTouchModeByDefault() {
+        val vars = PlayerActivity.defaultCoreVariables("libmelonds_libretro_android.so")
+        val map = vars.associate { it.key to it.value }
+        assertEquals("Touch", map["melonds_touch_mode"])
+        assertEquals("Top/Bottom", map["melonds_screen_layout"])
+        assertEquals("enabled", map["melonds_threaded_renderer"])
+        assertEquals("enabled", map["melonds_boot_directly"])
     }
 }

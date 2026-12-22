@@ -116,11 +116,7 @@ fun LibraryScreen(
     onDownloadGroup: (GameGroup) -> Unit,
     onDownloadVariant: (GameEntry) -> Unit,
     onDismissVersionPicker: () -> Unit,
-    onOpenArtworkSearch: (GameGroup) -> Unit,
-    onDismissArtworkSearch: () -> Unit,
-    onUpdateArtworkQuery: (String) -> Unit,
-    onRunArtworkSearch: (ArtworkProvider, Boolean) -> Unit,
-    onSelectArtwork: (ArtworkCandidate) -> Unit
+    onOpenArtworkSearch: (GameGroup) -> Unit
 ) {
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -503,17 +499,6 @@ fun LibraryScreen(
             onDismiss = onDismissVersionPicker,
             onPlayVariant = onPlayLocalRom,
             onSelectVariant = onDownloadVariant
-        )
-    }
-
-    // Modal: Búsqueda manual de portadas (Libretro / ScreenScraper / TheGamesDB)
-    if (state.manualArtwork.game != null) {
-        ManualArtworkDialog(
-            ui = state.manualArtwork,
-            onDismiss = onDismissArtworkSearch,
-            onQueryChange = onUpdateArtworkQuery,
-            onSearch = onRunArtworkSearch,
-            onSelectCandidate = onSelectArtwork
         )
     }
 }
@@ -1273,7 +1258,7 @@ private fun VersionPickerDialog(
 }
 
 @Composable
-private fun ManualArtworkDialog(
+internal fun ManualArtworkDialog(
     ui: ManualArtworkUiState,
     onDismiss: () -> Unit,
     onQueryChange: (String) -> Unit,

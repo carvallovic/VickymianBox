@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.ImageSearch
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -45,6 +46,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,7 +61,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import coil.compose.SubcomposeAsyncImage
 import com.vickymianbox.rommanager.emulator.LocalRomEntry
 import com.vickymianbox.rommanager.emulator.LocalRomSource
 import com.vickymianbox.rommanager.emulator.ResolvedSystemRuntime
@@ -83,6 +84,8 @@ fun MyGamesScreen(
     onScanNow: () -> Unit,
     onPickLocalFolder: () -> Unit,
     onGoToConsoles: () -> Unit,
+    onRequestAutoCover: (LocalRomEntry) -> Unit,
+    onChangeCover: (LocalRomEntry) -> Unit,
     onPlayRom: (LocalRomEntry) -> Unit,
     onRemoveEntry: (LocalRomEntry) -> Unit
 ) {
@@ -445,10 +448,17 @@ fun MyGamesScreen(
                     modifier = Modifier.fillMaxSize()
                 ) {
                     items(filtered, key = { it.id }) { entry ->
+                        LaunchedEffect(entry.id, entry.coverPath) {
+                            if (entry.coverPath.isNullOrBlank() || !File(entry.coverPath).exists()) {
+                                onRequestAutoCover(entry)
+                            }
+                        }
                         val runtime = resolveRuntime(entry.consoleId)
                         LandscapeLocalRomCard(
                             entry = entry,
                             runtime = runtime,
+                            isLoadingCover = entry.id in state.loadingLocalCoverIds,
+                            onChangeCover = { onChangeCover(entry) },
                             onPlay = { onPlayRom(entry) },
                             onRemove = { onRemoveEntry(entry) }
                         )
@@ -465,10 +475,17 @@ fun MyGamesScreen(
                     modifier = Modifier.fillMaxSize()
                 ) {
                     items(filtered, key = { it.id }) { entry ->
+                        LaunchedEffect(entry.id, entry.coverPath) {
+                            if (entry.coverPath.isNullOrBlank() || !File(entry.coverPath).exists()) {
+                                onRequestAutoCover(entry)
+                            }
+                        }
                         val runtime = resolveRuntime(entry.consoleId)
                         LocalRomCard(
                             entry = entry,
                             runtime = runtime,
+                            isLoadingCover = entry.id in state.loadingLocalCoverIds,
+                            onChangeCover = { onChangeCover(entry) },
                             onPlay = { onPlayRom(entry) },
                             onRemove = { onRemoveEntry(entry) }
                         )
@@ -574,6 +591,8 @@ internal fun CompactConsoleFilterPill(
 private fun LandscapeLocalRomCard(
     entry: LocalRomEntry,
     runtime: ResolvedSystemRuntime?,
+    isLoadingCover: Boolean,
+    onChangeCover: () -> Unit,
     onPlay: () -> Unit,
     onRemove: () -> Unit
 ) {
@@ -599,7 +618,11 @@ private fun LandscapeLocalRomCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(92.dp)
-                    .background(BgCardElevated),
+                    .background(
+                        Brush.linearGradient(
+                            listOf(Color(0xFF1A2250), Color(0xFF331849), Color(0xFF14274A))
+                        )
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 val cover = entry.coverPath?.takeIf { File(it).exists() }
@@ -610,21 +633,42 @@ private fun LandscapeLocalRomCard(
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop
                     )
+                } else if (isLoadingCover) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        CircularProgressIndicator(
+                            color = NeonCyan,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "Cargando carátula…",
+                            color = TextSecondary,
+                            fontSize = 8.sp,
+                            maxLines = 1
+                        )
+                    }
                 } else {
-                    SubcomposeAsyncImage(
-                        model = consoleIconAssetUri(entry.consoleId),
-                        contentDescription = consoleLabel,
-                        modifier = Modifier.size(44.dp),
-                        contentScale = ContentScale.Fit,
-                        error = {
-                            Icon(
-                                Icons.Default.SportsEsports,
-                                contentDescription = null,
-                                tint = NeonEmerald,
-                                modifier = Modifier.size(30.dp)
-                            )
-                        }
-                    )
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            Icons.Default.SportsEsports,
+                            contentDescription = null,
+                            tint = NeonCyan.copy(alpha = 0.45f),
+                            modifier = Modifier.size(26.dp)
+                        )
+                        Text(
+                            text = "Sin carátula",
+                            color = TextSecondary.copy(alpha = 0.75f),
+                            fontSize = 8.sp,
+                            maxLines = 1
+                        )
+                    }
                 }
 
                 // Degradado inferior sutil para contraste del botón de inicio y badges
@@ -674,6 +718,25 @@ private fun LandscapeLocalRomCard(
                         Icons.Default.DeleteOutline,
                         contentDescription = "Quitar de la lista",
                         tint = TextSecondary,
+                        modifier = Modifier.size(13.dp)
+                    )
+                }
+
+                // Botón discreto para buscar o cambiar carátula abajo a la izquierda
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(5.dp)
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(BgDeep.copy(alpha = 0.76f))
+                        .clickable(onClick = onChangeCover),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Default.ImageSearch,
+                        contentDescription = "Buscar carátula",
+                        tint = if (cover == null) NeonCyan else TextSecondary,
                         modifier = Modifier.size(13.dp)
                     )
                 }
@@ -729,6 +792,8 @@ private fun LandscapeLocalRomCard(
 private fun LocalRomCard(
     entry: LocalRomEntry,
     runtime: ResolvedSystemRuntime?,
+    isLoadingCover: Boolean,
+    onChangeCover: () -> Unit,
     onPlay: () -> Unit,
     onRemove: () -> Unit
 ) {
@@ -745,9 +810,15 @@ private fun LocalRomCard(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
-                        .size(62.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(BgCardElevated),
+                        .width(64.dp)
+                        .height(84.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(
+                            Brush.linearGradient(
+                                listOf(Color(0xFF1A2250), Color(0xFF331849), Color(0xFF14274A))
+                            )
+                        )
+                        .clickable(onClick = onChangeCover),
                     contentAlignment = Alignment.Center
                 ) {
                     val cover = entry.coverPath?.takeIf { File(it).exists() }
@@ -758,20 +829,18 @@ private fun LocalRomCard(
                             modifier = Modifier.fillMaxSize(),
                             contentScale = ContentScale.Crop
                         )
+                    } else if (isLoadingCover) {
+                        CircularProgressIndicator(
+                            color = NeonCyan,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(20.dp)
+                        )
                     } else {
-                        SubcomposeAsyncImage(
-                            model = consoleIconAssetUri(entry.consoleId),
-                            contentDescription = consoleLabel,
-                            modifier = Modifier.size(40.dp),
-                            contentScale = ContentScale.Fit,
-                            error = {
-                                Icon(
-                                    Icons.Default.SportsEsports,
-                                    contentDescription = null,
-                                    tint = NeonEmerald,
-                                    modifier = Modifier.size(28.dp)
-                                )
-                            }
+                        Icon(
+                            Icons.Default.SportsEsports,
+                            contentDescription = "Buscar carátula",
+                            tint = NeonCyan.copy(alpha = 0.5f),
+                            modifier = Modifier.size(26.dp)
                         )
                     }
                 }
@@ -801,13 +870,23 @@ private fun LocalRomCard(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                IconButton(onClick = onRemove) {
-                    Icon(
-                        Icons.Default.DeleteOutline,
-                        contentDescription = "Quitar de la lista",
-                        tint = TextSecondary,
-                        modifier = Modifier.size(18.dp)
-                    )
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    IconButton(onClick = onChangeCover, modifier = Modifier.size(34.dp)) {
+                        Icon(
+                            Icons.Default.ImageSearch,
+                            contentDescription = "Buscar carátula",
+                            tint = NeonCyan,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    IconButton(onClick = onRemove, modifier = Modifier.size(34.dp)) {
+                        Icon(
+                            Icons.Default.DeleteOutline,
+                            contentDescription = "Quitar de la lista",
+                            tint = TextSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
 

@@ -290,6 +290,8 @@ fun VickymianBoxApp(
                             onScanNow = { viewModel.scanLocalLibrary(showMessage = true) },
                             onPickLocalFolder = onPickLocalRomsFolder,
                             onGoToConsoles = { viewModel.selectTab(AppTab.CONSOLES) },
+                            onRequestAutoCover = viewModel::requestAutoCoverForLocalRom,
+                            onChangeCover = viewModel::openManualArtworkDialogForLocalRom,
                             onPlayRom = viewModel::playLocalRom,
                             onRemoveEntry = viewModel::removeLocalRomEntry
                         )
@@ -315,11 +317,7 @@ fun VickymianBoxApp(
                             onDownloadGroup = viewModel::onDownloadGroupClicked,
                             onDownloadVariant = viewModel::startDownload,
                             onDismissVersionPicker = viewModel::dismissVersionPicker,
-                            onOpenArtworkSearch = viewModel::openManualArtworkDialog,
-                            onDismissArtworkSearch = viewModel::dismissManualArtworkDialog,
-                            onUpdateArtworkQuery = viewModel::updateManualArtworkQuery,
-                            onRunArtworkSearch = viewModel::runManualArtworkSearch,
-                            onSelectArtwork = viewModel::selectManualArtworkCandidate
+                            onOpenArtworkSearch = viewModel::openManualArtworkDialog
                         )
 
                         AppTab.DOWNLOADS -> DownloadsScreen(
@@ -486,6 +484,16 @@ fun VickymianBoxApp(
             onImportBios = viewModel::requestImportBios,
             onDeleteBios = viewModel::deleteBiosFile,
             onDismiss = viewModel::dismissBiosManager
+        )
+    }
+
+    if (state.manualArtwork.game != null) {
+        ManualArtworkDialog(
+            ui = state.manualArtwork,
+            onDismiss = viewModel::dismissManualArtworkDialog,
+            onQueryChange = viewModel::updateManualArtworkQuery,
+            onSearch = viewModel::runManualArtworkSearch,
+            onSelectCandidate = viewModel::selectManualArtworkCandidate
         )
     }
 }

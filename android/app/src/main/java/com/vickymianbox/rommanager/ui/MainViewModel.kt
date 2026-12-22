@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.vickymianbox.rommanager.BuildConfig
 import com.vickymianbox.rommanager.VickymianBoxApplication
 import com.vickymianbox.rommanager.analytics.AnalyticsClient
+import com.vickymianbox.rommanager.artwork.LocalRomCatalogMatcher
 import com.vickymianbox.rommanager.data.ArchiveCredentials
 import com.vickymianbox.rommanager.data.ArtworkCandidate
 import com.vickymianbox.rommanager.data.ArtworkProvider
@@ -26,6 +27,7 @@ import com.vickymianbox.rommanager.emulator.ControllerMappingHelper
 import com.vickymianbox.rommanager.emulator.ControllerPreset
 import com.vickymianbox.rommanager.emulator.CoreSystemAssetsExtractor
 import com.vickymianbox.rommanager.emulator.LocalLibraryIndex
+import com.vickymianbox.rommanager.emulator.LocalLibraryRepository
 import com.vickymianbox.rommanager.emulator.LocalRomEntry
 import com.vickymianbox.rommanager.emulator.ResolvedSystemRuntime
 import com.vickymianbox.rommanager.emulator.RetroButton
@@ -47,6 +49,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import java.io.File
 import java.util.Collections
 
 enum class AppTab {
@@ -92,6 +95,7 @@ data class FilterOptions(
 
 data class ManualArtworkUiState(
     val game: GameEntry? = null,
+    val localRomEntryId: String? = null,
     val query: String = "",
     val provider: ArtworkProvider = ArtworkProvider.LIBRETRO,
     val loading: Boolean = false,
@@ -148,6 +152,7 @@ data class MainUiState(
     val sortOption: SortOption = SortOption.FEATURED,
     val favorites: Set<String> = emptySet(),
     val localRoms: List<LocalRomEntry> = emptyList(),
+    val loadingLocalCoverIds: Set<String> = emptySet(),
     val localScanBusy: Boolean = false,
     val myGamesSearch: String = "",
     val myGamesConsoleFilter: String = "",
@@ -222,6 +227,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val autoCoverSemaphore = Semaphore(4)
     private val attemptedAutoCoverIds = Collections.synchronizedSet(mutableSetOf<String>())
+    private val attemptedLocalCoverIds = Collections.synchronizedSet(mutableSetOf<String>())
     private var consoleLoadCounter = 0
 
     init {
@@ -246,6 +252,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         next.copy(filteredGroups = computeFilteredGroups(next))
                     } else {
                         next
+                    }
+                }
+                // Precargar automáticamente carátulas faltantes para "Mis juegos" en segundo plano
+                entries.forEach { entry ->
+                    if (entry.coverPath.isNullOrBlank() || !File(entry.coverPath).exists()) {
+                        requestAutoCoverForLocalRom(entry)
                     }
                 }
             }
@@ -539,10 +551,100 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         viewModelScope.launch {
             autoCoverSemaphore.withPermit {
-                val savedPath = artwork.loadAutoCover(game, prefs.getScreenScraperCredentials()) ?: return@withPermit
+                val savedPath = artwork.loadAutoCover(
+                    game = game,
+                    screenScraperCredentials = prefs.getScreenScraperCredentials(),
+                    allowLibretroFallback = game.img.isBlank()
+                ) ?: return@withPermit
                 applyUpdatedCover(group.id, savedPath)
             }
         }
+    }
+
+    fun requestAutoCoverForLocalRom(entry: LocalRomEntry) {
+        if (!entry.coverPath.isNullOrBlank() && File(entry.coverPath).exists()) return
+        if (!attemptedLocalCoverIds.add(entry.id)) return
+
+        _uiState.update { it.copy(loadingLocalCoverIds = it.loadingLocalCoverIds + entry.id) }
+        viewModelScope.launch {
+            try {
+                autoCoverSemaphore.withPermit {
+                    val savedPath = resolveCoverForLocalRom(entry)
+                    if (savedPath != null) {
+                        localLibrary.updateEntryCover(entry.id, savedPath)
+                        syncLocalCoverToActiveConsole(entry, savedPath)
+                    }
+                }
+            } finally {
+                _uiState.update { it.copy(loadingLocalCoverIds = it.loadingLocalCoverIds - entry.id) }
+            }
+        }
+    }
+
+    private suspend fun resolveCoverForLocalRom(entry: LocalRomEntry): String? {
+        val ssCreds = prefs.getScreenScraperCredentials()
+        val index = runCatching { vault.readIndex(force = false) }.getOrDefault(emptyList())
+        val candidateConsoleIds = LocalRomCatalogMatcher.candidateCatalogConsoleIds(entry, index, runtimeRegistry)
+
+        for (catalogConsoleId in candidateConsoleIds) {
+            val catalog = runCatching { vault.loadConsole(catalogConsoleId, force = false) }.getOrNull() ?: continue
+            val match = LocalRomCatalogMatcher.matchInCatalog(entry, catalog) { variant ->
+                artwork.getCachedCoverPath(variant)
+            } ?: continue
+
+            val cached = match.cachedCoverPath
+            if (!cached.isNullOrBlank() && File(cached).exists()) {
+                return cached
+            }
+
+            // Intentar primero con la variante principal (R2 exacto -> Libretro -> ScreenScraper)
+            val fromPrimary = artwork.loadAutoCover(
+                game = match.primaryForCover,
+                screenScraperCredentials = ssCreds,
+                allowLibretroFallback = true
+            )
+            if (fromPrimary != null) return fromPrimary
+
+            // Si hay variantes hermanas en el mismo grupo con distinto hash `img`, probar hasta 2 más
+            val altVariants = match.groupVariants
+                .filter { it.id != match.primaryForCover.id && it.img.isNotBlank() && it.img != match.primaryForCover.img }
+                .distinctBy { it.img }
+                .take(2)
+            for (alt in altVariants) {
+                val fromAlt = artwork.loadAutoCover(
+                    game = alt,
+                    screenScraperCredentials = ssCreds,
+                    allowLibretroFallback = false
+                )
+                if (fromAlt != null) return fromAlt
+            }
+        }
+
+        // Respaldo para ROMs locales no presentes en el catálogo (Libretro Thumbnails -> ScreenScraper)
+        val runtime = runtimeRegistry.resolve(entry.consoleId)
+        val fallbackGame = GameEntry(
+            id = entry.gameId.ifBlank { entry.id },
+            name = entry.title.ifBlank { LocalLibraryRepository.titleFromFilename(entry.filename) },
+            file = entry.filename,
+            downloadFilename = entry.filename,
+            consoleId = entry.consoleId,
+            consoleName = runtime?.name ?: entry.consoleId,
+            consoleShortName = entry.consoleId.uppercase()
+        )
+        return artwork.loadAutoCover(
+            game = fallbackGame,
+            screenScraperCredentials = ssCreds,
+            allowLibretroFallback = true
+        )
+    }
+
+    private fun syncLocalCoverToActiveConsole(entry: LocalRomEntry, coverPath: String) {
+        val activeGroups = _uiState.value.allGroups
+        if (activeGroups.isEmpty()) return
+        val matchingGroup = activeGroups.firstOrNull { group ->
+            group.coverPath == null && localIndex.findForGroup(group)?.id == entry.id
+        } ?: return
+        applyUpdatedCover(matchingGroup.id, coverPath)
     }
 
     private fun applyUpdatedCover(groupId: String, coverPath: String) {
@@ -586,6 +688,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun scanLocalLibrary(showMessage: Boolean = true) {
         if (_uiState.value.localScanBusy) return
+        attemptedLocalCoverIds.clear()
         viewModelScope.launch {
             _uiState.update { it.copy(localScanBusy = true) }
             try {
@@ -655,7 +758,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun playCompletedDownload(record: DownloadRecord) {
-        val entry = localLibrary.registerDownloadedRom(record)
+        val entry = localLibrary.registerDownloadedRom(
+            record,
+            coverPath = record.coverPath.takeIf { it.isNotBlank() }
+        )
         if (entry == null) {
             _messages.tryEmit("No se encontró el archivo descargado para ejecutar.")
             return
@@ -1051,8 +1157,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val uriString = uri.toString()
         prefs.saveDownloadTreeUri(uriString)
         _uiState.update { it.copy(downloadFolderDisplay = resolveDownloadFolderLabel(uriString)) }
+        val existingCover = artwork.getCachedCoverPath(game)
+            ?: _uiState.value.allGroups
+                .firstOrNull { g -> g.variants.any { it.id == game.id } }
+                ?.coverPath
+                ?.takeIf { File(it).exists() }
         runCatching {
-            downloadRepo.startNewDownload(game, targetTreeUri = uriString)
+            downloadRepo.startNewDownload(game, targetTreeUri = uriString, coverPath = existingCover)
             analytics.track(
                 event = AnalyticsClient.EVENT_DOWNLOAD_START,
                 consoleId = game.consoleId,
@@ -1075,7 +1186,38 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 manualArtwork = ManualArtworkUiState(
                     game = group.primary,
+                    localRomEntryId = localIndex.findForGroup(group)?.id,
                     query = group.primary.name,
+                    provider = ArtworkProvider.LIBRETRO,
+                    statusMessage = "Pulsa Buscar para intentar Libretro → ScreenScraper → TheGamesDB, o elige un origen directo."
+                )
+            )
+        }
+    }
+
+    fun openManualArtworkDialogForLocalRom(entry: LocalRomEntry) {
+        val runtime = runtimeRegistry.resolve(entry.consoleId)
+        val cleanTitle = entry.title
+            .ifBlank { LocalLibraryRepository.titleFromFilename(entry.filename) }
+            .replace(Regex("\\([^)]*\\)|\\[[^]]*]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+            .ifBlank { entry.title }
+        val targetGame = GameEntry(
+            id = entry.gameId.ifBlank { entry.id },
+            name = cleanTitle,
+            file = entry.filename,
+            downloadFilename = entry.filename,
+            consoleId = entry.consoleId,
+            consoleName = runtime?.name ?: entry.consoleId.uppercase(),
+            consoleShortName = entry.consoleId.uppercase()
+        )
+        _uiState.update {
+            it.copy(
+                manualArtwork = ManualArtworkUiState(
+                    game = targetGame,
+                    localRomEntryId = entry.id,
+                    query = cleanTitle,
                     provider = ArtworkProvider.LIBRETRO,
                     statusMessage = "Pulsa Buscar para intentar Libretro → ScreenScraper → TheGamesDB, o elige un origen directo."
                 )
@@ -1170,13 +1312,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun selectManualArtworkCandidate(candidate: ArtworkCandidate) {
-        val game = _uiState.value.manualArtwork.game ?: return
+        val manualState = _uiState.value.manualArtwork
+        val game = manualState.game ?: return
         viewModelScope.launch {
             _uiState.update {
                 it.copy(manualArtwork = it.manualArtwork.copy(saving = true, statusMessage = "Descargando portada…", isError = false))
             }
             try {
                 val path = artwork.saveCover(game, candidate)
+                manualState.localRomEntryId?.let { localId ->
+                    localLibrary.updateEntryCover(localId, path)
+                }
                 val groupId = _uiState.value.allGroups.firstOrNull { g -> g.variants.any { it.id == game.id } }?.id ?: game.id
                 applyUpdatedCover(groupId, path)
                 dismissManualArtworkDialog()
@@ -1232,6 +1378,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 prefs.saveScreenScraperCredentials(verified)
                 artwork.clearScreenScraperMisses()
                 attemptedAutoCoverIds.clear()
+                attemptedLocalCoverIds.clear()
                 _uiState.update {
                     it.copy(
                         screenScraperDevId = verified.devId,

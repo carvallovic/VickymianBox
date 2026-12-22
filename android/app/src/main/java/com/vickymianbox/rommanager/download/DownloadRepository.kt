@@ -109,7 +109,7 @@ class DownloadRepository(
         }
     }
 
-    fun startNewDownload(game: GameEntry, targetTreeUri: String? = null): DownloadRecord {
+    fun startNewDownload(game: GameEntry, targetTreeUri: String? = null, coverPath: String? = null): DownloadRecord {
         val url = if (game.isTorrent) game.torrentUrl.ifBlank { game.url } else game.url
         require(url.isNotBlank()) { "Este juego no tiene una URL de descarga válida." }
 
@@ -131,7 +131,8 @@ class DownloadRepository(
             status = DownloadStatus.QUEUED,
             totalBytes = game.sizeBytes.coerceAtLeast(0L),
             targetTreeUri = resolvedTreeUri,
-            stagingPath = partialPath
+            stagingPath = partialPath,
+            coverPath = coverPath.orEmpty()
         )
 
         mutateQueue(persist = true) { list -> listOf(record) + list }

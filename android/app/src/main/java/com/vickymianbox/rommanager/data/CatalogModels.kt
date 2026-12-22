@@ -131,6 +131,7 @@ data class DownloadRecord(
     val destinationUri: String = "",
     val targetTreeUri: String = "",
     val stagingPath: String = "",
+    val coverPath: String = "",
     val createdAt: Long = System.currentTimeMillis()
 ) {
     val isActive: Boolean

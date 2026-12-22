@@ -89,7 +89,10 @@ class VickymianBoxApplication : Application() {
                 consoleId.takeIf { it.isNotBlank() }?.let { systemRuntimeRegistry.storageFolderFor(it) }
             },
             onDownloadCompleted = { completed ->
-                localLibraryRepository.registerDownloadedRom(completed)
+                localLibraryRepository.registerDownloadedRom(
+                    completed,
+                    coverPath = completed.coverPath.takeIf { it.isNotBlank() }
+                )
                 analyticsClient.track(
                     event = AnalyticsClient.EVENT_DOWNLOAD_COMPLETE,
                     consoleId = completed.consoleId,

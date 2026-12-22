@@ -108,17 +108,22 @@ class ArtworkRepository(
 
     suspend fun loadAutoCover(
         game: GameEntry,
-        screenScraperCredentials: ScreenScraperCredentials?
+        screenScraperCredentials: ScreenScraperCredentials?,
+        allowLibretroFallback: Boolean = true
     ): String? = withContext(Dispatchers.IO) {
         getCachedCoverPath(game)?.let { return@withContext it }
 
         val key = gameArtworkKey(game)
-        val alreadyMissed = stateMutex.withLock { state.autoMisses.contains(key) }
+        val r2OnlyMissKey = "r2:$key"
+        val alreadyMissed = stateMutex.withLock {
+            state.autoMisses.contains(key) ||
+                (!allowLibretroFallback && state.autoMisses.contains(r2OnlyMissKey))
+        }
         if (alreadyMissed) return@withContext null
 
         var hadTransientFailure = false
 
-        // 1.ª opción automática: Cloudflare R2 por hash exacto `img` (reemplaza a Libretro)
+        // 1.ª opción automática: Cloudflare R2 por hash exacto `img`
         if (cloudflareCoversBaseUrl.isNotBlank()) {
             val r2Url = buildCloudflareCoverUrl(cloudflareCoversBaseUrl, game)
             if (r2Url != null) {
@@ -129,7 +134,10 @@ class ArtworkRepository(
                     hadTransientFailure = true
                 }
             }
-        } else {
+        }
+
+        // 2.ª opción automática: Libretro Thumbnails (cuando R2 no tiene hash o devolvió 404)
+        if (allowLibretroFallback || cloudflareCoversBaseUrl.isBlank()) {
             val libretroMatches = try {
                 searchLibretro(game, game.name, refresh = false).results
             } catch (_: Exception) {
@@ -143,7 +151,7 @@ class ArtworkRepository(
             }
         }
 
-        // 2.ª opción automática: ScreenScraper (si está configurado)
+        // 3.ª opción automática: ScreenScraper (si está configurado)
         if (screenScraperCredentials != null) {
             val ssMatches = try {
                 searchScreenScraper(game, game.name, screenScraperCredentials).results
@@ -160,8 +168,9 @@ class ArtworkRepository(
 
         // Solo guardar como "sin coincidencia" si NO hubo error de red/rate-limit
         if (!hadTransientFailure) {
+            val missKey = if (allowLibretroFallback) key else r2OnlyMissKey
             stateMutex.withLock {
-                state.autoMisses.add(key)
+                state.autoMisses.add(missKey)
                 persistStateLocked()
             }
         }
@@ -220,6 +229,7 @@ class ArtworkRepository(
         stateMutex.withLock {
             state.covers[key] = filename
             state.autoMisses.remove(key)
+            state.autoMisses.remove("r2:$key")
             persistStateLocked()
         }
         return target.absolutePath
@@ -252,6 +262,7 @@ class ArtworkRepository(
         stateMutex.withLock {
             state.covers[key] = filename
             state.autoMisses.remove(key)
+            state.autoMisses.remove("r2:$key")
             persistStateLocked()
         }
         target.absolutePath
@@ -637,7 +648,7 @@ class ArtworkRepository(
     }
 
     companion object {
-        private const val STATE_VERSION = 3
+        private const val STATE_VERSION = 4
         private const val LIBRETRO_OWNER = "libretro-thumbnails"
         private const val SCREENSCRAPER_SOFTNAME = "VickymianBox"
         private const val USER_AGENT = "VickymianBox/1.0"
@@ -664,8 +675,14 @@ class ArtworkRepository(
         private val libretroAliases = mapOf(
             "snes" to listOf("Nintendo - Super Nintendo Entertainment System"),
             "nes" to listOf("Nintendo - Nintendo Entertainment System"),
+            "fds" to listOf("Nintendo - Family Computer Disk System"),
             "megadrive" to listOf("Sega - Mega Drive - Genesis"),
             "genesis" to listOf("Sega - Mega Drive - Genesis"),
+            "megacd" to listOf("Sega - Mega-CD - Sega CD"),
+            "segacd" to listOf("Sega - Mega-CD - Sega CD"),
+            "sega32x" to listOf("Sega - 32X"),
+            "32x" to listOf("Sega - 32X"),
+            "sg1000" to listOf("Sega - SG-1000"),
             "gb" to listOf("Nintendo - Game Boy"),
             "gameboy" to listOf("Nintendo - Game Boy"),
             "gbc" to listOf("Nintendo - Game Boy Color"),
@@ -686,13 +703,30 @@ class ArtworkRepository(
             "wiiu" to listOf("Nintendo - Wii U"),
             "switch" to listOf("Nintendo - Nintendo Switch"),
             "dreamcast" to listOf("Sega - Dreamcast"),
+            "naomi" to listOf("Sega - NAOMI"),
+            "atomiswave" to listOf("Atomiswave"),
             "saturn" to listOf("Sega - Saturn"),
             "mastersystem" to listOf("Sega - Master System - Mark III"),
             "gamegear" to listOf("Sega - Game Gear"),
             "atari2600" to listOf("Atari - 2600"),
             "atari7800" to listOf("Atari - 7800"),
+            "lynx" to listOf("Atari - Lynx"),
+            "fbneo" to listOf("FBNeo - Arcade Games", "MAME"),
+            "arcade" to listOf("FBNeo - Arcade Games", "MAME"),
+            "mame" to listOf("MAME", "FBNeo - Arcade Games"),
+            "cps1" to listOf("FBNeo - Arcade Games", "MAME"),
+            "cps2" to listOf("FBNeo - Arcade Games", "MAME"),
+            "cps3" to listOf("FBNeo - Arcade Games", "MAME"),
             "neogeo" to listOf("SNK - Neo Geo"),
+            "ngp" to listOf("SNK - Neo Geo Pocket"),
+            "ngpc" to listOf("SNK - Neo Geo Pocket Color"),
             "pcengine" to listOf("NEC - PC Engine - TurboGrafx 16"),
+            "pcenginecd" to listOf("NEC - PC Engine CD - TurboGrafx-CD"),
+            "pcecd" to listOf("NEC - PC Engine CD - TurboGrafx-CD"),
+            "virtualboy" to listOf("Nintendo - Virtual Boy"),
+            "wswan" to listOf("Bandai - WonderSwan"),
+            "wswanc" to listOf("Bandai - WonderSwan Color"),
+            "colecovision" to listOf("Coleco - ColecoVision"),
             "xbox" to listOf("Microsoft - Xbox"),
             "xbox360" to listOf("Microsoft - Xbox 360")
         )
@@ -801,6 +835,7 @@ class ArtworkRepository(
             return Normalizer.normalize(value, Normalizer.Form.NFKD)
                 .replace(Regex("\\p{M}+"), "")
                 .replace(Regex("\\([^)]*\\)|\\[[^]]*]"), " ")
+                .replace(Regex("\\b(?:disc|disk|cd)\\s*\\d+\\b", RegexOption.IGNORE_CASE), " ")
                 .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
                 .trim()
                 .lowercase()

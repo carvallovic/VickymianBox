@@ -49,4 +49,30 @@ class ArtworkRepositoryLibretroTest {
             ArtworkRepository.buildCloudflareCoverUrl("https://pub-demo.r2.dev/", game)
         )
     }
+
+    @Test
+    fun mapsArcadeAndModernConsolesToLibretroModules() {
+        val modules = listOf(
+            LibretroModule(path = "FBNeo - Arcade Games", repo = "FBNeo_-_Arcade_Games"),
+            LibretroModule(path = "Nintendo - GameCube", repo = "Nintendo_-_GameCube"),
+            LibretroModule(path = "Sony - PlayStation 2", repo = "Sony_-_PlayStation_2"),
+            LibretroModule(path = "Nintendo - Wii", repo = "Nintendo_-_Wii")
+        )
+        assertEquals(
+            "FBNeo_-_Arcade_Games",
+            ArtworkRepository.findLibretroModule(GameEntry(id = "1", name = "Xevius", consoleId = "fbneo"), modules)?.repo
+        )
+        assertEquals(
+            "Nintendo_-_GameCube",
+            ArtworkRepository.findLibretroModule(GameEntry(id = "2", name = "Twin Snakes", consoleId = "gamecube"), modules)?.repo
+        )
+        assertEquals(
+            "Sony_-_PlayStation_2",
+            ArtworkRepository.findLibretroModule(GameEntry(id = "3", name = "Castlevania", consoleId = "ps2"), modules)?.repo
+        )
+        assertEquals(
+            "Nintendo_-_Wii",
+            ArtworkRepository.findLibretroModule(GameEntry(id = "4", name = "Super Mario Galaxy", consoleId = "wii"), modules)?.repo
+        )
+    }
 }

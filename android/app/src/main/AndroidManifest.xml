@@ -18,8 +18,19 @@
         <package android:name="org.citra.citra_emu" />
         <package android:name="org.vita3k.emulator" />
         <package android:name="dev.eden.eden_emulator" />
+        <package android:name="dev.eden.eden_emulator.optimized" />
+        <package android:name="dev.eden.eden_emulator.legacy" />
+        <package android:name="dev.eden.eden_emulator.nightly" />
         <package android:name="org.citron.citron_emu" />
+        <package android:name="org.citron.emu" />
+        <package android:name="org.citron.canary" />
+        <package android:name="org.sudachi.sudachi_emu" />
+        <package android:name="org.sudachi.sudachi_emu.ea" />
         <package android:name="org.yuzu.yuzu_emu" />
+        <package android:name="org.yuzu.yuzu_emu.ea" />
+        <package android:name="org.nyushu.nyushu_emu" />
+        <package android:name="org.uzuy.uzuy_emu" />
+        <package android:name="org.kenjinx.android" />
     </queries>
 
     <application

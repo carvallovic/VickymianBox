@@ -142,6 +142,7 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
     override fun onResume() {
         super.onResume()
         viewModel.refreshConnectedGamepads()
+        viewModel.refreshStandaloneEmulators()
     }
 
     override fun onDestroy() {

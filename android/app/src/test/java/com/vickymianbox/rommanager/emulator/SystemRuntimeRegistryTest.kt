@@ -116,16 +116,25 @@ class SystemRuntimeRegistryTest {
     fun filtersAndroidSupportedConsolesCorrectly() {
         val registry = loadRealRegistry()
 
-        // Por defecto (includeExternal = false): solo consolas con core Libretro empaquetado (sin apps externas)
-        for (id in listOf("nes", "snes", "gba", "n64", "nds", "3ds", "psx", "ps2", "gamecube", "wii", "psp", "saturn", "sega32x", "dreamcast", "fbneo", "mame")) {
-            assertTrue("$id debe ser visible/integrada en Android", registry.isSupportedOnAndroid(id))
+        // Por defecto (includeExternal = false): todas las consolas integradas + Nintendo Switch (visibleByDefault)
+        for (id in listOf("nes", "snes", "gba", "n64", "nds", "3ds", "psx", "ps2", "gamecube", "wii", "psp", "saturn", "sega32x", "dreamcast", "fbneo", "mame", "switch")) {
+            assertTrue("$id debe ser visible en Android por defecto", registry.isSupportedOnAndroid(id))
         }
 
-        // Externas (PS Vita, Switch) ocultas por defecto, visibles al activar includeExternal = true
-        for (id in listOf("psvita", "switch")) {
-            assertFalse("$id debe ocultarse por defecto en Android", registry.isSupportedOnAndroid(id, includeExternal = false))
-            assertTrue("$id debe mostrarse al habilitar emuladores externos", registry.isSupportedOnAndroid(id, includeExternal = true))
-        }
+        // Externas adicionales (PS Vita) ocultas por defecto, visibles al activar includeExternal = true
+        assertFalse("psvita debe ocultarse por defecto en Android", registry.isSupportedOnAndroid("psvita", includeExternal = false))
+        assertTrue("psvita debe mostrarse al habilitar emuladores externos", registry.isSupportedOnAndroid("psvita", includeExternal = true))
+
+        // Verificar configuración completa de Nintendo Switch (Eden/Citron/Sudachi/Yuzu/Kenji-NX + R2 APK + prod.keys)
+        val sw = registry.resolve("switch")!!
+        assertTrue(sw.spec.android.visibleByDefault)
+        assertTrue(sw.spec.android.packageNames.contains("dev.eden.eden_emulator"))
+        assertTrue(sw.spec.android.packageNames.contains("org.citron.citron_emu"))
+        assertTrue(sw.spec.android.packageNames.contains("org.sudachi.sudachi_emu"))
+        assertTrue(sw.spec.android.r2ApkUrl.startsWith("https://"))
+        assertTrue(sw.spec.bios.any { it.filename == "prod.keys" })
+        assertTrue(sw.shouldExtractArchive("Mario.rar"))
+        assertFalse(sw.shouldExtractArchive("Mario.xci"))
 
         // Exclusivos de PC / sin motor Android siempre ocultos
         for (id in listOf("wiiu", "ps3", "ps4", "xbox", "xbox360", "model2", "model3", "c64", "amiga500", "unknown")) {

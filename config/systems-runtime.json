@@ -861,21 +861,47 @@
       "archiveExtensions": [".zip", ".7z", ".rar"],
       "android": {
         "engine": "standalone_intent",
-        "appName": "Eden / Citron",
+        "appName": "Eden",
+        "visibleByDefault": true,
         "packageNames": [
           "dev.eden.eden_emulator",
+          "dev.eden.eden_emulator.optimized",
+          "dev.eden.eden_emulator.legacy",
+          "dev.eden.eden_emulator.nightly",
           "org.citron.citron_emu",
-          "org.yuzu.yuzu_emu"
+          "org.citron.emu",
+          "org.citron.canary",
+          "org.sudachi.sudachi_emu",
+          "org.sudachi.sudachi_emu.ea",
+          "org.yuzu.yuzu_emu",
+          "org.yuzu.yuzu_emu.ea",
+          "org.nyushu.nyushu_emu",
+          "org.uzuy.uzuy_emu",
+          "org.kenjinx.android"
         ],
         "activityClass": "org.yuzu.yuzu_emu.activities.EmulationActivity",
-        "installUrl": "https://eden-emu.dev/"
+        "installUrl": "https://git.eden-emu.dev/eden-emu/eden/releases",
+        "r2ApkUrl": "https://pub-e9749ef4f3cc4f61b25e73a026b3d9b5.r2.dev/emulators/eden-android.apk"
       },
       "windows": {
         "engine": "standalone_exe",
         "emulatorId": "ryujinx",
         "appName": "Ryujinx"
       },
-      "bios": []
+      "bios": [
+        {
+          "filename": "prod.keys",
+          "required": false,
+          "md5": "",
+          "description": "Claves de descifrado Nintendo Switch (cargar una vez en Eden / Citron)"
+        },
+        {
+          "filename": "firmware.zip",
+          "required": false,
+          "md5": "",
+          "description": "Firmware Nintendo Switch en ZIP (instalar una vez en Eden / Citron)"
+        }
+      ]
     },
     "saturn": {
       "name": "Sega Saturn",

@@ -1,0 +1,36 @@
+package com.vickymianbox.rommanager.emulator
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class StandaloneEmulatorLauncherTest {
+    @Test
+    fun identifiesSwitchEmulatorForksAndCandidateActivities() {
+        val switchSpec = AndroidRuntimeSpec(
+            engine = "standalone_intent",
+            appName = "Eden",
+            activityClass = "org.yuzu.yuzu_emu.activities.EmulationActivity"
+        )
+
+        assertEquals("Eden", StandaloneEmulatorLauncher.friendlyEmulatorName("dev.eden.eden_emulator"))
+        assertEquals("Eden", StandaloneEmulatorLauncher.friendlyEmulatorName("dev.eden.eden_emulator.optimized"))
+        assertEquals("Citron", StandaloneEmulatorLauncher.friendlyEmulatorName("org.citron.emu"))
+        assertEquals("Sudachi", StandaloneEmulatorLauncher.friendlyEmulatorName("org.sudachi.sudachi_emu"))
+        assertEquals("Yuzu", StandaloneEmulatorLauncher.friendlyEmulatorName("org.yuzu.yuzu_emu.ea"))
+        assertEquals("Kenji-NX", StandaloneEmulatorLauncher.friendlyEmulatorName("org.kenjinx.android"))
+
+        assertTrue(StandaloneEmulatorLauncher.isYuzuFamilyPackage("dev.eden.eden_emulator"))
+        assertTrue(StandaloneEmulatorLauncher.isYuzuFamilyPackage("org.citron.citron_emu"))
+        assertTrue(StandaloneEmulatorLauncher.isYuzuFamilyPackage("org.sudachi.sudachi_emu"))
+        assertFalse(StandaloneEmulatorLauncher.isYuzuFamilyPackage("org.kenjinx.android"))
+
+        val citronActivities = StandaloneEmulatorLauncher.candidateActivityClasses("org.citron.emu", switchSpec)
+        assertEquals("org.citron.citron_emu.activities.EmulationActivity", citronActivities.first())
+        assertTrue(citronActivities.contains("org.yuzu.yuzu_emu.activities.EmulationActivity"))
+
+        val kenjiActivities = StandaloneEmulatorLauncher.candidateActivityClasses("org.kenjinx.android", switchSpec)
+        assertEquals("org.kenjinx.android.MainActivity", kenjiActivities.first())
+    }
+}

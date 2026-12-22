@@ -48,7 +48,8 @@ class SystemRuntimeRegistry private constructor(
 
     fun isSupportedOnAndroid(consoleId: String?, includeExternal: Boolean = false): Boolean {
         val resolved = resolve(consoleId) ?: return false
-        return if (includeExternal) resolved.isSupportedOnAndroid else resolved.isIntegratedOnAndroid
+        return resolved.isIntegratedOnAndroid ||
+            (resolved.isExternalOnAndroid && (resolved.spec.android.visibleByDefault || includeExternal))
     }
 
     fun canonicalConsoleId(consoleId: String?): String {

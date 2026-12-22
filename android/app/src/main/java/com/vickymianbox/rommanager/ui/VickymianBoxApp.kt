@@ -341,6 +341,8 @@ fun VickymianBoxApp(
                             onScanLocalLibrary = { viewModel.scanLocalLibrary(showMessage = true) },
                             onClearRomCache = viewModel::clearRomExtractCache,
                             onOpenBiosManager = viewModel::openBiosManager,
+                            onOpenSwitchEmulator = viewModel::openInstalledSwitchEmulator,
+                            onInstallSwitchEmulator = { viewModel.openSwitchEmulatorDownload(onOpenExternalUrl) },
                             onOpenControllerRemap = viewModel::openControllerRemap,
                             onResetAllControllerMappings = viewModel::resetAllControllerMappings,
                             onToggleShowExternalEmulators = viewModel::setShowExternalEmulators,
@@ -554,23 +556,49 @@ private fun LaunchPreparationDialog(
 
                     launch.standaloneMissingApp != null -> {
                         val missing = launch.standaloneMissingApp
-                        Text(
-                            text = "Esta consola requiere el emulador dedicado ${missing.appName} instalado en Android.",
-                            color = TextPrimary,
-                            fontSize = 13.sp
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = "Una vez instalado ${missing.appName}, vuelve a tocar ▶ Jugar y VickymianBox abrirá este ROM directamente vía Intent.",
-                            color = TextSecondary,
-                            fontSize = 12.sp
-                        )
+                        if (missing.consoleId == "switch") {
+                            Text(
+                                text = "Nintendo Switch requiere el emulador nativo ${missing.appName} (o Citron / Sudachi / Kenji-NX) instalado una sola vez en Android.",
+                                color = TextPrimary,
+                                fontSize = 13.sp
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Surface(
+                                color = BgCardElevated,
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, BorderSubtle),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Text("Pasos rápidos (una sola vez):", color = NeonCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    Text("1. Toca «Instalar ${missing.appName}»" + if (missing.isFromR2) " (descarga directa desde tu R2)." else " y baja el APK arm64.", color = TextPrimary, fontSize = 11.sp)
+                                    Text("2. Abre ${missing.appName} una vez para cargar prod.keys y Firmware de Switch (y elegir idioma Español).", color = TextPrimary, fontSize = 11.sp)
+                                    Text("3. Vuelve a VickymianBox y toca ▶ Jugar: abrirá tu .xci / .nsp directo sin copias extra.", color = TextPrimary, fontSize = 11.sp)
+                                }
+                            }
+                        } else {
+                            Text(
+                                text = "Esta consola requiere el emulador dedicado ${missing.appName} instalado en Android.",
+                                color = TextPrimary,
+                                fontSize = 13.sp
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = "Una vez instalado ${missing.appName}, vuelve a tocar ▶ Jugar y VickymianBox abrirá este ROM directamente vía Intent.",
+                                color = TextSecondary,
+                                fontSize = 12.sp
+                            )
+                        }
                         if (missing.candidatePackages.isNotEmpty()) {
                             Spacer(Modifier.height(6.dp))
                             Text(
-                                text = "Paquetes compatibles: ${missing.candidatePackages.joinToString(", ")}",
+                                text = "Compatibles: ${missing.candidatePackages.take(5).joinToString(", ")}" +
+                                    if (missing.candidatePackages.size > 5) " (+${missing.candidatePackages.size - 5})" else "",
                                 color = TextSecondary,
-                                fontSize = 11.sp
+                                fontSize = 10.sp
                             )
                         }
                     }

@@ -63,6 +63,8 @@ fun SettingsScreen(
     onScanLocalLibrary: () -> Unit,
     onClearRomCache: () -> Unit,
     onOpenBiosManager: () -> Unit,
+    onOpenSwitchEmulator: () -> Unit,
+    onInstallSwitchEmulator: () -> Unit,
     onOpenControllerRemap: () -> Unit,
     onResetAllControllerMappings: () -> Unit,
     onToggleShowExternalEmulators: (Boolean) -> Unit,
@@ -169,6 +171,26 @@ fun SettingsScreen(
             onPrimary = onClearRomCache
         )
 
+        val switchEmu = state.switchEmulatorInstalled
+        SettingsCard(
+            title = "Nintendo Switch (Eden / Citron / Sudachi)",
+            subtitle = if (switchEmu != null) {
+                "Conectado: ${switchEmu.displayName} (${switchEmu.packageName}) · Listo para jugar"
+            } else {
+                "Falta instalar Eden (sin core Libretro en Android)"
+            },
+            subtitleColor = if (switchEmu != null) NeonEmerald else NeonMagenta,
+            description = if (switchEmu != null) {
+                "VickymianBox abre tus juegos .xci / .nsp directo en ${switchEmu.displayName} sin copiar archivos grandes (y descomprime .zip/.7z/.rar una sola vez). Abre ${switchEmu.displayName} si necesitas cargar prod.keys o Firmware."
+            } else {
+                "Nintendo Switch requiere una app nativa dedicada (recomendado: Eden). Instálala una vez, carga prod.keys + Firmware en Eden y luego ejecuta tus juegos directo desde VickymianBox."
+            },
+            primaryLabel = if (switchEmu != null) "Abrir ${switchEmu.displayName}" else "Instalar Eden (Switch)",
+            onPrimary = if (switchEmu != null) onOpenSwitchEmulator else onInstallSwitchEmulator,
+            secondaryLabel = "Claves / Firmware (BIOS)",
+            onSecondary = onOpenBiosManager
+        )
+
         val totalBios = state.biosSummaries.sumOf { it.items.size }
         val readyBios = state.biosSummaries.sumOf { summary -> summary.items.count { it.isReady } }
         val requiredMissing = state.biosSummaries.sumOf { summary -> summary.items.count { it.requirement.required && !it.isReady } }
@@ -216,16 +238,16 @@ fun SettingsScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Consolas con emulador externo", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text("Consolas externas adicionales", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     Text(
-                        if (state.showExternalEmulators) "Visibles (Switch, PS Vita)" else "Ocultas (solo emuladores integrados)",
+                        if (state.showExternalEmulators) "Visible: PS Vita (Vita3K)" else "Oculta: PS Vita (Switch y consolas integradas siempre activas)",
                         color = if (state.showExternalEmulators) NeonCyan else NeonEmerald,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "Por defecto solo se muestran consolas que funcionan directo dentro de VickymianBox (PS2, GameCube, Wii, 3DS, Saturn, 32X, Dreamcast, PSP, N64, NDS, PS1, Arcade y 2D) sin instalar apps aparte. Actívalo si usas Vita3K o Eden.",
+                        "Todas las consolas integradas (PS2, GameCube, Wii, 3DS, Saturn, 32X, Dreamcast, PSP, N64, NDS, PS1, Arcade y 2D) y Nintendo Switch ya están visibles. Activa esto solo si también usas Vita3K.",
                         color = TextSecondary,
                         fontSize = 12.sp
                     )

@@ -26,6 +26,7 @@ import com.vickymianbox.rommanager.emulator.ControllerMappingConfig
 import com.vickymianbox.rommanager.emulator.ControllerMappingHelper
 import com.vickymianbox.rommanager.emulator.ControllerPreset
 import com.vickymianbox.rommanager.emulator.CoreSystemAssetsExtractor
+import com.vickymianbox.rommanager.emulator.InstalledStandaloneEmulator
 import com.vickymianbox.rommanager.emulator.LocalLibraryIndex
 import com.vickymianbox.rommanager.emulator.LocalLibraryRepository
 import com.vickymianbox.rommanager.emulator.LocalRomEntry
@@ -182,6 +183,7 @@ data class MainUiState(
     val controllerRemapStatus: String = "",
     val analyticsEnabled: Boolean = true,
     val showExternalEmulators: Boolean = false,
+    val switchEmulatorInstalled: InstalledStandaloneEmulator? = null,
     val settingsBusy: Boolean = false,
     val update: UpdateUiState = UpdateUiState()
 )
@@ -349,8 +351,44 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 connectedGamepads = ControllerMappingHelper.listConnectedGamepads(),
                 controllerMapping = prefs.getControllerMappingConfig(),
                 analyticsEnabled = prefs.isAnalyticsEnabled(),
-                showExternalEmulators = includeExternal
+                showExternalEmulators = includeExternal,
+                switchEmulatorInstalled = detectSwitchEmulator()
             )
+        }
+    }
+
+    private fun detectSwitchEmulator(): InstalledStandaloneEmulator? {
+        val spec = runtimeRegistry.resolve("switch")?.spec?.android ?: return null
+        return StandaloneEmulatorLauncher.detectInstalledEmulator(app, spec)
+    }
+
+    fun refreshStandaloneEmulators() {
+        _uiState.update { it.copy(switchEmulatorInstalled = detectSwitchEmulator()) }
+    }
+
+    fun openInstalledSwitchEmulator() {
+        val installed = detectSwitchEmulator()
+        _uiState.update { it.copy(switchEmulatorInstalled = installed) }
+        if (installed == null) {
+            _messages.tryEmit("No se detectó ningún emulador de Switch instalado todavía.")
+            return
+        }
+        val opened = StandaloneEmulatorLauncher.openEmulatorApp(app, installed.packageName)
+        if (!opened) {
+            _messages.tryEmit("No se pudo abrir ${installed.displayName}.")
+        }
+    }
+
+    fun openSwitchEmulatorDownload(onOpenUrl: (String) -> Unit) {
+        val spec = runtimeRegistry.resolve("switch")?.spec?.android ?: return
+        viewModelScope.launch {
+            val (bestUrl, isFromR2) = StandaloneEmulatorLauncher.resolveBestInstallUrl(spec)
+            if (isFromR2) {
+                _messages.tryEmit("Descargando Eden desde tu servidor R2…")
+            }
+            if (bestUrl.isNotBlank()) {
+                onOpenUrl(bestUrl)
+            }
         }
     }
 
@@ -1430,8 +1468,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         loadConsoleIndex(force = false)
         _messages.tryEmit(
-            if (enabled) "Consolas con emulador externo activadas (Switch, Wii, PS Vita)."
-            else "Mostrando solo consolas con emulador integrado (sin apps externas)."
+            if (enabled) "Consolas externas adicionales activadas (PS Vita / Vita3K)."
+            else "Ocultando consolas externas adicionales (Nintendo Switch sigue disponible)."
         )
     }
 

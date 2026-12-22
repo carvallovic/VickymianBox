@@ -565,6 +565,35 @@ class LocalLibraryRepository(
             }
         }
 
+        // Ruta directa zero-copy para emuladores externos (Switch / PS Vita) cuando el ROM ya está
+        // descomprimido (.xci/.nsp/.nro) en SAF: evitamos copiar archivos de 4-16 GB a caché temporal.
+        if (runtime?.engineType == AndroidEngineType.STANDALONE_INTENT &&
+            !runtime.shouldExtractArchive(entry.filename) &&
+            entry.sourceUri.startsWith("content://")
+        ) {
+            val biosStatus = storageLayout.checkBiosStatus(runtime)
+            markPlayed(entry.id)
+            onStage(RomPreparationStage.READY)
+            return@withContext RomLaunchPlan(
+                entry = entry,
+                prepared = PreparedRomResult(
+                    romFile = File(entry.filename),
+                    consoleId = canonicalConsole,
+                    runtime = runtime,
+                    extractedFromArchive = false,
+                    copiedFromSafCache = false,
+                    cacheHit = true,
+                    allExtractedFiles = emptyList(),
+                    sizeBytes = entry.sizeBytes
+                ),
+                runtime = runtime,
+                biosStatus = biosStatus,
+                savesDir = storageLayout.savesDir(folder),
+                statesDir = storageLayout.statesDir(folder),
+                biosDir = storageLayout.biosDir(folder)
+            )
+        }
+
         val sourceInput = resolveRomSourceInput(entry)
         val prepared = romExtractor.prepareRom(
             source = sourceInput,

@@ -27,10 +27,12 @@ data class AndroidRuntimeSpec(
     val coreLibrary: String = "",
     val fallbackCoreLibrary: String = "",
     val packagedInApk: Boolean = false,
+    val visibleByDefault: Boolean = false,
     val appName: String = "",
     val packageNames: List<String> = emptyList(),
     val activityClass: String = "",
-    val installUrl: String = ""
+    val installUrl: String = "",
+    val r2ApkUrl: String = ""
 )
 
 @Serializable

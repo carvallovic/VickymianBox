@@ -692,10 +692,46 @@
       },
       "bios": [
         {
-          "filename": "ps2_bios.bin",
+          "filename": "ps2-0230a-20080220.bin",
           "required": true,
-          "md5": "",
-          "description": "BIOS de PlayStation 2 (ej. SCPH-39001 o SCPH-70012)"
+          "md5": "21038400dc633070a78ad53090c53017",
+          "description": "BIOS PlayStation 2 USA v2.30 (principal recomendada)"
+        },
+        {
+          "filename": "ps2-0250e-20100415.bin",
+          "required": false,
+          "md5": "93ea3bcee4252627919175ff1b16a1d9",
+          "description": "BIOS PlayStation 2 Europa v2.50 (opcional)"
+        },
+        {
+          "filename": "ps2-0250j-20100415.bin",
+          "required": false,
+          "md5": "d3e81e95db25f5a86a7b7474550a2155",
+          "description": "BIOS PlayStation 2 Japón v2.50 (opcional)"
+        },
+        {
+          "filename": "ps2-0230h-20080220.bin",
+          "required": false,
+          "md5": "30d56e79d89fbddf10938fa67fe3f34e",
+          "description": "BIOS PlayStation 2 Asia/Hong Kong v2.30 (opcional)"
+        },
+        {
+          "filename": "ps2-0190c-20030623.bin",
+          "required": false,
+          "md5": "1b6e631b536247756287b916f9396872",
+          "description": "BIOS PlayStation 2 China v1.90 (opcional)"
+        },
+        {
+          "filename": "ps2-0190k-20030623.bin",
+          "required": false,
+          "md5": "50d5b97b57d8c9b6534adcb46c2027d4",
+          "description": "BIOS PlayStation 2 Corea v1.90 (opcional)"
+        },
+        {
+          "filename": "ps2-0190r-20030623.bin",
+          "required": false,
+          "md5": "0c13357c01a25a886db2356bbe73d9f0",
+          "description": "BIOS PlayStation 2 Rusia v1.90 (opcional)"
         }
       ]
     },

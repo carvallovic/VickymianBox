@@ -687,7 +687,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update { state ->
                     state.copy(
                         romCacheSizeBytes = romExtractor.getCacheSizeBytes(),
-                        biosSummaries = BiosManager.listAllBiosStatuses(runtimeRegistry, storageLayout)
+                        biosSummaries = BiosManager.listAllBiosStatuses(runtimeRegistry, storageLayout, state.showExternalEmulators)
                     )
                 }
 
@@ -713,7 +713,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             }
                             _uiState.update { state ->
                                 state.copy(
-                                    biosSummaries = BiosManager.listAllBiosStatuses(runtimeRegistry, storageLayout)
+                                    biosSummaries = BiosManager.listAllBiosStatuses(runtimeRegistry, storageLayout, state.showExternalEmulators)
                                 )
                             }
                             effectivePlan = plan.copy(
@@ -884,8 +884,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             try {
                 val res = biosRepo.syncAllMissingBios(runtimeRegistry, storageLayout)
+                val includeExt = _uiState.value.showExternalEmulators
                 val summaries = withContext(Dispatchers.IO) {
-                    BiosManager.listAllBiosStatuses(runtimeRegistry, storageLayout)
+                    BiosManager.listAllBiosStatuses(runtimeRegistry, storageLayout, includeExt)
                 }
                 if (res.downloadedCount > 0) {
                     analytics.track(
@@ -931,8 +932,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             try {
                 val res = biosRepo.downloadSingleBios(consoleFolder, requirement.filename, storageLayout)
+                val includeExt = _uiState.value.showExternalEmulators
                 val summaries = withContext(Dispatchers.IO) {
-                    BiosManager.listAllBiosStatuses(runtimeRegistry, storageLayout)
+                    BiosManager.listAllBiosStatuses(runtimeRegistry, storageLayout, includeExt)
                 }
                 val msg = "BIOS ${res.file.name} descargada y verificada desde R2."
                 _uiState.update {
@@ -1000,7 +1002,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) {
             val deleted = BiosManager.deleteBios(file)
             if (deleted) {
-                val summaries = BiosManager.listAllBiosStatuses(runtimeRegistry, storageLayout)
+                val summaries = BiosManager.listAllBiosStatuses(runtimeRegistry, storageLayout, _uiState.value.showExternalEmulators)
                 _uiState.update { it.copy(biosSummaries = summaries) }
                 _messages.tryEmit("BIOS ${file.name} eliminada.")
             }

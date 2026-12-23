@@ -179,8 +179,8 @@ fun SettingsScreen(
         SettingsCard(
             title = "Nintendo Switch (Eden / Citron / Sudachi)",
             subtitle = when {
-                switchReady -> "Listo: ${switchEmu!!.displayName} · Claves, Firmware 22.5.0 y Español instalados"
-                switchEmu != null -> "${switchEmu.displayName} instalado · Falta autorizar configuración automática"
+                switchReady -> "Listo: ${switchEmu!!.displayName} · Claves, Firmware 22.5.0, Turnip, ROMs y Español"
+                switchEmu != null -> "${switchEmu.displayName} instalado · Falta completar configuración automática"
                 else -> "Falta instalar Eden (APK directo desde tu R2)"
             },
             subtitleColor = when {
@@ -189,9 +189,9 @@ fun SettingsScreen(
                 else -> NeonMagenta
             },
             description = when {
-                switchReady -> "Todo listo: VickymianBox instaló prod.keys, title.keys, Firmware 22.5.0 e idioma Español dentro de ${switchEmu!!.displayName}. Lanza tus juegos directo desde Mis juegos (si abres ${switchEmu.displayName} manualmente la primera vez, su asistente de bienvenida aparece igual hasta pulsar Siguiente/Saltar; tus claves y Firmware ya están instalados)."
-                switchEmu != null -> "Toca «Configurar automáticamente» y autoriza 1 sola vez la carpeta raíz de ${switchEmu.displayName}: VickymianBox instalará claves, Firmware 22.5.0 e idioma Español sin pasos manuales."
-                else -> "Instala Eden desde tu R2 en 1 toque; al volver, VickymianBox configurará automáticamente prod.keys, title.keys, Firmware 22.5.0 e idioma Español."
+                switchReady -> "Todo listo: VickymianBox instaló prod.keys, title.keys, Firmware 22.5.0, driver GPU Mesa Turnip (en Adreno/Snapdragon), carpeta de ROMs por defecto e idioma Español dentro de ${switchEmu!!.displayName}. Solo toca ▶ Jugar en Mis juegos."
+                switchEmu != null -> "Toca «Configurar automáticamente» y autoriza 1 sola vez la carpeta raíz de ${switchEmu.displayName}: VickymianBox instalará claves, Firmware 22.5.0, driver GPU Mesa Turnip (en Adreno), carpeta de ROMs e idioma Español sin pasos manuales."
+                else -> "Instala Eden desde tu R2 en 1 toque; al volver, VickymianBox configurará automáticamente prod.keys, title.keys, Firmware 22.5.0, driver GPU Mesa Turnip, carpeta de ROMs e idioma Español."
             },
             primaryLabel = when {
                 switchReady -> "Abrir ${switchEmu!!.displayName}"
@@ -456,6 +456,12 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text("4. Descargar Firmware 22.5.0.zip (325 MB)", color = NeonCyan, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                    }
+                    OutlinedButton(
+                        onClick = { onOpenExternalUrl("https://pub-e9749ef4f3cc4f61b25e73a026b3d9b5.r2.dev/bios/switch/turnip_driver.zip") },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("5. Descargar Mesa Turnip v26.0.0-R8 (3,3 MB)", color = NeonEmerald, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                     }
                 }
             },

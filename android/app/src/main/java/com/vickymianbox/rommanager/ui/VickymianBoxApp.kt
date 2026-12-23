@@ -1044,7 +1044,9 @@ private fun SwitchAutoSetupDialog(
                         ) {
                             Text("• Claves prod.keys y title.keys (desde R2)", color = NeonEmerald, fontSize = 12.sp)
                             Text("• Firmware Nintendo Switch 22.5.0 completo (238 archivos)", color = NeonEmerald, fontSize = 12.sp)
-                            Text("• Idioma Español configurado por defecto", color = NeonEmerald, fontSize = 12.sp)
+                            Text("• Driver GPU Mesa Turnip v26.0.0-R8 en dispositivos Adreno/Snapdragon", color = NeonEmerald, fontSize = 12.sp)
+                            Text("• Carpeta de ROMs de VickymianBox configurada por defecto en ${ui.emulatorName}", color = NeonEmerald, fontSize = 12.sp)
+                            Text("• Idioma Español y saltar asistente inicial", color = NeonEmerald, fontSize = 12.sp)
                         }
                     }
                     Text(

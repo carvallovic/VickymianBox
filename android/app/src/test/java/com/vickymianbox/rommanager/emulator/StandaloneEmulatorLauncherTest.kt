@@ -52,5 +52,35 @@ class StandaloneEmulatorLauncherTest {
         assertFalse(RomStreamProvider.isSupportedReadMode("wt"))
         assertFalse(RomStreamProvider.isSupportedReadMode("wa"))
         assertFalse(RomStreamProvider.isSupportedReadMode(""))
+
+        assertTrue(RomStreamProvider.isSwitchTreeRootSegments(listOf("tree", "switch_roms")))
+        assertTrue(RomStreamProvider.isSwitchTreeRootSegments(listOf("tree", "switch_roms", "document", "switch_roms")))
+        assertTrue(RomStreamProvider.isSwitchTreeChildrenSegments(listOf("tree", "switch_roms", "document", "switch_roms", "children")))
+        assertEquals("abc123", RomStreamProvider.extractTokenFromSegments(listOf("tree", "switch_roms", "document", "abc123")))
+        assertEquals("abc123", RomStreamProvider.extractTokenFromSegments(listOf("abc123", "Cuphead.xci")))
+        assertEquals(null, RomStreamProvider.extractTokenFromSegments(listOf("tree", "switch_roms", "document", "switch_roms")))
+
+        val grants = RomStreamProvider.buildSwitchCatalogGrants(
+            listOf(
+                LocalRomEntry(
+                    id = "1",
+                    consoleId = "switch",
+                    title = "Cuphead",
+                    filename = "Cuphead.xci",
+                    sourceUri = "content://ext/Cuphead.xci",
+                    sizeBytes = 7_900_000_000L
+                ),
+                LocalRomEntry(
+                    id = "2",
+                    consoleId = "snes",
+                    title = "Super Metroid",
+                    filename = "Super Metroid.sfc",
+                    sourceUri = "content://ext/Super Metroid.sfc",
+                    sizeBytes = 3_000_000L
+                )
+            )
+        )
+        assertEquals(1, grants.size)
+        assertEquals("Cuphead.xci", grants.first().filename)
     }
 }

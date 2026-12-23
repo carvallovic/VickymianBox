@@ -34,6 +34,7 @@ import com.vickymianbox.rommanager.emulator.ResolvedSystemRuntime
 import com.vickymianbox.rommanager.emulator.RetroButton
 import com.vickymianbox.rommanager.emulator.RomLaunchPlan
 import com.vickymianbox.rommanager.emulator.RomPreparationStage
+import com.vickymianbox.rommanager.emulator.RomStreamProvider
 import com.vickymianbox.rommanager.emulator.StandaloneEmulatorLauncher
 import com.vickymianbox.rommanager.emulator.StandaloneLaunchResult
 import com.vickymianbox.rommanager.emulator.SwitchAutoConfigurator
@@ -273,6 +274,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val includeExternal = prefs.isShowExternalEmulatorsEnabled()
                 val entries = allEntries.filter { runtimeRegistry.isSupportedOnAndroid(it.consoleId, includeExternal) }
                 localIndex = localLibrary.buildIndex(entries)
+                withContext(Dispatchers.IO) {
+                    RomStreamProvider.syncSwitchRomCatalog(app, allEntries)
+                }
                 _uiState.update { state ->
                     val next = state.copy(
                         localRoms = entries,
@@ -407,8 +411,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
 
+        if (installed != null && SwitchAutoConfigurator.supportsAutomaticProvisioning(installed.packageName)) {
+            RomStreamProvider.grantSwitchTreeAccess(app, installed.packageName)
+        }
+
         // Verificar en segundo plano que la carpeta autorizada de Eden siga siendo la raíz
-        // y conserve prod.keys + Firmware reales en disco.
+        // y conserve prod.keys + Firmware + driver Turnip (en Adreno) reales en disco.
         if (installed != null && configured && SwitchAutoConfigurator.supportsAutomaticProvisioning(installed.packageName)) {
             val savedUri = prefs.getSwitchAutoConfigTreeUri()?.let { runCatching { Uri.parse(it) }.getOrNull() }
             if (savedUri != null) {
@@ -627,9 +635,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
             try {
+                withContext(Dispatchers.IO) {
+                    RomStreamProvider.syncSwitchRomCatalog(app, localLibrary.entries.value)
+                }
+                val switchTreeUri = RomStreamProvider.switchRomsTreeUri(app.packageName).toString()
                 val summary = SwitchAutoConfigurator.configureEmulatorFromR2(
                     context = app,
                     treeUri = treeUri,
+                    installedPackage = installed.packageName,
+                    switchRomsTreeUri = switchTreeUri,
                     biosRepository = biosRepo,
                     tempCacheDir = storageLayout.cacheRootDir
                 ) { progress ->
@@ -650,8 +664,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     detail = "switch_auto_setup:${installed.displayName.lowercase()}"
                 )
                 val totalFw = summary.firmwareFilesInstalled + summary.firmwareFilesSkipped
+                val readyParts = buildList {
+                    add("${summary.keysInstalled} claves")
+                    add("$totalFw archivos Firmware 22.5.0")
+                    if (summary.turnipDriverInstalled) add(summary.turnipDriverName)
+                    if (summary.gameDirConfigured) add("carpeta ROMs")
+                    add("Español")
+                }
                 _messages.tryEmit(
-                    "${installed.displayName} listo: ${summary.keysInstalled} claves, $totalFw archivos de Firmware 22.5.0 y Español configurados."
+                    "${installed.displayName} listo: ${readyParts.joinToString(", ")}."
                 )
                 val pendingPlan = pendingSwitchLaunchPlan
                 pendingSwitchLaunchPlan = null

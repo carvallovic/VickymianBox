@@ -58,6 +58,9 @@ object StandaloneEmulatorLauncher {
     }
 
     fun openEmulatorApp(context: Context, packageName: String): Boolean {
+        if (isYuzuFamilyPackage(packageName)) {
+            RomStreamProvider.grantSwitchTreeAccess(context, packageName)
+        }
         val intent = context.packageManager.getLaunchIntentForPackage(packageName) ?: return false
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return runCatching {
@@ -187,6 +190,9 @@ object StandaloneEmulatorLauncher {
 
         runCatching {
             context.grantUriPermission(installedPackage, shareUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        if (isYuzuFamilyPackage(installedPackage)) {
+            RomStreamProvider.grantSwitchTreeAccess(context, installedPackage)
         }
 
         val intents = mutableListOf<Intent>()

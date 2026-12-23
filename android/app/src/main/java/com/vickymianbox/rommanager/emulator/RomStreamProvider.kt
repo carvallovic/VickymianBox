@@ -3,6 +3,7 @@ package com.vickymianbox.rommanager.emulator
 import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
 import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
@@ -27,23 +28,27 @@ internal data class RomStreamGrant(
 )
 
 /**
- * `ContentProvider` de solo lectura (no exportado, `grantUriPermissions="true"`) que entrega
- * descriptores de archivo reales (`ParcelFileDescriptor`) de forma *zero-copy* a emuladores externos
- * como Eden / Citron / Sudachi / Yuzu / Kenji-NX.
+ * `ContentProvider` de solo lectura (no exportado, `grantUriPermissions="true"`) que cumple dos
+ * funciones *zero-copy* para emuladores externos de Nintendo Switch (Eden / Citron / Sudachi / Yuzu):
  *
- * ¿Por qué es necesario?
- * En Android 11+, los URIs SAF de `com.android.externalstorage.documents/tree/...` que posee
- * VickymianBox NO pueden re-compartirse directamente a otra app mediante `FLAG_GRANT_READ_URI_PERMISSION`,
- * provocando que Eden reciba `SecurityException` y muestre «¡No hay ningún juego ejecutable presente!».
- * Al servir el descriptor desde nuestro propio `ContentProvider` (`${applicationId}.romstream`),
- * Android sí permite otorgar permiso de lectura al paquete destino y transfiere el FD kernel real
- * de archivos de 4–16 GB (`.xci`/`.nsp`) en 0 ms y con 0 bytes copiados.
+ * 1. **Lanzamiento directo de un ROM (`content://<app>.romstream/<token>/<filename>`)**: entrega el
+ *    descriptor de archivo real (`ParcelFileDescriptor`) sin copiar archivos de 4–16 GB.
+ * 2. **Carpeta virtual de juegos Switch (`content://<app>.romstream/tree/switch_roms`)**: expone en
+ *    formato estándar `DocumentsContract` los juegos de Switch descargados/escaneados en VickymianBox
+ *    para que aparezcan automáticamente en la biblioteca de Eden con permiso otorgado explícitamente
+ *    solo al paquete del emulador (`FLAG_GRANT_READ_URI_PERMISSION | FLAG_GRANT_PREFIX_URI_PERMISSION`).
  */
 class RomStreamProvider : ContentProvider() {
 
     override fun onCreate(): Boolean = true
 
-    override fun getType(uri: Uri): String = "application/octet-stream"
+    override fun getType(uri: Uri): String {
+        return if (isSwitchTreeRootOrDirectory(uri)) {
+            DocumentsContract.Document.MIME_TYPE_DIR
+        } else {
+            "application/octet-stream"
+        }
+    }
 
     override fun query(
         uri: Uri,
@@ -53,23 +58,40 @@ class RomStreamProvider : ContentProvider() {
         sortOrder: String?
     ): Cursor? {
         val ctx = context ?: return null
-        val grant = resolveGrant(ctx, uri) ?: return null
-
         val cols = projection?.takeIf { it.isNotEmpty() } ?: DEFAULT_PROJECTION
-        val cursor = MatrixCursor(cols, 1)
-        val resolvedSize = resolveActualSize(ctx, grant)
-        val row = Array<Any?>(cols.size) { idx ->
-            when (cols[idx]) {
-                OpenableColumns.DISPLAY_NAME -> grant.filename
-                OpenableColumns.SIZE -> resolvedSize
-                DocumentsContract.Document.COLUMN_DOCUMENT_ID -> grant.token
-                DocumentsContract.Document.COLUMN_MIME_TYPE -> "application/octet-stream"
-                DocumentsContract.Document.COLUMN_FLAGS -> 0
-                DocumentsContract.Document.COLUMN_LAST_MODIFIED -> 0L
-                else -> null
+
+        // 1. Listado de hijos del árbol Switch (usado por Eden GameHelper.getGames / FileUtil.listFiles)
+        if (isSwitchTreeChildrenUri(uri)) {
+            val catalog = resolveSwitchCatalog(ctx)
+            val cursor = MatrixCursor(cols, catalog.size)
+            for (grant in catalog) {
+                cursor.addRow(buildFileRow(ctx, cols, grant))
             }
+            return cursor
         }
-        cursor.addRow(row)
+
+        // 2. Consulta del directorio raíz virtual "switch_roms"
+        if (isSwitchTreeRootOrDirectory(uri)) {
+            val cursor = MatrixCursor(cols, 1)
+            val row = Array<Any?>(cols.size) { idx ->
+                when (cols[idx]) {
+                    DocumentsContract.Document.COLUMN_DOCUMENT_ID -> SWITCH_TREE_ID
+                    OpenableColumns.DISPLAY_NAME -> "Nintendo Switch (VickymianBox)"
+                    DocumentsContract.Document.COLUMN_MIME_TYPE -> DocumentsContract.Document.MIME_TYPE_DIR
+                    OpenableColumns.SIZE -> 0L
+                    DocumentsContract.Document.COLUMN_FLAGS -> 0
+                    DocumentsContract.Document.COLUMN_LAST_MODIFIED -> 0L
+                    else -> null
+                }
+            }
+            cursor.addRow(row)
+            return cursor
+        }
+
+        // 3. Consulta de un archivo ROM concreto (tanto /tree/switch_roms/document/<token> como /<token>/<filename>)
+        val grant = resolveGrant(ctx, uri) ?: return null
+        val cursor = MatrixCursor(cols, 1)
+        cursor.addRow(buildFileRow(ctx, cols, grant))
         return cursor
     }
 
@@ -98,6 +120,21 @@ class RomStreamProvider : ContentProvider() {
     override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = 0
     override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?): Int = 0
 
+    private fun buildFileRow(ctx: Context, cols: Array<out String>, grant: RomStreamGrant): Array<Any?> {
+        val resolvedSize = resolveActualSize(ctx, grant)
+        return Array(cols.size) { idx ->
+            when (cols[idx]) {
+                OpenableColumns.DISPLAY_NAME -> grant.filename
+                OpenableColumns.SIZE -> resolvedSize
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID -> grant.token
+                DocumentsContract.Document.COLUMN_MIME_TYPE -> "application/octet-stream"
+                DocumentsContract.Document.COLUMN_FLAGS -> 0
+                DocumentsContract.Document.COLUMN_LAST_MODIFIED -> 0L
+                else -> null
+            }
+        }
+    }
+
     private fun resolveActualSize(ctx: Context, grant: RomStreamGrant): Long {
         if (grant.sizeBytes > 0L) return grant.sizeBytes
         val raw = grant.sourceUri
@@ -111,13 +148,94 @@ class RomStreamProvider : ContentProvider() {
 
     companion object {
         private const val GRANTS_FILENAME = "rom-stream-grants.json"
+        private const val SWITCH_CATALOG_FILENAME = "rom-stream-switch-catalog.json"
         private const val MAX_PERSISTED_GRANTS = 64
-        private val DEFAULT_PROJECTION = arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)
+        const val SWITCH_TREE_ID = "switch_roms"
+        private val SWITCH_PLAYABLE_EXTENSIONS = setOf("xci", "nsp", "nsz", "xcz", "nro")
+        private val DEFAULT_PROJECTION = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            OpenableColumns.DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE,
+            OpenableColumns.SIZE
+        )
         private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
         private val memoryGrants = ConcurrentHashMap<String, RomStreamGrant>()
+        @Volatile
+        private var cachedSwitchCatalog: List<RomStreamGrant>? = null
         private val diskLock = Any()
 
         fun authority(packageName: String): String = "$packageName.romstream"
+
+        fun switchRomsTreeUri(packageName: String): Uri {
+            return DocumentsContract.buildTreeDocumentUri(authority(packageName), SWITCH_TREE_ID)
+        }
+
+        /**
+         * Otorga permiso de lectura con prefijo sobre `content://<app>.romstream/tree/switch_roms`
+         * exclusivamente al paquete del emulador Switch instalado (p. ej. `dev.eden.eden_emulator`).
+         */
+        fun grantSwitchTreeAccess(context: Context, targetPackage: String) {
+            if (targetPackage.isBlank()) return
+            runCatching {
+                val treeUri = switchRomsTreeUri(context.packageName)
+                context.grantUriPermission(
+                    targetPackage,
+                    treeUri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
+                )
+            }
+        }
+
+        /**
+         * Sincroniza la lista de ROMs de Nintendo Switch conocidos por VickymianBox para exponerlos
+         * automáticamente como carpeta de juegos por defecto dentro de Eden.
+         */
+        fun syncSwitchRomCatalog(context: Context, localEntries: List<LocalRomEntry>) {
+            val grants = buildSwitchCatalogGrants(localEntries)
+            cachedSwitchCatalog = grants
+            grants.forEach { memoryGrants[it.token] = it }
+            synchronized(diskLock) {
+                runCatching {
+                    val appCtx = context.applicationContext
+                    val file = File(appCtx.filesDir, SWITCH_CATALOG_FILENAME)
+                    val tmp = File(appCtx.filesDir, "$SWITCH_CATALOG_FILENAME.tmp")
+                    tmp.writeText(json.encodeToString(grants), Charsets.UTF_8)
+                    if (!tmp.renameTo(file)) {
+                        tmp.copyTo(file, overwrite = true)
+                        tmp.delete()
+                    }
+                }
+            }
+        }
+
+        internal fun buildSwitchCatalogGrants(localEntries: List<LocalRomEntry>): List<RomStreamGrant> {
+            val seenTokens = LinkedHashSet<String>()
+            val result = mutableListOf<RomStreamGrant>()
+            for (entry in localEntries) {
+                if (!entry.consoleId.equals("switch", ignoreCase = true)) continue
+                val extractedPath = entry.extractedRomPath?.takeIf { it.isNotBlank() && File(it).isFile }
+                val effectiveSource = extractedPath?.let { File(it).toURI().toString() } ?: entry.sourceUri
+                if (effectiveSource.isBlank()) continue
+                val effectiveName = sanitizeFilename(
+                    extractedPath?.let { File(it).name } ?: entry.filename
+                )
+                val ext = effectiveName.substringAfterLast('.', "").lowercase()
+                if (ext !in SWITCH_PLAYABLE_EXTENSIONS) continue
+
+                val token = computeToken(effectiveSource, effectiveName)
+                if (!seenTokens.add(token)) continue
+                val size = extractedPath?.let { File(it).length() } ?: entry.sizeBytes
+                result.add(
+                    RomStreamGrant(
+                        token = token,
+                        sourceUri = effectiveSource,
+                        filename = effectiveName,
+                        sizeBytes = size.coerceAtLeast(0L)
+                    )
+                )
+            }
+            return result
+        }
 
         /**
          * Acepta cualquier modo de apertura que incluya lectura (`r`, `rb`, `ro`, `rw`, `r+`),
@@ -157,10 +275,48 @@ class RomStreamProvider : ContentProvider() {
                 .build()
         }
 
-        internal fun extractTokenFromUri(uri: Uri): String? {
-            val segments = uri.pathSegments ?: return null
+        internal fun isSwitchTreeChildrenSegments(segments: List<String>): Boolean {
+            return segments.size == 5 &&
+                segments[0] == "tree" &&
+                segments[1] == SWITCH_TREE_ID &&
+                segments[2] == "document" &&
+                segments[3] == SWITCH_TREE_ID &&
+                segments[4] == "children"
+        }
+
+        internal fun isSwitchTreeRootSegments(segments: List<String>): Boolean {
+            if (segments.size == 2 && segments[0] == "tree" && segments[1] == SWITCH_TREE_ID) return true
+            if (segments.size == 4 &&
+                segments[0] == "tree" &&
+                segments[1] == SWITCH_TREE_ID &&
+                segments[2] == "document" &&
+                segments[3] == SWITCH_TREE_ID
+            ) return true
+            return false
+        }
+
+        internal fun extractTokenFromSegments(segments: List<String>): String? {
+            if (segments.isEmpty()) return null
+            if (segments.size == 4 &&
+                segments[0] == "tree" &&
+                segments[1] == SWITCH_TREE_ID &&
+                segments[2] == "document"
+            ) {
+                val docId = segments[3]
+                return docId.takeIf { it.isNotBlank() && it != SWITCH_TREE_ID }
+            }
+            if (segments[0] == "tree") return null
             return segments.firstOrNull()?.takeIf { it.isNotBlank() }
         }
+
+        private fun isSwitchTreeChildrenUri(uri: Uri): Boolean =
+            isSwitchTreeChildrenSegments(uri.pathSegments.orEmpty())
+
+        private fun isSwitchTreeRootOrDirectory(uri: Uri): Boolean =
+            isSwitchTreeRootSegments(uri.pathSegments.orEmpty())
+
+        internal fun extractTokenFromUri(uri: Uri): String? =
+            extractTokenFromSegments(uri.pathSegments.orEmpty())
 
         internal fun computeToken(sourceUri: String, filename: String): String {
             val digest = MessageDigest.getInstance("SHA-256")
@@ -174,14 +330,34 @@ class RomStreamProvider : ContentProvider() {
             return cleaned.ifEmpty { "game.xci" }
         }
 
+        private fun resolveSwitchCatalog(context: Context): List<RomStreamGrant> {
+            cachedSwitchCatalog?.let { return it }
+            synchronized(diskLock) {
+                cachedSwitchCatalog?.let { return it }
+                val file = File(context.filesDir, SWITCH_CATALOG_FILENAME)
+                val loaded = if (file.exists()) {
+                    runCatching {
+                        json.decodeFromString<List<RomStreamGrant>>(file.readText(Charsets.UTF_8))
+                    }.getOrDefault(emptyList())
+                } else {
+                    emptyList()
+                }
+                loaded.forEach { memoryGrants[it.token] = it }
+                cachedSwitchCatalog = loaded
+                return loaded
+            }
+        }
+
         private fun resolveGrant(context: Context, uri: Uri): RomStreamGrant? {
             val token = extractTokenFromUri(uri) ?: return null
             memoryGrants[token]?.let { return it }
             synchronized(diskLock) {
                 val loaded = readGrantsFromDisk(context)
                 loaded.forEach { memoryGrants[it.token] = it }
-                return memoryGrants[token]
+                memoryGrants[token]?.let { return it }
             }
+            resolveSwitchCatalog(context).firstOrNull { it.token == token }?.let { return it }
+            return null
         }
 
         private fun persistGrant(context: Context, grant: RomStreamGrant) {

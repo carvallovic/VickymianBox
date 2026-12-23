@@ -55,4 +55,45 @@ class SwitchAutoConfiguratorTest {
         assertFalse(patched.contains("language_index=1"))
         assertFalse(patched.contains("language_index\\default=true"))
     }
+
+    @Test
+    fun detectsAdreno6xx7xxForTurnipAndExcludesMaliAndAdreno8xx() {
+        assertTrue(SwitchAutoConfigurator.isTurnipAdreno6xxOr7xx("QTI", "QCS8550", "qcom", "Adreno740v3"))
+        assertTrue(SwitchAutoConfigurator.isTurnipAdreno6xxOr7xx("Qualcomm", "SM8650", "pineapple", ""))
+        assertFalse(SwitchAutoConfigurator.isTurnipAdreno6xxOr7xx("Mediatek", "MT6989", "mt6989", "Mali-G720"))
+        assertFalse(SwitchAutoConfigurator.isTurnipAdreno6xxOr7xx("QTI", "SM8750", "qcom", "Adreno830"))
+    }
+
+    @Test
+    fun patchesDriverPathGameDirAndFirstLaunchWithoutDuplicating() {
+        val driver = "/storage/emulated/0/Android/data/dev.eden.eden_emulator/files/gpu_drivers/Turnip_v26.0.0_R8.zip"
+        val gameDir = "content://com.vickymianbox.app.romstream/tree/switch_roms"
+        val ini = SwitchAutoConfigurator.patchConfigIni(
+            existingContent = """
+                [Miscellaneous]
+                first_launch=true
+                first_launch\default=true
+            """.trimIndent(),
+            driverPath = driver,
+            defaultGameDirUri = gameDir
+        )
+        assertTrue(ini.contains("[GpuDriver]"))
+        assertTrue(ini.contains("driver_path=$driver"))
+        assertTrue(ini.contains("driver_path\\default=false"))
+        assertTrue(ini.contains("first_launch=false"))
+        assertTrue(ini.contains("first_launch\\default=false"))
+        assertTrue(ini.contains("[UI]"))
+        assertTrue(ini.contains("Paths\\gamedirs\\1\\path=$gameDir"))
+        assertTrue(ini.contains("Paths\\gamedirs\\1\\deep_scan=true"))
+        assertTrue(ini.contains("Paths\\gamedirs\\size=1"))
+
+        // Re-parchear no debe duplicar la misma carpeta de ROMs
+        val iniSecond = SwitchAutoConfigurator.patchConfigIni(
+            existingContent = ini,
+            driverPath = driver,
+            defaultGameDirUri = gameDir
+        )
+        assertTrue(iniSecond.contains("Paths\\gamedirs\\size=1"))
+        assertFalse(iniSecond.contains("Paths\\gamedirs\\2\\path="))
+    }
 }

@@ -10,6 +10,7 @@ import android.hardware.input.InputManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.system.Os
 import android.util.Log
 import android.view.Gravity
@@ -66,6 +67,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -80,6 +82,7 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -104,9 +107,14 @@ import com.vickymianbox.rommanager.emulator.ConsoleRemapScope
 import com.vickymianbox.rommanager.emulator.ControllerMappingConfig
 import com.vickymianbox.rommanager.emulator.ControllerMappingHelper
 import com.vickymianbox.rommanager.emulator.ControllerPreset
+import com.vickymianbox.rommanager.emulator.CoreResolutionProfile
+import com.vickymianbox.rommanager.emulator.CoreResolutionRegistry
 import com.vickymianbox.rommanager.emulator.CoreSystemAssetsExtractor
+import com.vickymianbox.rommanager.emulator.FpsMeter
 import com.vickymianbox.rommanager.emulator.GamepadLayoutFactory
 import com.vickymianbox.rommanager.emulator.GamepadLayoutProfile
+import com.vickymianbox.rommanager.emulator.PlayerVideoSettings
+import com.vickymianbox.rommanager.emulator.ResolutionPreset
 import com.vickymianbox.rommanager.emulator.RetroButton
 import com.vickymianbox.rommanager.emulator.SaveStateManager
 import com.vickymianbox.rommanager.emulator.SaveStateSlotInfo
@@ -219,7 +227,17 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
     private val hatDirectionStateByPort = mutableMapOf<Pair<Int, Int>, Boolean>()
     private var showTouchControls by mutableStateOf(true)
     private var analogAsDpadEnabled by mutableStateOf(true)
-    private var framesRendered by mutableIntStateOf(0)
+    private var videoSettings by mutableStateOf(PlayerVideoSettings())
+    private var videoSettingsModified = false
+    private var fpsMonitorEnabled by mutableStateOf(false)
+    private var currentFps by mutableFloatStateOf(0f)
+    private val fpsMeter = FpsMeter()
+    private var resolutionProfile: CoreResolutionProfile? = null
+    private var selectedResolutionPreset by mutableStateOf<ResolutionPreset?>(null)
+    private var appliedStartupResolutionId: String = ""
+    private var resolutionRestartPending by mutableStateOf(false)
+    private var framesRenderedCount: Int = 0
+    private var hasFirstFrame by mutableStateOf(false)
     private var firstFrameLogged = false
     private var sessionStartedAtMs = 0L
     private var playEndTracked = false
@@ -274,7 +292,22 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
         remapScopeId = normalizeConsoleScope(consoleId)
         inputManager?.registerInputDeviceListener(this, Handler(Looper.getMainLooper()))
 
-        logSession("Starting session: console=$consoleId title='$gameTitle' core=$coreLibrary rom=$romPath")
+        val passedVideoJson = intent.getStringExtra(EXTRA_VIDEO_SETTINGS_JSON).orEmpty()
+        videoSettings = if (passedVideoJson.isNotBlank()) {
+            runCatching { mappingJson.decodeFromString<PlayerVideoSettings>(passedVideoJson) }
+                .getOrElse { prefsStore()?.getPlayerVideoSettings() ?: PlayerVideoSettings() }
+        } else {
+            prefsStore()?.getPlayerVideoSettings() ?: PlayerVideoSettings()
+        }
+        fpsMonitorEnabled = videoSettings.fpsMonitorEnabled
+        resolutionProfile = CoreResolutionRegistry.profileForCore(coreLibrary)
+        selectedResolutionPreset = resolutionProfile?.resolvePreset(videoSettings.resolutionPresetIdFor(consoleId))
+        appliedStartupResolutionId = selectedResolutionPreset?.id.orEmpty()
+
+        logSession(
+            "Starting session: console=$consoleId title='$gameTitle' core=$coreLibrary " +
+                "res=${selectedResolutionPreset?.id ?: "n/a"} fpsHud=$fpsMonitorEnabled rom=$romPath"
+        )
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -364,7 +397,7 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                 systemDirectory = resolvedSystemDir.absolutePath
                 savesDirectory = saveManager.savesDir.absolutePath
                 saveRAMState = existingSrm
-                variables = defaultCoreVariables(coreLibrary, preferredBiosFilename)
+                variables = defaultCoreVariables(coreLibrary, preferredBiosFilename, selectedResolutionPreset)
                 shader = ShaderConfig.Sharp
                 viewportAlignment = ViewportAlignment.CENTER
                 preferLowLatencyAudio = true
@@ -414,7 +447,16 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                             }
                         }
                         GLRetroView.GLRetroEvents.FrameRendered -> {
-                            framesRendered++
+                            framesRenderedCount++
+                            if (!hasFirstFrame) {
+                                hasFirstFrame = true
+                            }
+                            if (fpsMonitorEnabled && !menuOpen) {
+                                val sampledFps = fpsMeter.onFrame(SystemClock.elapsedRealtimeNanos())
+                                if (sampledFps != null) {
+                                    currentFps = sampledFps
+                                }
+                            }
                             if (!firstFrameLogged) {
                                 firstFrameLogged = true
                                 sessionStartedAtMs = System.currentTimeMillis()
@@ -471,7 +513,12 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                         emulationSpeed = emulationSpeed,
                         audioEnabled = audioEnabled,
                         hapticsEnabled = hapticsEnabled,
+                        fpsMonitorEnabled = fpsMonitorEnabled,
+                        currentFps = currentFps,
                         videoFilter = videoFilter,
+                        resolutionProfile = resolutionProfile,
+                        selectedResolutionPreset = selectedResolutionPreset,
+                        resolutionRestartPending = resolutionRestartPending,
                         showNdsLayoutOption = coreLibrary.contains("melonds", ignoreCase = true),
                         ndsScreenLayout = ndsScreenLayout,
                         showCitraLayoutOption = coreLibrary.contains("citra", ignoreCase = true),
@@ -479,7 +526,7 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                         showWiiControllerOption = consoleId.equals("wii", ignoreCase = true) &&
                             coreLibrary.contains("dolphin", ignoreCase = true),
                         wiiControllerMode = wiiControllerMode,
-                        framesRendered = framesRendered,
+                        hasFirstFrame = hasFirstFrame,
                         fatalError = fatalError,
                         statusBanner = statusToast,
                         slots = saveSlots,
@@ -513,7 +560,10 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                         onSelectSpeed = ::selectEmulationSpeed,
                         onToggleAudio = ::toggleAudio,
                         onToggleHaptics = { hapticsEnabled = !hapticsEnabled },
+                        onToggleFpsMonitor = ::toggleFpsMonitor,
                         onSelectVideoFilter = ::selectVideoFilter,
+                        onSelectResolutionPreset = ::selectResolutionPreset,
+                        onApplyResolutionRestart = ::relaunchWithUpdatedResolution,
                         onSelectNdsScreenLayout = ::selectNdsScreenLayout,
                         onSelectCitraScreenLayout = ::selectCitraScreenLayout,
                         onSelectWiiControllerMode = ::selectWiiControllerMode,
@@ -528,7 +578,7 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                         },
                         onSwitchCore = ::switchToFallbackCore,
                         onViewportChange = { rect ->
-                            if (framesRendered > 0) {
+                            if (framesRenderedCount > 0) {
                                 retroView?.viewport = rect
                             }
                         },
@@ -849,6 +899,9 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
             if (controllerMappingModified) {
                 putExtra(EXTRA_UPDATED_MAPPING_JSON, mappingJson.encodeToString(controllerMapping))
             }
+            if (videoSettingsModified) {
+                putExtra(EXTRA_UPDATED_VIDEO_SETTINGS_JSON, mappingJson.encodeToString(videoSettings))
+            }
         }
         setResult(Activity.RESULT_OK, resultIntent)
         finish()
@@ -866,6 +919,7 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
     }
 
     private fun updateMenuState(open: Boolean) {
+        fpsMeter.reset()
         if (open) {
             releaseSynthesizedDpad(retroView)
             runCatching { LibretroDroid.onTouchEvent(-10f, 10f) }
@@ -906,6 +960,81 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
         audioEnabled = !audioEnabled
         if (!menuOpen) {
             retroView?.audioEnabled = audioEnabled
+        }
+    }
+
+    private fun toggleFpsMonitor() {
+        fpsMonitorEnabled = !fpsMonitorEnabled
+        fpsMeter.reset()
+        if (!fpsMonitorEnabled) {
+            currentFps = 0f
+        }
+        saveVideoSettings(videoSettings.withFpsMonitor(fpsMonitorEnabled))
+        showToast(if (fpsMonitorEnabled) "Monitor de FPS activado" else "Monitor de FPS desactivado")
+    }
+
+    private fun selectResolutionPreset(preset: ResolutionPreset) {
+        val profile = resolutionProfile ?: return
+        selectedResolutionPreset = preset
+        saveVideoSettings(videoSettings.withConsoleResolution(consoleId, preset.id))
+        val vars = preset.variables.map { (k, v) -> Variable(k, v) }.toTypedArray()
+        if (vars.isNotEmpty()) {
+            runCatching { retroView?.updateVariables(*vars) }
+        }
+        analyticsClient()?.track(
+            event = AnalyticsClient.EVENT_FEATURE_USED,
+            consoleId = consoleId,
+            core = formatCoreDisplayName(coreLibrary),
+            detail = "resolution_${preset.id}"
+        )
+        if (profile.requiresRestart) {
+            resolutionRestartPending = preset.id != appliedStartupResolutionId
+            showToast(
+                if (resolutionRestartPending) {
+                    "Resolución ${preset.detail} guardada · pulsa «Aplicar y reiniciar»"
+                } else {
+                    "Resolución ${preset.detail} activa"
+                }
+            )
+        } else {
+            resolutionRestartPending = false
+            showToast("Resolución: ${preset.detail}")
+        }
+    }
+
+    private fun saveVideoSettings(next: PlayerVideoSettings) {
+        videoSettings = next
+        videoSettingsModified = true
+        prefsStore()?.savePlayerVideoSettings(next)
+    }
+
+    private fun relaunchWithUpdatedResolution() {
+        lifecycleScope.launch {
+            val view = retroView
+            if (view != null && framesRenderedCount > 0) {
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        val srm = view.serializeSRAM()
+                        if (srm.isNotEmpty()) saveManager.writeSrmBytes(srm)
+                    }
+                }
+            }
+            val relaunch = createIntent(
+                context = applicationContext,
+                romPath = romPath,
+                consoleId = consoleId,
+                gameTitle = gameTitle,
+                coreLibrary = coreLibrary,
+                fallbackCoreLibrary = fallbackCoreLibrary,
+                biosDir = biosDirPath,
+                savesDir = savesDirPath,
+                statesDir = statesDirPath,
+                logsDir = logsDirPath,
+                controllerMappingJson = mappingJson.encodeToString(controllerMapping),
+                videoSettingsJson = mappingJson.encodeToString(videoSettings)
+            )
+            pendingCoreSwitchIntent = relaunch
+            finishCleanly()
         }
     }
 
@@ -1017,7 +1146,7 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
 
     private fun flushSrmAsync() {
         val view = retroView ?: return
-        if (framesRendered <= 0) return
+        if (framesRenderedCount <= 0) return
         lifecycleScope.launch(Dispatchers.IO) {
             runCatching {
                 val srm = view.serializeSRAM()
@@ -1058,7 +1187,7 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
         )
         lifecycleScope.launch {
             val view = retroView
-            if (view != null && framesRendered > 0) {
+            if (view != null && framesRenderedCount > 0) {
                 withContext(Dispatchers.IO) {
                     runCatching {
                         val srm = view.serializeSRAM()
@@ -1077,7 +1206,8 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                 savesDir = savesDirPath,
                 statesDir = statesDirPath,
                 logsDir = logsDirPath,
-                controllerMappingJson = mappingJson.encodeToString(controllerMapping)
+                controllerMappingJson = mappingJson.encodeToString(controllerMapping),
+                videoSettingsJson = mappingJson.encodeToString(videoSettings)
             )
             pendingCoreSwitchIntent = relaunch
             finishCleanly()
@@ -1086,7 +1216,7 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
 
     private fun saveSrmAndExit() {
         val view = retroView
-        if (view == null || framesRendered <= 0) {
+        if (view == null || framesRenderedCount <= 0) {
             finishCleanly()
             return
         }
@@ -1192,6 +1322,7 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
         private var pendingCoreSwitchIntent: Intent? = null
         const val EXTRA_CLEAN_EXIT = "extra_clean_exit"
         const val EXTRA_UPDATED_MAPPING_JSON = "extra_updated_mapping_json"
+        const val EXTRA_UPDATED_VIDEO_SETTINGS_JSON = "extra_updated_video_settings_json"
         private const val EXTRA_ROM_PATH = "extra_rom_path"
         private const val EXTRA_CONSOLE_ID = "extra_console_id"
         private const val EXTRA_GAME_TITLE = "extra_game_title"
@@ -1202,9 +1333,14 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
         private const val EXTRA_STATES_DIR = "extra_states_dir"
         private const val EXTRA_LOGS_DIR = "extra_logs_dir"
         private const val EXTRA_CONTROLLER_MAPPING_JSON = "extra_controller_mapping_json"
+        private const val EXTRA_VIDEO_SETTINGS_JSON = "extra_video_settings_json"
 
-        fun defaultCoreVariables(coreLibrary: String, preferredBiosFilename: String = ""): Array<Variable> {
-            return when {
+        fun defaultCoreVariables(
+            coreLibrary: String,
+            preferredBiosFilename: String = "",
+            resolutionPreset: ResolutionPreset? = null
+        ): Array<Variable> {
+            val base: Array<Variable> = when {
                 coreLibrary.contains("mame2003_plus", ignoreCase = true) -> arrayOf(
                     Variable("mame2003-plus_skip_disclaimer", "enabled"),
                     Variable("mame2003-plus_skip_warnings", "enabled")
@@ -1282,6 +1418,19 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                 )
                 else -> emptyArray()
             }
+            val effectivePreset = resolutionPreset ?: CoreResolutionRegistry.profileForCore(coreLibrary)?.resolvePreset(null)
+            if (effectivePreset == null || effectivePreset.variables.isEmpty()) {
+                return base
+            }
+            val merged = LinkedHashMap<String, String>()
+            base.forEach { v ->
+                val k = v.key ?: return@forEach
+                merged[k] = v.value.orEmpty()
+            }
+            effectivePreset.variables.forEach { (k, v) ->
+                merged[k] = v
+            }
+            return merged.entries.map { (k, v) -> Variable(k, v) }.toTypedArray()
         }
 
         fun formatCoreDisplayName(coreLibrary: String): String {
@@ -1320,7 +1469,8 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
             savesDir: String,
             statesDir: String,
             logsDir: String,
-            controllerMappingJson: String = ""
+            controllerMappingJson: String = "",
+            videoSettingsJson: String = ""
         ): Intent {
             return Intent(context, PlayerActivity::class.java).apply {
                 putExtra(EXTRA_ROM_PATH, romPath)
@@ -1334,6 +1484,9 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                 putExtra(EXTRA_LOGS_DIR, logsDir)
                 if (controllerMappingJson.isNotBlank()) {
                     putExtra(EXTRA_CONTROLLER_MAPPING_JSON, controllerMappingJson)
+                }
+                if (videoSettingsJson.isNotBlank()) {
+                    putExtra(EXTRA_VIDEO_SETTINGS_JSON, videoSettingsJson)
                 }
             }
         }
@@ -1360,14 +1513,19 @@ private fun PlayerOverlay(
     emulationSpeed: EmulationSpeed,
     audioEnabled: Boolean,
     hapticsEnabled: Boolean,
+    fpsMonitorEnabled: Boolean,
+    currentFps: Float,
     videoFilter: VideoFilterOption,
+    resolutionProfile: CoreResolutionProfile?,
+    selectedResolutionPreset: ResolutionPreset?,
+    resolutionRestartPending: Boolean,
     showNdsLayoutOption: Boolean,
     ndsScreenLayout: NdsScreenLayout,
     showCitraLayoutOption: Boolean,
     citraScreenLayout: CitraScreenLayout,
     showWiiControllerOption: Boolean,
     wiiControllerMode: WiiControllerMode,
-    framesRendered: Int,
+    hasFirstFrame: Boolean,
     fatalError: String,
     statusBanner: String,
     slots: List<SaveStateSlotInfo>,
@@ -1386,7 +1544,10 @@ private fun PlayerOverlay(
     onSelectSpeed: (EmulationSpeed) -> Unit,
     onToggleAudio: () -> Unit,
     onToggleHaptics: () -> Unit,
+    onToggleFpsMonitor: () -> Unit,
     onSelectVideoFilter: (VideoFilterOption) -> Unit,
+    onSelectResolutionPreset: (ResolutionPreset) -> Unit,
+    onApplyResolutionRestart: () -> Unit,
     onSelectNdsScreenLayout: (NdsScreenLayout) -> Unit,
     onSelectCitraScreenLayout: (CitraScreenLayout) -> Unit,
     onSelectWiiControllerMode: (WiiControllerMode) -> Unit,
@@ -1403,7 +1564,7 @@ private fun PlayerOverlay(
 ) {
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val firstFrameReady = framesRendered > 0
+    val firstFrameReady = hasFirstFrame
 
     LaunchedEffect(isLandscape, showTouchControls, firstFrameReady) {
         if (!firstFrameReady) return@LaunchedEffect
@@ -1494,20 +1655,25 @@ private fun PlayerOverlay(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
-                        if (framesRendered > 0) {
+                        if (hasFirstFrame) {
                             val isFast = emulationSpeed != EmulationSpeed.X1
+                            val showFpsHere = fpsMonitorEnabled && !menuOpen
+                            val fpsColor = fpsIndicatorColor(currentFps, isFast)
                             Text(
                                 text = when {
                                     menuOpen -> "PAUSA"
+                                    showFpsHere -> formatFpsBadge(currentFps)
                                     isFast -> emulationSpeed.label
                                     else -> "ON"
                                 },
                                 color = when {
                                     menuOpen -> NeonMagenta
+                                    showFpsHere -> fpsColor
                                     isFast -> NeonAmber
                                     else -> NeonEmerald
                                 },
                                 fontSize = 10.sp,
+                                fontFamily = if (showFpsHere) FontFamily.Monospace else FontFamily.Default,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1
                             )
@@ -1603,6 +1769,29 @@ private fun PlayerOverlay(
                     )
                 }
             }
+            if (fpsMonitorEnabled && !menuOpen && hasFirstFrame) {
+                val fpsColor = fpsIndicatorColor(currentFps, isFast)
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = Color.Black.copy(alpha = 0.55f),
+                    border = BorderStroke(1.dp, fpsColor.copy(alpha = 0.55f)),
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 10.dp)
+                ) {
+                    Text(
+                        text = buildString {
+                            append(formatFpsBadge(currentFps))
+                            if (isFast) append(" · ${emulationSpeed.label}")
+                        },
+                        color = fpsColor,
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+            }
         }
 
         // Controles táctiles virtuales (se ocultan automáticamente con mando físico)
@@ -1624,7 +1813,11 @@ private fun PlayerOverlay(
                 emulationSpeed = emulationSpeed,
                 audioEnabled = audioEnabled,
                 hapticsEnabled = hapticsEnabled,
+                fpsMonitorEnabled = fpsMonitorEnabled,
                 videoFilter = videoFilter,
+                resolutionProfile = resolutionProfile,
+                selectedResolutionPreset = selectedResolutionPreset,
+                resolutionRestartPending = resolutionRestartPending,
                 showNdsLayoutOption = showNdsLayoutOption,
                 ndsScreenLayout = ndsScreenLayout,
                 showCitraLayoutOption = showCitraLayoutOption,
@@ -1641,7 +1834,10 @@ private fun PlayerOverlay(
                 onSelectSpeed = onSelectSpeed,
                 onToggleAudio = onToggleAudio,
                 onToggleHaptics = onToggleHaptics,
+                onToggleFpsMonitor = onToggleFpsMonitor,
                 onSelectVideoFilter = onSelectVideoFilter,
+                onSelectResolutionPreset = onSelectResolutionPreset,
+                onApplyResolutionRestart = onApplyResolutionRestart,
                 onSelectNdsScreenLayout = onSelectNdsScreenLayout,
                 onSelectCitraScreenLayout = onSelectCitraScreenLayout,
                 onSelectWiiControllerMode = onSelectWiiControllerMode,
@@ -2163,6 +2359,20 @@ private fun PillTouchButton(
     }
 }
 
+private fun fpsIndicatorColor(fps: Float, isFastForward: Boolean): Color {
+    return when {
+        fps <= 0.1f -> TextSecondary
+        isFastForward && fps >= 65f -> NeonCyan
+        fps >= 54f -> NeonEmerald
+        fps >= 28f -> NeonAmber
+        else -> ErrorCoral
+    }
+}
+
+private fun formatFpsBadge(fps: Float): String {
+    return if (fps <= 0.1f) "-- FPS" else String.format(Locale.US, "%.1f FPS", fps)
+}
+
 @Composable
 private fun InGameQuickMenu(
     gameTitle: String,
@@ -2171,7 +2381,11 @@ private fun InGameQuickMenu(
     emulationSpeed: EmulationSpeed,
     audioEnabled: Boolean,
     hapticsEnabled: Boolean,
+    fpsMonitorEnabled: Boolean,
     videoFilter: VideoFilterOption,
+    resolutionProfile: CoreResolutionProfile?,
+    selectedResolutionPreset: ResolutionPreset?,
+    resolutionRestartPending: Boolean,
     showNdsLayoutOption: Boolean,
     ndsScreenLayout: NdsScreenLayout,
     showCitraLayoutOption: Boolean,
@@ -2188,7 +2402,10 @@ private fun InGameQuickMenu(
     onSelectSpeed: (EmulationSpeed) -> Unit,
     onToggleAudio: () -> Unit,
     onToggleHaptics: () -> Unit,
+    onToggleFpsMonitor: () -> Unit,
     onSelectVideoFilter: (VideoFilterOption) -> Unit,
+    onSelectResolutionPreset: (ResolutionPreset) -> Unit,
+    onApplyResolutionRestart: () -> Unit,
     onSelectNdsScreenLayout: (NdsScreenLayout) -> Unit,
     onSelectCitraScreenLayout: (CitraScreenLayout) -> Unit,
     onSelectWiiControllerMode: (WiiControllerMode) -> Unit,
@@ -2372,7 +2589,7 @@ private fun InGameQuickMenu(
                     }
                 }
 
-                // Opciones básicas
+                // Opciones básicas (grilla 2x2: Audio · Monitor FPS · Táctil · Háptica)
                 Text("OPCIONES", color = NeonCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -2381,7 +2598,7 @@ private fun InGameQuickMenu(
                     OutlinedButton(
                         onClick = onToggleAudio,
                         modifier = Modifier.weight(1f),
-                        border = BorderStroke(1.dp, BorderSubtle)
+                        border = BorderStroke(1.dp, if (audioEnabled) NeonCyan.copy(alpha = 0.55f) else BorderSubtle)
                     ) {
                         Icon(
                             if (audioEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
@@ -2392,6 +2609,23 @@ private fun InGameQuickMenu(
                         Spacer(Modifier.width(4.dp))
                         Text(if (audioEnabled) "Audio ON" else "Silencio", color = TextPrimary, fontSize = 11.sp)
                     }
+                    OutlinedButton(
+                        onClick = onToggleFpsMonitor,
+                        modifier = Modifier.weight(1f),
+                        border = BorderStroke(1.dp, if (fpsMonitorEnabled) NeonEmerald.copy(alpha = 0.75f) else BorderSubtle)
+                    ) {
+                        Text(
+                            if (fpsMonitorEnabled) "Monitor FPS: ON" else "Monitor FPS: OFF",
+                            color = if (fpsMonitorEnabled) NeonEmerald else TextSecondary,
+                            fontSize = 11.sp,
+                            fontWeight = if (fpsMonitorEnabled) FontWeight.Bold else FontWeight.Normal
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     OutlinedButton(
                         onClick = onToggleTouchControls,
                         modifier = Modifier.weight(1f),
@@ -2414,6 +2648,75 @@ private fun InGameQuickMenu(
                             if (hapticsEnabled) "Háptica ON" else "Háptica OFF",
                             color = if (hapticsEnabled) NeonCyan else TextSecondary,
                             fontSize = 11.sp
+                        )
+                    }
+                }
+
+                if (resolutionProfile != null && selectedResolutionPreset != null) {
+                    Text(
+                        text = "RESOLUCIÓN INTERNA · ${selectedResolutionPreset.detail.uppercase(Locale.getDefault())}",
+                        color = NeonCyan,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        resolutionProfile.presets.forEach { preset ->
+                            val selected = selectedResolutionPreset.id == preset.id
+                            OutlinedButton(
+                                onClick = { onSelectResolutionPreset(preset) },
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+                                border = BorderStroke(1.dp, if (selected) NeonEmerald else BorderSubtle)
+                            ) {
+                                Text(
+                                    text = preset.label,
+                                    color = if (selected) NeonEmerald else TextSecondary,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                    if (resolutionRestartPending) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = Color(0xFF2B200E),
+                            border = BorderStroke(1.dp, NeonAmber.copy(alpha = 0.65f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "${resolutionProfile.displayName} requiere reiniciar el core para aplicar ${selectedResolutionPreset.detail}.",
+                                    color = NeonAmber,
+                                    fontSize = 11.sp,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Button(
+                                    onClick = onApplyResolutionRestart,
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = NeonAmber, contentColor = Color(0xFF1A1202))
+                                ) {
+                                    Text("Aplicar", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    } else {
+                        Text(
+                            text = if (resolutionProfile.requiresRestart) {
+                                "Se guarda automáticamente para ${resolutionProfile.displayName} (se aplica al reiniciar)."
+                            } else {
+                                "Se aplica en vivo y se recuerda para ${resolutionProfile.displayName}."
+                            },
+                            color = TextSecondary,
+                            fontSize = 10.sp
                         )
                     }
                 }

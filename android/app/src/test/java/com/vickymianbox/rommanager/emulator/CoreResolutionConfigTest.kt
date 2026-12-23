@@ -1,0 +1,116 @@
+package com.vickymianbox.rommanager.emulator
+
+import com.vickymianbox.rommanager.player.PlayerActivity
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CoreResolutionConfigTest {
+
+    @Test
+    fun resolvesProfilesForAllPsxAndUpwardLibretroCores() {
+        val supportedCores = listOf(
+            "libpcsx_rearmed_libretro_android.so",
+            "libmupen64plus_next_gles3_libretro_android.so",
+            "libyabasanshiro_libretro_android.so",
+            "libflycast_libretro_android.so",
+            "libppsspp_libretro_android.so",
+            "libcitra_libretro_android.so",
+            "libpcsx2_libretro_android.so",
+            "libdolphin_libretro_android.so"
+        )
+        for (core in supportedCores) {
+            val profile = CoreResolutionRegistry.profileForCore(core)
+            assertNotNull("Debe existir perfil de resolución para $core", profile)
+            assertTrue("Perfil de $core debe tener al menos 2 presets", profile!!.presets.size >= 2)
+            assertTrue("Preset por defecto debe existir en $core", profile.presets.any { it.id == profile.defaultPresetId })
+        }
+    }
+
+    @Test
+    fun omitsResolutionProfileFor2DAndSoftwareCores() {
+        val cores2D = listOf(
+            "libfceumm_libretro_android.so",
+            "libsnes9x_libretro_android.so",
+            "libmgba_libretro_android.so",
+            "libgenesis_plus_gx_libretro_android.so",
+            "libfbneo_libretro_android.so",
+            "libmame2003_plus_libretro_android.so",
+            "libstella_libretro_android.so",
+            "libmelonds_libretro_android.so"
+        )
+        for (core in cores2D) {
+            assertNull("No debe mostrar selector de resolución en $core", CoreResolutionRegistry.profileForCore(core))
+        }
+    }
+
+    @Test
+    fun mergesSelectedResolutionIntoDefaultCoreVariables() {
+        val ps2Profile = CoreResolutionRegistry.profileForCore("libpcsx2_libretro_android.so")!!
+        val ps2Vars = PlayerActivity.defaultCoreVariables(
+            coreLibrary = "libpcsx2_libretro_android.so",
+            resolutionPreset = ps2Profile.resolvePreset("2x")
+        ).associate { it.key to it.value }
+        assertEquals("2x", ps2Vars["pcsx2_upscale_multiplier"])
+        assertEquals("OpenGL", ps2Vars["pcsx2_renderer"])
+
+        val dolphinProfile = CoreResolutionRegistry.profileForCore("libdolphin_libretro_android.so")!!
+        val gcVars = PlayerActivity.defaultCoreVariables(
+            coreLibrary = "libdolphin_libretro_android.so",
+            resolutionPreset = dolphinProfile.resolvePreset("3x")
+        ).associate { it.key to it.value }
+        assertEquals("3", gcVars["dolphin_efb_scale"])
+
+        val psxProfile = CoreResolutionRegistry.profileForCore("libpcsx_rearmed_libretro_android.so")!!
+        val psxVars = PlayerActivity.defaultCoreVariables(
+            coreLibrary = "libpcsx_rearmed_libretro_android.so",
+            resolutionPreset = psxProfile.resolvePreset("2x")
+        ).associate { it.key to it.value }
+        assertEquals("enabled", psxVars["pcsx_rearmed_neon_enhancement_enable"])
+
+        val citraProfile = CoreResolutionRegistry.profileForCore("libcitra_libretro_android.so")!!
+        val citraVars = PlayerActivity.defaultCoreVariables(
+            coreLibrary = "libcitra_libretro_android.so",
+            resolutionPreset = citraProfile.resolvePreset("4x")
+        ).associate { it.key to it.value }
+        assertEquals("4x", citraVars["citra_resolution_factor"])
+        assertEquals("Spanish", citraVars["citra_language"])
+    }
+
+    @Test
+    fun persistsPerConsoleResolutionAndFpsToggle() {
+        val initial = PlayerVideoSettings()
+        assertFalse(initial.fpsMonitorEnabled)
+        assertNull(initial.resolutionPresetIdFor("ps2"))
+
+        val updated = initial
+            .withFpsMonitor(true)
+            .withConsoleResolution("PS2", "2x")
+            .withConsoleResolution("gamecube", "3x")
+        assertTrue(updated.fpsMonitorEnabled)
+        assertEquals("2x", updated.resolutionPresetIdFor("ps2"))
+        assertEquals("3x", updated.resolutionPresetIdFor("GameCube"))
+        assertNull(updated.resolutionPresetIdFor("wii"))
+    }
+
+    @Test
+    fun fpsMeterCalculatesAccurateRollingFpsAndResetsCleanly() {
+        val meter = FpsMeter(windowNs = 500_000_000L)
+        val frameIntervalNs = 16_666_667L // ~60 FPS
+        var t = 1_000_000_000L
+        var lastSample: Float? = null
+        for (i in 0..35) {
+            val sample = meter.onFrame(t)
+            if (sample != null) lastSample = sample
+            t += frameIntervalNs
+        }
+        assertNotNull(lastSample)
+        assertTrue("FPS calculado debe rondar 60 (actual=$lastSample)", lastSample!! in 58.0f..62.0f)
+
+        meter.reset()
+        assertNull(meter.onFrame(t + 5_000_000_000L))
+    }
+}

@@ -54,6 +54,14 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
             if (updatedJson.isNotBlank()) {
                 viewModel.applyControllerMappingJsonFromPlayer(updatedJson)
             }
+            val updatedVideoJson = result.data?.getStringExtra(PlayerActivity.EXTRA_UPDATED_VIDEO_SETTINGS_JSON).orEmpty()
+            if (updatedVideoJson.isNotBlank()) {
+                val app = application as VickymianBoxApplication
+                runCatching {
+                    val decoded = mappingJson.decodeFromString<com.vickymianbox.rommanager.emulator.PlayerVideoSettings>(updatedVideoJson)
+                    app.prefsStore.savePlayerVideoSettings(decoded)
+                }
+            }
             val cleanExit = result.resultCode == Activity.RESULT_OK &&
                 result.data?.getBooleanExtra(PlayerActivity.EXTRA_CLEAN_EXIT, false) == true
             val plan = activePlayerPlan
@@ -254,7 +262,8 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
             savesDir = plan.savesDir.absolutePath,
             statesDir = plan.statesDir.absolutePath,
             logsDir = app.storageLayout.logsDir.absolutePath,
-            controllerMappingJson = mappingJson.encodeToString(app.prefsStore.getControllerMappingConfig())
+            controllerMappingJson = mappingJson.encodeToString(app.prefsStore.getControllerMappingConfig()),
+            videoSettingsJson = mappingJson.encodeToString(app.prefsStore.getPlayerVideoSettings())
         )
         activePlayerPlan = plan
         activePlayerLaunchMs = System.currentTimeMillis()

@@ -4,6 +4,7 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import com.vickymianbox.rommanager.emulator.ControllerMappingConfig
+import com.vickymianbox.rommanager.emulator.PlayerVideoSettings
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.security.KeyStore
@@ -163,6 +164,16 @@ class SecurePrefsStore(context: Context) {
         prefs.edit().putString(KEY_CONTROLLER_MAPPING, json.encodeToString(config)).apply()
     }
 
+    fun getPlayerVideoSettings(): PlayerVideoSettings {
+        val raw = prefs.getString(KEY_PLAYER_VIDEO_SETTINGS, null) ?: return PlayerVideoSettings()
+        return runCatching { json.decodeFromString<PlayerVideoSettings>(raw) }
+            .getOrDefault(PlayerVideoSettings())
+    }
+
+    fun savePlayerVideoSettings(settings: PlayerVideoSettings) {
+        prefs.edit().putString(KEY_PLAYER_VIDEO_SETTINGS, json.encodeToString(settings)).apply()
+    }
+
     fun getSwitchAutoConfigTreeUri(): String? = prefs.getString(KEY_SWITCH_AUTO_CONFIG_URI, null)
 
     fun saveSwitchAutoConfigTreeUri(uri: String?) {
@@ -228,6 +239,7 @@ class SecurePrefsStore(context: Context) {
         private const val KEY_ANALYTICS_ENABLED = "analytics_enabled"
         private const val KEY_SHOW_EXTERNAL_EMULATORS = "show_external_emulators"
         private const val KEY_CONTROLLER_MAPPING = "controller_mapping_json"
+        private const val KEY_PLAYER_VIDEO_SETTINGS = "player_video_settings_json"
         private const val KEY_SWITCH_AUTO_CONFIG_URI = "switch_auto_config_uri"
         private const val KEY_SWITCH_AUTO_CONFIG_PKG = "switch_auto_config_pkg"
         private const val KEY_SWITCH_AUTO_CONFIG_VER = "switch_auto_config_ver"

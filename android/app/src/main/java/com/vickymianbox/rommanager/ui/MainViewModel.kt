@@ -134,6 +134,8 @@ data class LaunchUiState(
 data class SwitchAutoSetupUiState(
     val visible: Boolean = false,
     val running: Boolean = false,
+    val awaitingRestart: Boolean = false,
+    val completedSummaryLines: List<String> = emptyList(),
     val emulatorName: String = "Eden",
     val packageName: String = "",
     val stepTitle: String = "",
@@ -255,6 +257,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var pendingDownloadGame: GameEntry? = null
     private var pendingSwitchLaunchPlan: RomLaunchPlan? = null
     private var awaitingSwitchInstallReturn: Boolean = false
+    private var awaitingSwitchRestartReturn: Boolean = false
 
     private val autoCoverSemaphore = Semaphore(4)
     private val attemptedAutoCoverIds = Collections.synchronizedSet(mutableSetOf<String>())
@@ -414,6 +417,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         if (installed != null && SwitchAutoConfigurator.supportsAutomaticProvisioning(installed.packageName)) {
             RomStreamProvider.grantSwitchTreeAccess(app, installed.packageName)
+        }
+
+        // Si el usuario acaba de volver tras pulsar «Forzar detención» en Eden, lanzar el juego
+        // pendiente automáticamente en un proceso 100% limpio de Eden.
+        if (awaitingSwitchRestartReturn) {
+            awaitingSwitchRestartReturn = false
+            val pendingPlan = pendingSwitchLaunchPlan
+            pendingSwitchLaunchPlan = null
+            _uiState.update { it.copy(switchAutoSetup = SwitchAutoSetupUiState()) }
+            if (pendingPlan != null) {
+                viewModelScope.launch { launchStandalonePlanDirect(pendingPlan) }
+            } else if (installed != null) {
+                _messages.tryEmit("${installed.displayName} reiniciado con Turnip y botones posicionales listos.")
+            }
+            return
         }
 
         // Verificar en segundo plano que la carpeta autorizada de Eden siga siendo la raíz
@@ -666,26 +684,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     detail = "switch_auto_setup:${installed.displayName.lowercase()}"
                 )
                 val totalFw = summary.firmwareFilesInstalled + summary.firmwareFilesSkipped
-                val readyParts = buildList {
-                    add("${summary.keysInstalled} claves")
-                    add("$totalFw archivos Firmware 22.5.0")
-                    if (summary.turnipDriverInstalled) add(summary.turnipDriverName)
-                    if (summary.gameDirConfigured) add("carpeta ROMs")
-                    add("Español")
+                val summaryLines = buildList {
+                    add("Claves prod.keys y title.keys (${summary.keysInstalled})")
+                    add("Firmware Switch 22.5.0 ($totalFw archivos)")
+                    if (summary.turnipDriverInstalled) add("Driver GPU ${summary.turnipDriverName} activado")
+                    if (summary.positionalGamepadName.isNotBlank()) {
+                        add("Mando posicional Switch: ${summary.positionalGamepadName} (A=Der, B=Abajo, X=Arriba, Y=Izq)")
+                    }
+                    if (summary.gameDirConfigured) add("Carpeta de ROMs + idioma Español")
                 }
-                _messages.tryEmit(
-                    "${installed.displayName} listo: ${readyParts.joinToString(", ")}."
-                )
-                val pendingPlan = pendingSwitchLaunchPlan
-                pendingSwitchLaunchPlan = null
                 _uiState.update {
                     it.copy(
                         switchAutoConfigured = true,
-                        switchAutoSetup = SwitchAutoSetupUiState()
+                        switchAutoSetup = SwitchAutoSetupUiState(
+                            visible = true,
+                            running = false,
+                            awaitingRestart = true,
+                            completedSummaryLines = summaryLines,
+                            emulatorName = installed.displayName,
+                            packageName = installed.packageName,
+                            hasPendingGameLaunch = pendingSwitchLaunchPlan != null
+                        )
                     )
-                }
-                if (pendingPlan != null) {
-                    launchStandalonePlanDirect(pendingPlan)
                 }
             } catch (e: Exception) {
                 _uiState.update { state ->
@@ -693,11 +713,35 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         switchAutoSetup = state.switchAutoSetup.copy(
                             visible = true,
                             running = false,
+                            awaitingRestart = false,
                             error = e.message ?: "No se pudo completar la configuración automática de ${installed.displayName}."
                         )
                     )
                 }
             }
+        }
+    }
+
+    fun openSwitchAppInfoToRestart() {
+        val pkg = _uiState.value.switchAutoSetup.packageName.ifBlank {
+            detectSwitchEmulator()?.packageName.orEmpty()
+        }
+        if (pkg.isBlank()) return
+        awaitingSwitchRestartReturn = true
+        val opened = StandaloneEmulatorLauncher.openEmulatorAppInfo(app, pkg)
+        if (!opened) {
+            awaitingSwitchRestartReturn = false
+            _messages.tryEmit("Cierra Eden desde apps recientes y vuelve a tocar ▶ Jugar.")
+        }
+    }
+
+    fun finishSwitchSetupAndLaunchNow() {
+        awaitingSwitchRestartReturn = false
+        val pendingPlan = pendingSwitchLaunchPlan
+        pendingSwitchLaunchPlan = null
+        _uiState.update { it.copy(switchAutoSetup = SwitchAutoSetupUiState()) }
+        if (pendingPlan != null) {
+            viewModelScope.launch { launchStandalonePlanDirect(pendingPlan) }
         }
     }
 

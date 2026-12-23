@@ -69,6 +69,17 @@ object StandaloneEmulatorLauncher {
         }.getOrDefault(false)
     }
 
+    fun openEmulatorAppInfo(context: Context, packageName: String): Boolean {
+        val intent = Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = Uri.fromParts("package", packageName, null)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return runCatching {
+            context.startActivity(intent)
+            true
+        }.getOrDefault(false)
+    }
+
     /**
      * Comprueba rápidamente si el APK del emulador fue alojado en tu Cloudflare R2 (`r2ApkUrl`);
      * si devuelve HTTP 200 lo usa como descarga directa en 1 toque, y si no cae al enlace oficial.

@@ -96,4 +96,47 @@ class SwitchAutoConfiguratorTest {
         assertTrue(iniSecond.contains("Paths\\gamedirs\\size=1"))
         assertFalse(iniSecond.contains("Paths\\gamedirs\\2\\path="))
     }
+
+    @Test
+    fun buildsPositionalSwitchGamepadMappingForOdinXboxAndNativeNintendo() {
+        assertEquals("000000000000028e000000000000045e", EdenGamepadSpec.formatEdenGuid(0x028e, 0x045e))
+
+        val odinPad = EdenGamepadSpec(
+            name = "Odin2 Controller",
+            vendorId = 0x045e,
+            productId = 0x028e,
+            hasHatAxes = true,
+            hasLTriggerAxis = true,
+            hasRTriggerAxis = true,
+            hasRxRyAxes = false,
+            hasZRzAxes = true
+        )
+        val odinEntries = SwitchAutoConfigurator.buildPositionalSwitchControlsEntries(odinPad)
+        // En mandos Xbox/Odin: Switch A (Derecha) = BUTTON_B (97), Switch B (Abajo) = BUTTON_A (96),
+        // Switch X (Arriba) = BUTTON_Y (100), Switch Y (Izquierda) = BUTTON_X (99)
+        assertTrue(odinEntries["player_0_button_a"]!!.contains("button:97,"))
+        assertTrue(odinEntries["player_0_button_b"]!!.contains("button:96,"))
+        assertTrue(odinEntries["player_0_button_x"]!!.contains("button:100,"))
+        assertTrue(odinEntries["player_0_button_y"]!!.contains("button:99,"))
+        assertEquals("false", odinEntries["player_0_button_a\\default"])
+        assertTrue(odinEntries["player_0_lstick"]!!.contains("invert_y:-"))
+        assertTrue(odinEntries["player_0_rstick"]!!.contains("axis_x:11,axis_y:14"))
+
+        val nintendoPad = odinPad.copy(name = "Nintendo Pro Controller", vendorId = 0x057E)
+        val nintendoEntries = SwitchAutoConfigurator.buildPositionalSwitchControlsEntries(nintendoPad)
+        assertTrue(nintendoEntries["player_0_button_a"]!!.contains("button:96,"))
+        assertTrue(nintendoEntries["player_0_button_b"]!!.contains("button:97,"))
+        assertTrue(nintendoEntries["player_0_button_x"]!!.contains("button:99,"))
+        assertTrue(nintendoEntries["player_0_button_y"]!!.contains("button:100,"))
+
+        val fullIni = SwitchAutoConfigurator.patchConfigIni(
+            existingContent = null,
+            driverPath = "/storage/emulated/0/Android/data/dev.eden.eden_emulator/files/gpu_drivers/Turnip_v26.0.0_R8.zip",
+            defaultGameDirUri = "content://com.vickymianbox.app.romstream/tree/switch_roms",
+            positionalGamepad = odinPad
+        )
+        assertTrue(fullIni.contains("[Controls]"))
+        assertTrue(fullIni.contains("player_0_button_a=\"button:97,"))
+        assertTrue(fullIni.contains("player_0_button_b=\"button:96,"))
+    }
 }

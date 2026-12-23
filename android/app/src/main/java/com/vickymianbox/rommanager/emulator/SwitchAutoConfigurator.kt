@@ -6,6 +6,9 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.DocumentsContract
+import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.MotionEvent
 import androidx.documentfile.provider.DocumentFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -17,6 +20,7 @@ import java.io.BufferedInputStream
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 import java.util.zip.ZipFile
 import kotlin.coroutines.coroutineContext
@@ -34,8 +38,28 @@ data class SwitchSetupSummary(
     val turnipDriverInstalled: Boolean,
     val turnipDriverName: String,
     val gameDirConfigured: Boolean,
+    val positionalGamepadName: String,
     val spanishConfigured: Boolean
 )
+
+data class EdenGamepadSpec(
+    val name: String,
+    val vendorId: Int,
+    val productId: Int,
+    val hasHatAxes: Boolean,
+    val hasLTriggerAxis: Boolean,
+    val hasRTriggerAxis: Boolean,
+    val hasRxRyAxes: Boolean,
+    val hasZRzAxes: Boolean
+) {
+    val guid: String
+        get() = formatEdenGuid(productId = productId, vendorId = vendorId)
+
+    companion object {
+        fun formatEdenGuid(productId: Int, vendorId: Int): String =
+            String.format(Locale.US, "%016x%016x", productId, vendorId)
+    }
+}
 
 data class AdrenoDeviceInfo(
     val socManufacturer: String,
@@ -64,8 +88,9 @@ object SwitchAutoConfigurator {
      * carpeta de ROMs o correcciones de `config.ini`), VickymianBox re-aplica la configuración
      * automáticamente al siguiente ▶ Jugar sin pedir volver a autorizar la carpeta.
      */
-    const val CONFIG_SCHEMA_VERSION = 3
+    const val CONFIG_SCHEMA_VERSION = 4
     private const val ROOT_ID = "root"
+    private const val NINTENDO_VENDOR_ID = 0x057E
     private const val BUFFER_SIZE = 128 * 1024
     private const val MIN_FIRMWARE_NCA_COUNT = 50
     const val TURNIP_DRIVER_FILENAME = "Turnip_v26.0.0_R8.zip"
@@ -167,6 +192,132 @@ object SwitchAutoConfigurator {
             return true
         }
         return false
+    }
+
+    fun detectPrimaryPhysicalGamepad(): EdenGamepadSpec? {
+        val controllerButtons = intArrayOf(
+            KeyEvent.KEYCODE_BUTTON_A,
+            KeyEvent.KEYCODE_BUTTON_B,
+            KeyEvent.KEYCODE_BUTTON_X,
+            KeyEvent.KEYCODE_BUTTON_Y,
+            KeyEvent.KEYCODE_BUTTON_L1,
+            KeyEvent.KEYCODE_BUTTON_R1,
+            KeyEvent.KEYCODE_BUTTON_START,
+            KeyEvent.KEYCODE_BUTTON_SELECT
+        )
+        val controllerAxes = intArrayOf(
+            MotionEvent.AXIS_X,
+            MotionEvent.AXIS_Y,
+            MotionEvent.AXIS_Z,
+            MotionEvent.AXIS_RX,
+            MotionEvent.AXIS_RY,
+            MotionEvent.AXIS_RZ,
+            MotionEvent.AXIS_HAT_X,
+            MotionEvent.AXIS_HAT_Y,
+            MotionEvent.AXIS_LTRIGGER,
+            MotionEvent.AXIS_RTRIGGER
+        )
+        for (deviceId in InputDevice.getDeviceIds()) {
+            val device = InputDevice.getDevice(deviceId) ?: continue
+            if (device.isVirtual) continue
+            val sources = device.sources
+            val isController =
+                (sources and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
+                    (sources and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+            if (!isController) continue
+
+            val axes = device.motionRanges.map { it.axis }.toSet()
+            val hasButtons = runCatching { device.hasKeys(*controllerButtons).any { it } }.getOrDefault(false)
+            val hasAxes = axes.any { it in controllerAxes }
+            if (!hasButtons && !hasAxes) continue
+
+            return EdenGamepadSpec(
+                name = device.name.orEmpty().ifBlank { "Gamepad" },
+                vendorId = device.vendorId,
+                productId = device.productId,
+                hasHatAxes = MotionEvent.AXIS_HAT_X in axes && MotionEvent.AXIS_HAT_Y in axes,
+                hasLTriggerAxis = MotionEvent.AXIS_LTRIGGER in axes,
+                hasRTriggerAxis = MotionEvent.AXIS_RTRIGGER in axes,
+                hasRxRyAxes = MotionEvent.AXIS_RX in axes && MotionEvent.AXIS_RY in axes,
+                hasZRzAxes = MotionEvent.AXIS_Z in axes && MotionEvent.AXIS_RZ in axes
+            )
+        }
+        return null
+    }
+
+    /**
+     * Genera las claves `[Controls]` de Eden para `player_0` mapeando los botones faciales por
+     * **posición física original de Nintendo Switch** (Derecha = A, Abajo = B, Arriba = X, Izquierda = Y),
+     * en lugar del mapeo por nombre que Eden aplica por defecto en mandos Xbox/Android/Odin 2.
+     */
+    internal fun buildPositionalSwitchControlsEntries(pad: EdenGamepadSpec): LinkedHashMap<String, String> {
+        val safeDisplay = pad.name.replace(Regex("[,:\"]"), " ").replace(Regex("\\s+"), " ").trim().ifBlank { "Gamepad" }
+        val guid = pad.guid
+
+        fun btnParam(keyCode: Int): String =
+            "\"button:$keyCode,display:$safeDisplay,engine:android,guid:$guid,port:0\""
+
+        fun axisBtnParam(axis: Int, invertMinus: Boolean): String {
+            val inv = if (invertMinus) "-" else "+"
+            return "\"axis:$axis,display:$safeDisplay,engine:android,guid:$guid,invert:$inv,port:0,threshold:0.5\""
+        }
+
+        fun stickParam(axisX: Int, axisY: Int): String =
+            "\"axis_x:$axisX,axis_y:$axisY,display:$safeDisplay,engine:android,guid:$guid,invert_x:+,invert_y:-,offset_x:0,offset_y:0,port:0\""
+
+        val isNativeNintendo = pad.vendorId == NINTENDO_VENDOR_ID
+        val codeA = if (isNativeNintendo) KeyEvent.KEYCODE_BUTTON_A else KeyEvent.KEYCODE_BUTTON_B
+        val codeB = if (isNativeNintendo) KeyEvent.KEYCODE_BUTTON_B else KeyEvent.KEYCODE_BUTTON_A
+        val codeX = if (isNativeNintendo) KeyEvent.KEYCODE_BUTTON_X else KeyEvent.KEYCODE_BUTTON_Y
+        val codeY = if (isNativeNintendo) KeyEvent.KEYCODE_BUTTON_Y else KeyEvent.KEYCODE_BUTTON_X
+
+        val out = linkedMapOf<String, String>()
+        fun putSetting(key: String, value: String) {
+            out[key] = value
+            out["$key\\default"] = "false"
+        }
+
+        putSetting("player_0_connected", "true")
+        putSetting("player_0_type", "0")
+        putSetting("player_0_button_a", btnParam(codeA))
+        putSetting("player_0_button_b", btnParam(codeB))
+        putSetting("player_0_button_x", btnParam(codeX))
+        putSetting("player_0_button_y", btnParam(codeY))
+        putSetting("player_0_button_lstick", btnParam(KeyEvent.KEYCODE_BUTTON_THUMBL))
+        putSetting("player_0_button_rstick", btnParam(KeyEvent.KEYCODE_BUTTON_THUMBR))
+        putSetting("player_0_button_l", btnParam(KeyEvent.KEYCODE_BUTTON_L1))
+        putSetting("player_0_button_r", btnParam(KeyEvent.KEYCODE_BUTTON_R1))
+        putSetting(
+            "player_0_button_zl",
+            if (pad.hasLTriggerAxis) axisBtnParam(MotionEvent.AXIS_LTRIGGER, false)
+            else btnParam(KeyEvent.KEYCODE_BUTTON_L2)
+        )
+        putSetting(
+            "player_0_button_zr",
+            if (pad.hasRTriggerAxis) axisBtnParam(MotionEvent.AXIS_RTRIGGER, false)
+            else btnParam(KeyEvent.KEYCODE_BUTTON_R2)
+        )
+        putSetting("player_0_button_plus", btnParam(KeyEvent.KEYCODE_BUTTON_START))
+        putSetting("player_0_button_minus", btnParam(KeyEvent.KEYCODE_BUTTON_SELECT))
+
+        if (pad.hasHatAxes) {
+            putSetting("player_0_button_dleft", axisBtnParam(MotionEvent.AXIS_HAT_X, true))
+            putSetting("player_0_button_dup", axisBtnParam(MotionEvent.AXIS_HAT_Y, true))
+            putSetting("player_0_button_dright", axisBtnParam(MotionEvent.AXIS_HAT_X, false))
+            putSetting("player_0_button_ddown", axisBtnParam(MotionEvent.AXIS_HAT_Y, false))
+        } else {
+            putSetting("player_0_button_dleft", btnParam(KeyEvent.KEYCODE_DPAD_LEFT))
+            putSetting("player_0_button_dup", btnParam(KeyEvent.KEYCODE_DPAD_UP))
+            putSetting("player_0_button_dright", btnParam(KeyEvent.KEYCODE_DPAD_RIGHT))
+            putSetting("player_0_button_ddown", btnParam(KeyEvent.KEYCODE_DPAD_DOWN))
+        }
+
+        putSetting("player_0_lstick", stickParam(MotionEvent.AXIS_X, MotionEvent.AXIS_Y))
+        when {
+            pad.hasRxRyAxes -> putSetting("player_0_rstick", stickParam(MotionEvent.AXIS_RX, MotionEvent.AXIS_RY))
+            pad.hasZRzAxes -> putSetting("player_0_rstick", stickParam(MotionEvent.AXIS_Z, MotionEvent.AXIS_RZ))
+        }
+        return out
     }
 
     internal fun buildEmulatorDriverFilePath(installedPackage: String, driverFilename: String = TURNIP_DRIVER_FILENAME): String {
@@ -304,9 +455,13 @@ object SwitchAutoConfigurator {
                                 t.startsWith("region_index") ||
                                 t.startsWith("driver_path") ||
                                 t.startsWith("first_launch") ||
-                                t.startsWith("Paths\\gamedirs")
+                                t.startsWith("Paths\\gamedirs") ||
+                                t.startsWith("player_0_button_a=") ||
+                                t.startsWith("player_0_button_b=") ||
+                                t.startsWith("player_0_button_x=") ||
+                                t.startsWith("player_0_button_y=")
                         }
-                        .take(14)
+                        .take(20)
                 }.orEmpty()
             }.getOrDefault(emptyList())
             if (iniSnippet.isNotEmpty()) {
@@ -315,6 +470,12 @@ object SwitchAutoConfigurator {
             }
         } else {
             sb.appendLine("config/config.ini: NO EXISTE")
+        }
+        val customInis = runCatching {
+            root.findFile("config")?.findFile("custom")?.listFiles()?.mapNotNull { it.name }.orEmpty()
+        }.getOrDefault(emptyList())
+        if (customInis.isNotEmpty()) {
+            sb.appendLine("config/custom/: ${customInis.joinToString(", ")}")
         }
 
         val logDir = root.findFile("log")
@@ -564,51 +725,49 @@ object SwitchAutoConfigurator {
                 }
             }
 
-            // 5. Configurar config/config.ini: Español, driver Turnip, carpeta de ROMs y saltar asistente inicial
+            // 5. Configurar config/config.ini: Español, driver Turnip, mapeo posicional Switch, carpeta de ROMs y saltar asistente
             onProgress(
                 SwitchSetupProgress(
-                    stepTitle = "Configurando Español, driver y carpeta de ROMs en Eden…",
+                    stepTitle = "Configurando driver, botones posicionales y ROMs en Eden…",
                     detail = "config/config.ini",
-                    progressFraction = 0.96f
+                    progressFraction = 0.94f
                 )
             )
             val cleanedGameDir = switchRomsTreeUri?.trim()?.takeIf { it.isNotBlank() }
             if (cleanedGameDir != null) {
                 RomStreamProvider.grantSwitchTreeAccess(context, installedPackage)
             }
+            val detectedGamepad = detectPrimaryPhysicalGamepad()
 
-            val configPatched = runCatching {
-                val configDir = ensureDirectory(root, "config")
-                val existingIniDoc = configDir.findFile("config.ini")
-                val existingText = existingIniDoc?.let { doc ->
+            val configDir = ensureDirectory(root, "config")
+            val existingIniDoc = configDir.findFile("config.ini")
+            val existingText = existingIniDoc?.let { doc ->
+                runCatching {
                     context.contentResolver.openInputStream(doc.uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
-                }
-                val patched = patchConfigIni(
-                    existingContent = existingText,
-                    driverPath = driverPathForIni,
-                    defaultGameDirUri = cleanedGameDir
-                )
-                writeDocumentBytes(
-                    context = context,
-                    parentDir = configDir,
-                    filename = "config.ini",
-                    mimeType = "text/plain",
-                    bytes = patched.toByteArray(Charsets.UTF_8)
-                )
-                if (turnipInstalled) {
-                    clearPerGameDriverOverrides(context, configDir)
-                }
-                true
-            }.getOrDefault(false)
+                }.getOrNull()
+            }
+            val patched = patchConfigIni(
+                existingContent = existingText,
+                driverPath = driverPathForIni,
+                defaultGameDirUri = cleanedGameDir,
+                positionalGamepad = detectedGamepad
+            )
+            writeDocumentBytes(
+                context = context,
+                parentDir = configDir,
+                filename = "config.ini",
+                mimeType = "text/plain",
+                bytes = patched.toByteArray(Charsets.UTF_8)
+            )
+            if (turnipInstalled) {
+                clearPerGameDriverOverrides(configDir)
+            }
 
-            // 6. Reiniciar el proceso en segundo plano de Eden (que Android despertó al abrir su
-            // DocumentProvider) para que al lanzar el juego Eden cargue desde cero el nuevo
-            // config.ini con Turnip seleccionado por defecto, Paths\gamedirs e idioma Español,
-            // en lugar de sobrescribirlo con su configuración vieja en RAM.
+            // 6. Intentar limpiar proceso en caché de Eden + re-otorgar permisos de árbol Switch
             onProgress(
                 SwitchSetupProgress(
-                    stepTitle = "Aplicando configuración en Eden…",
-                    detail = "Recargando perfil y driver GPU…",
+                    stepTitle = "Verificando archivos escritos en Eden…",
+                    detail = "config/config.ini · gpu_drivers/",
                     progressFraction = 0.99f
                 )
             )
@@ -620,12 +779,13 @@ object SwitchAutoConfigurator {
 
             onProgress(
                 SwitchSetupProgress(
-                    stepTitle = "¡Eden configurado y listo para jugar!",
+                    stepTitle = "¡Configuración guardada en Eden!",
                     detail = buildString {
                         append("Claves, Firmware 22.5.0")
                         if (turnipInstalled) append(", $TURNIP_DRIVER_DISPLAY_NAME")
+                        if (detectedGamepad != null) append(", botones posicionales")
                         if (cleanedGameDir != null) append(", carpeta de ROMs")
-                        append(" y Español instalados.")
+                        append(" y Español.")
                     },
                     progressFraction = 1f
                 )
@@ -637,8 +797,9 @@ object SwitchAutoConfigurator {
                 firmwareFilesSkipped = skippedCount,
                 turnipDriverInstalled = turnipInstalled,
                 turnipDriverName = if (turnipInstalled) TURNIP_DRIVER_DISPLAY_NAME else "",
-                gameDirConfigured = configPatched && cleanedGameDir != null,
-                spanishConfigured = configPatched
+                gameDirConfigured = cleanedGameDir != null,
+                positionalGamepadName = detectedGamepad?.name.orEmpty(),
+                spanishConfigured = true
             )
         } finally {
             runCatching { tempFwZip.delete() }
@@ -654,36 +815,17 @@ object SwitchAutoConfigurator {
     }
 
     /**
-     * Si algún juego (p. ej. Cuphead `0100A5C00D162000.ini`) tenía un archivo en `config/custom/`
-     * creado antes de instalar Mesa Turnip, asegura que use el driver global (`use_global=true`)
-     * para que no quede pegado al driver stock de Qualcomm.
+     * Elimina perfiles per-game viejos dentro de `config/custom/` (p. ej. Cuphead creado antes de
+     * instalar Mesa Turnip) para que `EmulationFragment` siempre ejecute `reloadGlobalConfig()` y
+     * herede el driver Mesa Turnip + mapeo posicional globales.
      */
-    private fun clearPerGameDriverOverrides(context: Context, configDir: DocumentFile) {
+    private fun clearPerGameDriverOverrides(configDir: DocumentFile) {
         runCatching {
             val customDir = configDir.findFile("custom") ?: return
             if (!customDir.isDirectory) return
             customDir.listFiles().forEach { iniDoc ->
-                if (!iniDoc.isFile || !iniDoc.name.orEmpty().endsWith(".ini", ignoreCase = true)) return@forEach
-                val original = context.contentResolver.openInputStream(iniDoc.uri)
-                    ?.use { it.readBytes().toString(Charsets.UTF_8) }
-                    ?: return@forEach
-                if (!original.contains("driver_path", ignoreCase = true)) return@forEach
-                val patched = upsertIniSection(
-                    content = original,
-                    sectionHeader = "[GpuDriver]",
-                    updates = linkedMapOf(
-                        "driver_path\\use_global" to "true",
-                        "driver_path\\default" to "true"
-                    )
-                )
-                if (patched != original) {
-                    writeDocumentBytes(
-                        context = context,
-                        parentDir = customDir,
-                        filename = iniDoc.name ?: return@forEach,
-                        mimeType = "text/plain",
-                        bytes = patched.toByteArray(Charsets.UTF_8)
-                    )
+                if (iniDoc.isFile && iniDoc.name.orEmpty().endsWith(".ini", ignoreCase = true)) {
+                    iniDoc.delete()
                 }
             }
         }
@@ -831,7 +973,8 @@ object SwitchAutoConfigurator {
     internal fun patchConfigIni(
         existingContent: String?,
         driverPath: String?,
-        defaultGameDirUri: String?
+        defaultGameDirUri: String?,
+        positionalGamepad: EdenGamepadSpec? = null
     ): String {
         var text = existingContent.orEmpty()
 
@@ -870,6 +1013,14 @@ object SwitchAutoConfigurator {
         val cleanedGameDir = defaultGameDirUri?.trim().orEmpty()
         if (cleanedGameDir.isNotEmpty()) {
             text = upsertEdenGameDirInUiSection(text, cleanedGameDir)
+        }
+
+        if (positionalGamepad != null) {
+            text = upsertIniSection(
+                content = text,
+                sectionHeader = "[Controls]",
+                updates = buildPositionalSwitchControlsEntries(positionalGamepad)
+            )
         }
 
         return text.trimEnd() + "\n"

@@ -397,7 +397,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun isSwitchConfiguredForInstalled(installed: InstalledStandaloneEmulator?): Boolean {
         if (installed == null) return false
-        return prefs.getSwitchAutoConfiguredPackage() == installed.packageName
+        return prefs.getSwitchAutoConfiguredPackage() == installed.packageName &&
+            prefs.getSwitchAutoConfiguredVersion() >= SwitchAutoConfigurator.CONFIG_SCHEMA_VERSION
     }
 
     fun refreshStandaloneEmulators() {
@@ -658,6 +659,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
                 prefs.saveSwitchAutoConfiguredPackage(installed.packageName)
+                prefs.saveSwitchAutoConfiguredVersion(SwitchAutoConfigurator.CONFIG_SCHEMA_VERSION)
                 analytics.track(
                     event = AnalyticsClient.EVENT_FEATURE_USED,
                     consoleId = "switch",
@@ -1239,12 +1241,48 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                 !isSwitchConfiguredForInstalled(installedSwitch)
                             ) {
                                 val savedUri = prefs.getSwitchAutoConfigTreeUri()?.let { runCatching { Uri.parse(it) }.getOrNull() }
-                                val alreadyProvisioned = savedUri != null &&
+                                val hasValidSavedRoot = savedUri != null &&
                                     SwitchAutoConfigurator.isMatchingEmulatorTreeUri(savedUri, installedSwitch.packageName) &&
-                                    SwitchAutoConfigurator.verifyAlreadyProvisioned(app, savedUri)
+                                    SwitchAutoConfigurator.isRootEmulatorTreeUri(savedUri)
+                                val alreadyProvisioned = hasValidSavedRoot &&
+                                    SwitchAutoConfigurator.verifyAlreadyProvisioned(app, savedUri!!)
                                 if (alreadyProvisioned) {
                                     prefs.saveSwitchAutoConfiguredPackage(installedSwitch.packageName)
+                                    prefs.saveSwitchAutoConfiguredVersion(SwitchAutoConfigurator.CONFIG_SCHEMA_VERSION)
                                     _uiState.update { it.copy(switchAutoConfigured = true) }
+                                } else if (hasValidSavedRoot) {
+                                    val canWriteSaved = runCatching {
+                                        val doc = DocumentFile.fromTreeUri(app, savedUri!!)
+                                        doc != null && doc.exists() && doc.canWrite()
+                                    }.getOrDefault(false)
+                                    if (canWriteSaved) {
+                                        // Ya teníamos la carpeta raíz autorizada: actualizar Turnip / config.ini
+                                        // automáticamente en pocos segundos sin volver a pedir autorización al usuario.
+                                        pendingSwitchLaunchPlan = plan
+                                        _uiState.update {
+                                            it.copy(
+                                                launchState = LaunchUiState(),
+                                                switchEmulatorInstalled = installedSwitch
+                                            )
+                                        }
+                                        runSwitchAutoProvisioning(savedUri!!, installedSwitch)
+                                        return@launch
+                                    }
+                                    pendingSwitchLaunchPlan = plan
+                                    _uiState.update {
+                                        it.copy(
+                                            launchState = LaunchUiState(),
+                                            switchEmulatorInstalled = installedSwitch,
+                                            switchAutoSetup = SwitchAutoSetupUiState(
+                                                visible = true,
+                                                running = false,
+                                                emulatorName = installedSwitch.displayName,
+                                                packageName = installedSwitch.packageName,
+                                                hasPendingGameLaunch = true
+                                            )
+                                        )
+                                    }
+                                    return@launch
                                 } else {
                                     pendingSwitchLaunchPlan = plan
                                     _uiState.update {

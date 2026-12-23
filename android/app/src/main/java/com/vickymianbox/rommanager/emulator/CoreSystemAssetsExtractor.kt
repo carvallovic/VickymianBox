@@ -22,7 +22,7 @@ object CoreSystemAssetsExtractor {
         "Citra/nand/00000000000000000000000000000000/title/0004009b/00014002/content/00000000.app.romfs",
         "Citra/nand/00000000000000000000000000000000/title/0004009b/20014002/content/00000000.app.romfs"
     )
-    private val FLYCAST_BIOS_FILES = listOf("dc_boot.bin", "dc_flash.bin", "naomi.zip", "awbios.zip")
+    private val FLYCAST_BIOS_FILES = listOf("dc_boot.bin", "dc_flash.bin", "naomi.zip", "naomi2.zip", "naomigd.zip", "awbios.zip")
     private const val PREFERRED_PS2_BIOS = "ps2-0230a-20080220.bin"
 
     /**
@@ -68,9 +68,20 @@ object CoreSystemAssetsExtractor {
         if (!biosDir.exists() || !biosDir.isDirectory) return 0
         val dcDir = File(biosDir, "dc").apply { mkdirs() }
         var copied = 0
+        val biosRoot = biosDir.parentFile
+        val siblingDirs = listOfNotNull(
+            biosDir,
+            biosRoot?.let { File(it, "naomi") },
+            biosRoot?.let { File(it, "naomi2") },
+            biosRoot?.let { File(it, "naomigd") },
+            biosRoot?.let { File(it, "dreamcast") }
+        ).distinctBy { it.absolutePath }
+
         for (name in FLYCAST_BIOS_FILES) {
-            val src = File(biosDir, name)
-            if (!src.exists() || !src.isFile || src.length() <= 0L) continue
+            val src = siblingDirs
+                .map { File(it, name) }
+                .firstOrNull { it.exists() && it.isFile && it.length() > 0L }
+                ?: continue
             val dst = File(dcDir, name)
             if (!dst.exists() || dst.length() != src.length() || dst.lastModified() < src.lastModified()) {
                 src.copyTo(dst, overwrite = true)

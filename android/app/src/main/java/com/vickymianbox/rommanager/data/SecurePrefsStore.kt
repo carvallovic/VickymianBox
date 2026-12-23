@@ -177,10 +177,16 @@ class SecurePrefsStore(context: Context) {
 
     fun saveSwitchAutoConfiguredPackage(packageName: String?) {
         if (packageName.isNullOrBlank()) {
-            prefs.edit().remove(KEY_SWITCH_AUTO_CONFIG_PKG).apply()
+            prefs.edit().remove(KEY_SWITCH_AUTO_CONFIG_PKG).remove(KEY_SWITCH_AUTO_CONFIG_VER).apply()
         } else {
             prefs.edit().putString(KEY_SWITCH_AUTO_CONFIG_PKG, packageName).apply()
         }
+    }
+
+    fun getSwitchAutoConfiguredVersion(): Int = prefs.getInt(KEY_SWITCH_AUTO_CONFIG_VER, 0)
+
+    fun saveSwitchAutoConfiguredVersion(version: Int) {
+        prefs.edit().putInt(KEY_SWITCH_AUTO_CONFIG_VER, version).apply()
     }
 
     companion object {
@@ -198,5 +204,6 @@ class SecurePrefsStore(context: Context) {
         private const val KEY_CONTROLLER_MAPPING = "controller_mapping_json"
         private const val KEY_SWITCH_AUTO_CONFIG_URI = "switch_auto_config_uri"
         private const val KEY_SWITCH_AUTO_CONFIG_PKG = "switch_auto_config_pkg"
+        private const val KEY_SWITCH_AUTO_CONFIG_VER = "switch_auto_config_ver"
     }
 }

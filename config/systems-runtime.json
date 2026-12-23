@@ -374,7 +374,7 @@
     },
     "naomi": {
       "name": "Sega NAOMI",
-      "aliases": ["naomigd", "naomi2"],
+      "aliases": [],
       "storageFolder": "naomi",
       "extensions": [".zip", ".7z", ".lst", ".chd"],
       "extractArchives": false,
@@ -393,8 +393,60 @@
         {
           "filename": "naomi.zip",
           "required": true,
-          "md5": "",
-          "description": "BIOS Arcade Sega NAOMI"
+          "md5": "21afd0940846093964ab6cdae342af97",
+          "description": "BIOS Arcade Sega NAOMI (Flycast)"
+        }
+      ]
+    },
+    "naomi2": {
+      "name": "Sega NAOMI 2",
+      "aliases": [],
+      "storageFolder": "naomi2",
+      "extensions": [".zip", ".7z", ".lst", ".chd"],
+      "extractArchives": false,
+      "archiveExtensions": [".zip", ".7z"],
+      "android": {
+        "engine": "libretro",
+        "core": "flycast",
+        "coreLibrary": "libflycast_libretro_android.so",
+        "packagedInApk": true
+      },
+      "windows": {
+        "engine": "libretro",
+        "core": "flycast"
+      },
+      "bios": [
+        {
+          "filename": "naomi2.zip",
+          "required": true,
+          "md5": "843c0d51237dc945f57237c4b9872b1d",
+          "description": "BIOS Arcade Sega NAOMI 2 (Flycast)"
+        }
+      ]
+    },
+    "naomigd": {
+      "name": "Sega NAOMI GD-ROM",
+      "aliases": [],
+      "storageFolder": "naomigd",
+      "extensions": [".zip", ".7z", ".lst", ".chd"],
+      "extractArchives": false,
+      "archiveExtensions": [".zip", ".7z"],
+      "android": {
+        "engine": "libretro",
+        "core": "flycast",
+        "coreLibrary": "libflycast_libretro_android.so",
+        "packagedInApk": true
+      },
+      "windows": {
+        "engine": "libretro",
+        "core": "flycast"
+      },
+      "bios": [
+        {
+          "filename": "naomigd.zip",
+          "required": true,
+          "md5": "a3c74748f4b1d08f2247b16099db372d",
+          "description": "BIOS Arcade Sega NAOMI GD-ROM (Flycast)"
         }
       ]
     },

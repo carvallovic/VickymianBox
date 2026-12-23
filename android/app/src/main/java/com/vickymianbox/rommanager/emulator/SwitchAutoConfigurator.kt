@@ -1,5 +1,6 @@
 package com.vickymianbox.rommanager.emulator
 
+import android.app.ActivityManager
 import android.content.Context
 import android.net.Uri
 import android.os.Build
@@ -7,6 +8,7 @@ import android.os.Environment
 import android.provider.DocumentsContract
 import androidx.documentfile.provider.DocumentFile
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -57,6 +59,12 @@ data class AdrenoDeviceInfo(
  *    `[GpuDriver] driver_path=...` y carpeta de ROMs por defecto `[UI] Paths\gamedirs\...`
  */
 object SwitchAutoConfigurator {
+    /**
+     * Versión del esquema de auto-configuración de Switch. Al subirla (p. ej. al añadir Turnip,
+     * carpeta de ROMs o correcciones de `config.ini`), VickymianBox re-aplica la configuración
+     * automáticamente al siguiente ▶ Jugar sin pedir volver a autorizar la carpeta.
+     */
+    const val CONFIG_SCHEMA_VERSION = 3
     private const val ROOT_ID = "root"
     private const val BUFFER_SIZE = 128 * 1024
     private const val MIN_FIRMWARE_NCA_COUNT = 50
@@ -191,6 +199,13 @@ object SwitchAutoConfigurator {
             if (detectDeviceGpuInfo().supportsTurnipAdreno6xx7xx) {
                 val turnipDoc = root.findFile("gpu_drivers")?.findFile(TURNIP_DRIVER_FILENAME)
                 if (turnipDoc == null || !turnipDoc.isFile || turnipDoc.length() < 100_000L) {
+                    return@withContext false
+                }
+                val configIni = root.findFile("config")?.findFile("config.ini") ?: return@withContext false
+                val iniText = context.contentResolver.openInputStream(configIni.uri)
+                    ?.use { it.readBytes().toString(Charsets.UTF_8) }
+                    .orEmpty()
+                if (!iniText.contains(TURNIP_DRIVER_FILENAME, ignoreCase = true)) {
                     return@withContext false
                 }
             }
@@ -580,8 +595,28 @@ object SwitchAutoConfigurator {
                     mimeType = "text/plain",
                     bytes = patched.toByteArray(Charsets.UTF_8)
                 )
+                if (turnipInstalled) {
+                    clearPerGameDriverOverrides(context, configDir)
+                }
                 true
             }.getOrDefault(false)
+
+            // 6. Reiniciar el proceso en segundo plano de Eden (que Android despertó al abrir su
+            // DocumentProvider) para que al lanzar el juego Eden cargue desde cero el nuevo
+            // config.ini con Turnip seleccionado por defecto, Paths\gamedirs e idioma Español,
+            // en lugar de sobrescribirlo con su configuración vieja en RAM.
+            onProgress(
+                SwitchSetupProgress(
+                    stepTitle = "Aplicando configuración en Eden…",
+                    detail = "Recargando perfil y driver GPU…",
+                    progressFraction = 0.99f
+                )
+            )
+            restartEmulatorBackgroundProcess(context, installedPackage)
+            delay(450L)
+            if (cleanedGameDir != null) {
+                RomStreamProvider.grantSwitchTreeAccess(context, installedPackage)
+            }
 
             onProgress(
                 SwitchSetupProgress(
@@ -607,6 +642,50 @@ object SwitchAutoConfigurator {
             )
         } finally {
             runCatching { tempFwZip.delete() }
+        }
+    }
+
+    private fun restartEmulatorBackgroundProcess(context: Context, packageName: String) {
+        if (packageName.isBlank()) return
+        runCatching {
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            am?.killBackgroundProcesses(packageName)
+        }
+    }
+
+    /**
+     * Si algún juego (p. ej. Cuphead `0100A5C00D162000.ini`) tenía un archivo en `config/custom/`
+     * creado antes de instalar Mesa Turnip, asegura que use el driver global (`use_global=true`)
+     * para que no quede pegado al driver stock de Qualcomm.
+     */
+    private fun clearPerGameDriverOverrides(context: Context, configDir: DocumentFile) {
+        runCatching {
+            val customDir = configDir.findFile("custom") ?: return
+            if (!customDir.isDirectory) return
+            customDir.listFiles().forEach { iniDoc ->
+                if (!iniDoc.isFile || !iniDoc.name.orEmpty().endsWith(".ini", ignoreCase = true)) return@forEach
+                val original = context.contentResolver.openInputStream(iniDoc.uri)
+                    ?.use { it.readBytes().toString(Charsets.UTF_8) }
+                    ?: return@forEach
+                if (!original.contains("driver_path", ignoreCase = true)) return@forEach
+                val patched = upsertIniSection(
+                    content = original,
+                    sectionHeader = "[GpuDriver]",
+                    updates = linkedMapOf(
+                        "driver_path\\use_global" to "true",
+                        "driver_path\\default" to "true"
+                    )
+                )
+                if (patched != original) {
+                    writeDocumentBytes(
+                        context = context,
+                        parentDir = customDir,
+                        filename = iniDoc.name ?: return@forEach,
+                        mimeType = "text/plain",
+                        bytes = patched.toByteArray(Charsets.UTF_8)
+                    )
+                }
+            }
         }
     }
 

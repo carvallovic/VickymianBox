@@ -54,6 +54,9 @@ class SystemRuntimeRegistryTest {
             "genesis" to "genesis_plus_gx",
             "megacd" to "genesis_plus_gx",
             "dreamcast" to "flycast",
+            "naomi" to "flycast",
+            "naomi2" to "flycast",
+            "naomigd" to "flycast",
             "psx" to "pcsx_rearmed",
             "ps1" to "pcsx_rearmed",
             "ps2" to "pcsx2",
@@ -110,6 +113,10 @@ class SystemRuntimeRegistryTest {
         val neogeo = registry.resolve("neogeo")!!
         assertFalse("Neo Geo debe conservar el .zip sin extraer", neogeo.shouldExtractArchive("kof98.zip"))
         assertTrue(neogeo.spec.bios.any { it.filename == "neogeo.zip" && it.required })
+
+        assertTrue(registry.resolve("naomi")!!.spec.bios.any { it.filename == "naomi.zip" && it.required })
+        assertTrue(registry.resolve("naomi2")!!.spec.bios.any { it.filename == "naomi2.zip" && it.required })
+        assertTrue(registry.resolve("naomigd")!!.spec.bios.any { it.filename == "naomigd.zip" && it.required })
     }
 
     @Test

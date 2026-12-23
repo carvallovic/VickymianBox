@@ -73,6 +73,7 @@ import com.vickymianbox.rommanager.emulator.BiosRequirement
 import com.vickymianbox.rommanager.emulator.ConsoleBiosSummary
 import com.vickymianbox.rommanager.emulator.ControllerMappingHelper
 import com.vickymianbox.rommanager.emulator.RomLaunchPlan
+import com.vickymianbox.rommanager.emulator.openPs2ApkDownload
 import com.vickymianbox.rommanager.ui.theme.BgCard
 import com.vickymianbox.rommanager.ui.theme.BgCardElevated
 import com.vickymianbox.rommanager.ui.theme.BgDeep
@@ -375,7 +376,9 @@ fun VickymianBoxApp(
                             onOpenWiiUDiagnostic = viewModel::openWiiUDiagnostic,
                             onSetPs2Emulator = viewModel::setPs2Emulator,
                             onOpenPs2ExternalEmulator = viewModel::openInstalledPs2ExternalEmulator,
-                            onInstallPs2ExternalEmulator = { viewModel.openPs2ExternalEmulatorDownload(onDownloadPs2Apk) },
+                            onInstallPs2ExternalEmulator = {
+                                viewModel.openPs2ExternalEmulatorDownload(onOpenExternalUrl, onDownloadPs2Apk)
+                            },
                             onOpenControllerRemap = viewModel::openControllerRemap,
                             onResetAllControllerMappings = viewModel::resetAllControllerMappings,
                             onToggleShowExternalEmulators = viewModel::setShowExternalEmulators,
@@ -683,7 +686,7 @@ private fun LaunchPreparationDialog(
                             }
                         } else if (missing.consoleId == "ps2") {
                             Text(
-                                text = if (missing.appName == "ARMSX2") "Descarga ARMSX2 e instálalo desde la notificación. Ábrelo y completa su asistente: importa tu BIOS desde «BIOS PS2 - VickymianBox» y elige una carpeta de juegos. Luego vuelve y pulsa ▶ Jugar. Comprueba el mando en ARMSX2." else "Descarga NetherSX2 e instálalo desde la notificación. Completa su asistente con tu BIOS y configura el mando en Ajustes de mandos → Puerto 1. Luego vuelve y pulsa ▶ Jugar.",
+                                text = if ("com.armsx2" in missing.candidatePackages) "Descarga ARMSX2 en el navegador e instala el APK. Ábrelo y completa su asistente: importa tu BIOS desde «BIOS PS2 - VickymianBox» y elige una carpeta de juegos. Luego vuelve y pulsa ▶ Jugar. Comprueba el mando en ARMSX2." else "Descarga NetherSX2 e instálalo desde la notificación. Completa su asistente con tu BIOS y configura el mando en Ajustes de mandos → Puerto 1. Luego vuelve y pulsa ▶ Jugar.",
                                 color = TextPrimary,
                                 fontSize = 13.sp
                             )
@@ -815,7 +818,10 @@ private fun LaunchPreparationDialog(
                             onClick = {
                                 onDismiss()
                                 if (missing.consoleId == "ps2") {
-                                    onDownloadPs2Apk(missing.installUrl, missing.appName)
+                                    openPs2ApkDownload(
+                                        missing.installUrl, missing.appName, missing.candidatePackages,
+                                        onOpenInstallUrl, onDownloadPs2Apk
+                                    )
                                 } else {
                                     onOpenInstallUrl(missing.installUrl)
                                 }
@@ -848,7 +854,9 @@ private fun LaunchPreparationDialog(
             if (!launch.loading) {
                 val plan = launch.plan
                 Row {
-                    if (plan != null && plan.runtime?.engineType == AndroidEngineType.LIBRETRO && plan.missingRequiredBios.isNotEmpty()) {
+                    if (plan != null && plan.runtime?.engineType == AndroidEngineType.LIBRETRO &&
+                        plan.runtime.spec.android.core != "armsx2" && plan.missingRequiredBios.isNotEmpty()
+                    ) {
                         TextButton(onClick = onForcePlayLibretro) {
                             Text("Jugar igualmente", color = NeonEmerald)
                         }

@@ -3,6 +3,21 @@ package com.vickymianbox.rommanager.emulator
 import kotlinx.serialization.Serializable
 
 const val ARMSX2_SOURCE_URL = "https://github.com/ARMSX2/ARMSX2/tree/3.0.5"
+const val ARMSX2_LIBRETRO_SOURCE_URL = "https://github.com/ARMSX2/ARMSX2/tree/6a76ea30835cffca5dfb48db3e3da322c29988e5"
+
+internal fun openPs2ApkDownload(
+    url: String,
+    appName: String,
+    packageNames: List<String>,
+    openInBrowser: (String) -> Unit,
+    enqueueDownload: (String, String) -> Unit
+) {
+    if ("com.armsx2" in packageNames) {
+        openInBrowser(url)
+    } else {
+        enqueueDownload(url, appName)
+    }
+}
 
 @Serializable
 data class StorageDirConfig(
@@ -76,12 +91,14 @@ enum class AndroidEngineType {
 enum class Ps2Emulator(val label: String) {
     LRPS2("LRPS2 integrado"),
     NETHERSX2("NetherSX2"),
-    ARMSX2("ARMSX2");
+    ARMSX2("ARMSX2 externo"),
+    ARMSX2_LIBRETRO("ARMSX2 Libretro (experimental)");
 
     fun resolve(runtime: ResolvedSystemRuntime): ResolvedSystemRuntime? = when (this) {
         LRPS2 -> runtime
         NETHERSX2 -> runtime.withAndroidAlternative()
         ARMSX2 -> runtime.withAndroidAlternative("armsx2")
+        ARMSX2_LIBRETRO -> runtime.withAndroidAlternative("armsx2_libretro")
     }
 
     companion object {
@@ -107,7 +124,7 @@ data class ResolvedSystemRuntime(
 
     fun withAndroidAlternative(id: String): ResolvedSystemRuntime? {
         val alternative = spec.androidAlternatives[id] ?: return null
-        return copy(spec = spec.copy(android = alternative)).takeIf { it.isExternalOnAndroid }
+        return copy(spec = spec.copy(android = alternative)).takeIf { it.isSupportedOnAndroid }
     }
 
     val name: String

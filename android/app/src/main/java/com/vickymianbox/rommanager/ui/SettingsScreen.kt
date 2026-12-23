@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.sp
 import com.vickymianbox.rommanager.BuildConfig
 import com.vickymianbox.rommanager.data.ScreenScraperCredentials
 import com.vickymianbox.rommanager.emulator.ARMSX2_SOURCE_URL
+import com.vickymianbox.rommanager.emulator.ARMSX2_LIBRETRO_SOURCE_URL
 import com.vickymianbox.rommanager.emulator.Ps2Emulator
 import com.vickymianbox.rommanager.ui.theme.BgCard
 import com.vickymianbox.rommanager.ui.theme.BgDeep
@@ -278,17 +279,22 @@ fun SettingsScreen(
                 Ps2Emulator.LRPS2 -> "LRPS2 funciona dentro de VickymianBox. También puedes elegir un emulador externo."
                 Ps2Emulator.NETHERSX2 -> "Instala y abre NetherSX2; completa su asistente con tu BIOS y configura el mando en Ajustes de mandos → Puerto 1."
                 Ps2Emulator.ARMSX2 -> "Instala y abre ARMSX2. En su asistente importa tu BIOS desde «BIOS PS2 - VickymianBox», autoriza la carpeta y elige una carpeta de juegos. Si no aparece ninguna BIOS, impórtala primero en el Gestor de BIOS. Comprueba el mando en ARMSX2; sus partidas y controles son independientes de LRPS2."
+                Ps2Emulator.ARMSX2_LIBRETRO -> "Versión experimental integrada. Usa la BIOS PS2 del Gestor de BIOS y OpenGL; requiere Android 9 o superior. Sus partidas son independientes de los demás emuladores."
             },
             primaryLabel = "Elegir emulador",
             onPrimary = { showPs2EmulatorDialog = true },
             secondaryLabel = when {
-                state.ps2Emulator == Ps2Emulator.LRPS2 -> null
+                state.ps2Emulator == Ps2Emulator.LRPS2 || state.ps2Emulator == Ps2Emulator.ARMSX2_LIBRETRO -> null
                 state.ps2ExternalEmulatorInstalled != null -> "Abrir ${state.ps2Emulator.label}"
                 else -> "Descargar ${state.ps2Emulator.label}"
             },
             onSecondary = if (state.ps2ExternalEmulatorInstalled != null) onOpenPs2ExternalEmulator else onInstallPs2ExternalEmulator,
-            tertiaryLabel = if (state.ps2Emulator == Ps2Emulator.ARMSX2) "Fuente y licencia ARMSX2" else null,
-            onTertiary = if (state.ps2Emulator == Ps2Emulator.ARMSX2) { { onOpenExternalUrl(ARMSX2_SOURCE_URL) } } else null
+            tertiaryLabel = if (state.ps2Emulator == Ps2Emulator.ARMSX2 || state.ps2Emulator == Ps2Emulator.ARMSX2_LIBRETRO) "Fuente y licencia ARMSX2" else null,
+            onTertiary = when (state.ps2Emulator) {
+                Ps2Emulator.ARMSX2 -> { { onOpenExternalUrl(ARMSX2_SOURCE_URL) } }
+                Ps2Emulator.ARMSX2_LIBRETRO -> { { onOpenExternalUrl(ARMSX2_LIBRETRO_SOURCE_URL) } }
+                else -> null
+            }
         )
 
         val totalBios = state.biosSummaries.sumOf { it.items.size }

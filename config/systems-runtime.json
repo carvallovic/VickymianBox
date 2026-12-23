@@ -745,6 +745,12 @@
         "r2ApkUrl": "https://pub-e9749ef4f3cc4f61b25e73a026b3d9b5.r2.dev/emulators/NetherSX2-v2.1-4248.apk"
       },
       "androidAlternatives": {
+        "armsx2_libretro": {
+          "engine": "libretro",
+          "core": "armsx2",
+          "coreLibrary": "libarmsx2_libretro_android.so",
+          "packagedInApk": true
+        },
         "armsx2": {
           "engine": "standalone_intent",
           "appName": "ARMSX2",

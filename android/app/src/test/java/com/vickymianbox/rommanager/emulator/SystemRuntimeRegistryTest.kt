@@ -153,6 +153,32 @@ class SystemRuntimeRegistryTest {
         assertTrue(armsx2.spec.android.r2ApkUrl.endsWith("/emulators/ARMSX2-3.0.5-legacy-armv8.0-sdk26.apk"))
         assertEquals(ps2.spec.bios, armsx2.spec.bios)
         assertEquals(ps2.spec.extensions, armsx2.spec.extensions)
+
+        val integrated = Ps2Emulator.ARMSX2_LIBRETRO.resolve(ps2)!!
+        assertEquals(Ps2Emulator.ARMSX2_LIBRETRO, Ps2Emulator.fromPreference("ARMSX2_LIBRETRO", false))
+        assertTrue(integrated.isIntegratedOnAndroid)
+        assertEquals("libarmsx2_libretro_android.so", integrated.spec.android.coreLibrary)
+        assertEquals(ps2.spec.bios, integrated.spec.bios)
+        assertEquals(ps2.spec.extensions, integrated.spec.extensions)
+    }
+
+    @Test
+    fun ps2ApkDownloadOpensArmsx2InBrowserAndKeepsNethersx2DownloadManager() {
+        val ps2 = loadRealRegistry().resolve("ps2")!!
+        val opened = mutableListOf<String>()
+        val enqueued = mutableListOf<Pair<String, String>>()
+        val browser: (String) -> Unit = { opened.add(it) }
+        val download: (String, String) -> Unit = { url, name -> enqueued.add(url to name) }
+
+        val armsx2 = Ps2Emulator.ARMSX2.resolve(ps2)!!.spec.android
+        openPs2ApkDownload(armsx2.r2ApkUrl, armsx2.appName, armsx2.packageNames, browser, download)
+        assertEquals(listOf(armsx2.r2ApkUrl), opened)
+        assertTrue(enqueued.isEmpty())
+
+        val nethersx2 = Ps2Emulator.NETHERSX2.resolve(ps2)!!.spec.android
+        openPs2ApkDownload(nethersx2.r2ApkUrl, nethersx2.appName, nethersx2.packageNames, browser, download)
+        assertEquals(listOf(armsx2.r2ApkUrl), opened)
+        assertEquals(listOf(nethersx2.r2ApkUrl to nethersx2.appName), enqueued)
     }
 
     @Test(expected = IllegalStateException::class)

@@ -272,9 +272,10 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
 
         layoutProfile = GamepadLayoutFactory.forConsole(consoleId)
         analogAsDpadEnabled = !layoutProfile.showAnalogStick
+        val saveSubdir = if (coreLibrary.contains("armsx2", ignoreCase = true)) "armsx2-libretro" else ""
         saveManager = SaveStateManager(
-            savesDir = File(savesDirPath),
-            statesDir = File(statesDirPath),
+            savesDir = File(savesDirPath, saveSubdir),
+            statesDir = File(statesDirPath, saveSubdir),
             logsDir = logsDirFile,
             romFilename = File(romPath).name.ifBlank { gameTitle }
         )
@@ -343,7 +344,12 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                 logSession("Loaded SRAM (${existingSrm.size} bytes) from ${saveManager.srmFile().absolutePath}")
             }
 
-            val resolvedSystemDir = File(biosDirPath).apply { mkdirs() }
+            val biosDir = File(biosDirPath).apply { mkdirs() }
+            val resolvedSystemDir = if (coreLibrary.contains("armsx2", ignoreCase = true)) {
+                CoreSystemAssetsExtractor.armsx2SystemDir(biosDir)
+            } else {
+                biosDir
+            }
             var preferredBiosFilename = ""
             if (coreLibrary.contains("play", ignoreCase = true)) {
                 // Play! lee getenv("EXTERNAL_STORAGE") en retro_init() para crear "Play Data Files".
@@ -446,6 +452,7 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                                     logSession("WARN: Flycast setControllerType failed: ${err.message}")
                                 }
                             } else if (coreLibrary.contains("dolphin", ignoreCase = true) ||
+                                coreLibrary.contains("armsx2", ignoreCase = true) ||
                                 coreLibrary.contains("pcsx2", ignoreCase = true)
                             ) {
                                 val targetDeviceId = if (consoleId.equals("wii", ignoreCase = true)) {
@@ -1328,13 +1335,20 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                     } else {
                         "Citra no pudo abrir este ROM de 3DS. Si es un archivo .cia cifrado o dañado, prueba otra versión (.3ds/.7z) desde el catálogo."
                     }
-                } else if (coreLibrary.contains("pcsx2", ignoreCase = true)) {
-                    val biosDir = File(biosDirPath, "pcsx2/bios")
+                } else if (coreLibrary.contains("pcsx2", ignoreCase = true) ||
+                    coreLibrary.contains("armsx2", ignoreCase = true)
+                ) {
+                    val systemDir = if (coreLibrary.contains("armsx2", ignoreCase = true)) {
+                        CoreSystemAssetsExtractor.armsx2SystemDir(File(biosDirPath))
+                    } else {
+                        File(biosDirPath)
+                    }
+                    val biosDir = File(systemDir, "pcsx2/bios")
                     val hasPs2Bios = biosDir.listFiles().orEmpty().any { it.isFile && it.name.endsWith(".bin", ignoreCase = true) }
                     if (!hasPs2Bios) {
                         "Falta la BIOS de PlayStation 2 en pcsx2/bios/. Descárgala desde Ajustes → Gestor de BIOS."
                     } else {
-                        "LRPS2 (PS2) no pudo abrir este disco. Verifica que el archivo sea .iso o .chd válido."
+                        "${formatCoreDisplayName(coreLibrary)} no pudo abrir este disco. Verifica que el archivo sea .iso o .chd válido."
                     }
                 } else {
                     "El core no pudo abrir este ROM. Verifica extensión o BIOS requerida."
@@ -1423,6 +1437,11 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                     Variable("dolphin_ir_mode", "1"),
                     Variable("dolphin_language", "4")
                 )
+                coreLibrary.contains("armsx2", ignoreCase = true) -> arrayOf(
+                    Variable("armsx2_renderer", "OpenGL"),
+                    Variable("armsx2_bios", "auto"),
+                    Variable("armsx2_fast_boot", "enabled")
+                )
                 coreLibrary.contains("pcsx2", ignoreCase = true) -> buildList {
                     add(Variable("pcsx2_renderer", "OpenGL"))
                     if (preferredBiosFilename.isNotBlank()) {
@@ -1469,6 +1488,7 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
         fun usesLargeAudioBuffer(coreLibrary: String): Boolean {
             val core = coreLibrary.lowercase()
             return core.contains("pcsx2") ||
+                core.contains("armsx2") ||
                 core.contains("play_libretro") ||
                 core.contains("dolphin") ||
                 core.contains("flycast") ||
@@ -1485,6 +1505,7 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                 .replace("melonds", "melonDS")
                 .replace("citra", "Citra 3DS")
                 .replace("dolphin", "Dolphin")
+                .replace("armsx2", "ARMSX2 Libretro (PS2)")
                 .replace("pcsx2", "LRPS2 (PS2)")
                 .replace("play", "Play! PS2")
                 .replace("yabasanshiro", "YabaSanshiro")

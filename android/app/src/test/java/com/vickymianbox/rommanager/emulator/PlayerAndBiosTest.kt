@@ -158,12 +158,26 @@ class PlayerAndBiosTest {
                 zos.write("blocked".toByteArray())
                 zos.closeEntry()
             }
+
         }.toByteArray()
 
         val dest = tempFolder.newFolder("dolphin_sys_test")
         CoreSystemAssetsExtractor.extractZipSafely(zipBytes.inputStream(), dest)
         assertTrue(File(dest, "dolphin-emu/Sys/codehandler.bin").exists())
         assertFalse(File(dest.parentFile, "evil.txt").exists())
+    }
+
+    @Test
+    fun armsx2BiosSyncUsesIsolatedSystemDirectory() {
+        val biosDir = tempFolder.newFolder("ps2_bios")
+        val biosName = "ps2-0230a-20080220.bin"
+        File(biosDir, biosName).writeBytes(byteArrayOf(1, 2, 3))
+        val systemDir = CoreSystemAssetsExtractor.armsx2SystemDir(biosDir)
+
+        assertEquals(biosName, CoreSystemAssetsExtractor.syncPcsx2Bios(biosDir, systemDir))
+        assertArrayEquals(byteArrayOf(1, 2, 3), File(systemDir, "pcsx2/bios/$biosName").readBytes())
+        assertTrue(File(systemDir, "pcsx2/memcards").isDirectory)
+        assertFalse(File(biosDir, "pcsx2/bios/$biosName").exists())
     }
 
     @Test

@@ -24,16 +24,22 @@ object CoreSystemAssetsExtractor {
     )
     private val FLYCAST_BIOS_FILES = listOf("dc_boot.bin", "dc_flash.bin", "naomi.zip", "naomi2.zip", "naomigd.zip", "awbios.zip")
     private const val PREFERRED_PS2_BIOS = "ps2-0230a-20080220.bin"
+    private const val ARMSX2_ASSET_NAME = "armsx2-resources-6a76ea3.zip"
+    private const val ARMSX2_RESOURCES_MARKER = "pcsx2/.vmb-resources-6a76ea3"
+
+    fun armsx2SystemDir(biosDir: File): File = File(biosDir, "armsx2-libretro")
 
     /**
-     * LRPS2 (PCSX2 Libretro) busca las BIOS de PlayStation 2 dentro de `<systemDir>/pcsx2/bios/`.
-     * Sincroniza los archivos `.bin`/`.mec`/`.nvm` desde `bios/ps2/` hacia `<biosDir>/pcsx2/bios/`,
-     * crea `<biosDir>/pcsx2/memcards/` y devuelve el nombre de la BIOS principal encontrada.
+     * Sincroniza las BIOS PS2 a `<systemDir>/pcsx2/bios/` para LRPS2 o ARMSX2,
+     * crea el directorio de tarjetas y devuelve el nombre de la BIOS principal encontrada.
      */
-    fun syncPcsx2Bios(biosDir: File): String? {
+    fun syncPcsx2Bios(biosDir: File, systemDir: File = biosDir): String? {
         if (!biosDir.exists() || !biosDir.isDirectory) return null
-        val pcsx2BiosDir = File(biosDir, "pcsx2/bios").apply { mkdirs() }
-        File(biosDir, "pcsx2/memcards").mkdirs()
+        val pcsx2BiosDir = File(systemDir, "pcsx2/bios").apply {
+            check(isDirectory || mkdirs()) { "No se pudo crear el directorio de BIOS de PS2." }
+        }
+        val memcardsDir = File(systemDir, "pcsx2/memcards")
+        check(memcardsDir.isDirectory || memcardsDir.mkdirs()) { "No se pudo crear el directorio de tarjetas de PS2." }
 
         val candidates = biosDir.listFiles().orEmpty()
             .filter { file ->
@@ -58,6 +64,19 @@ object CoreSystemAssetsExtractor {
 
         return syncedBins.firstOrNull { it.name.equals(PREFERRED_PS2_BIOS, ignoreCase = true) }?.name
             ?: syncedBins.firstOrNull()?.name
+    }
+
+    fun ensureArmsx2Resources(context: Context, biosDir: File) {
+        val systemDir = armsx2SystemDir(biosDir)
+        val marker = File(systemDir, ARMSX2_RESOURCES_MARKER)
+        val gameIndex = File(systemDir, "pcsx2/resources/GameIndex.yaml")
+        val font = File(systemDir, "pcsx2/resources/fonts/Roboto-Regular.ttf")
+        if (marker.isFile && gameIndex.isFile && font.isFile) return
+        context.assets.open(ARMSX2_ASSET_NAME).use { extractZipSafely(it, systemDir) }
+        check(gameIndex.isFile && gameIndex.length() > 0L && font.isFile && font.length() > 0L) {
+            "Los recursos de ARMSX2 están incompletos; recompila la aplicación."
+        }
+        marker.writeText("6a76ea3")
     }
 
     /**

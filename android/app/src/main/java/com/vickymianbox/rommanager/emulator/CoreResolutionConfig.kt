@@ -319,6 +319,19 @@ object CoreResolutionRegistry {
         )
     )
 
+    private val ARMSX2_PROFILE = CoreResolutionProfile(
+        coreKey = "armsx2",
+        displayName = "PlayStation 2 (ARMSX2)",
+        requiresRestart = true,
+        defaultPresetId = "1x",
+        presets = listOf(
+            ResolutionPreset("1x", "1x", "Nativa (480p)", listOf("armsx2_upscale" to "1x")),
+            ResolutionPreset("2x", "2x · 720p", "2x (720p)", listOf("armsx2_upscale" to "2x")),
+            ResolutionPreset("3x", "3x · 1080p", "3x (1080p)", listOf("armsx2_upscale" to "3x")),
+            ResolutionPreset("4x", "4x · 2K", "4x (1440p · 2K)", listOf("armsx2_upscale" to "4x"))
+        )
+    )
+
     private val PCSX2_PROFILE = CoreResolutionProfile(
         coreKey = "pcsx2",
         displayName = "PlayStation 2",
@@ -413,6 +426,7 @@ object CoreResolutionRegistry {
             core.contains("flycast") -> FLYCAST_PROFILE
             core.contains("ppsspp") -> PPSSPP_PROFILE
             core.contains("citra") -> CITRA_PROFILE
+            core.contains("armsx2") -> ARMSX2_PROFILE
             core.contains("pcsx2") -> PCSX2_PROFILE
             core.contains("play") -> PLAY_PS2_PROFILE
             core.contains("dolphin") -> DOLPHIN_PROFILE

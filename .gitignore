@@ -20,6 +20,7 @@ android/app/build/
 android/libretrodroid/
 android/app/src/main/assets/catalogs.vmb
 android/app/src/main/assets/dolphin-sys.zip
+android/app/src/main/assets/armsx2-resources-*.zip
 android/app/src/main/assets/consolas/
 android/app/src/main/jniLibs/**/*.so
 android/app/src/main/java/com/vickymianbox/rommanager/data/VaultKeyMaterial.kt

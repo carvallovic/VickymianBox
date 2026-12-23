@@ -40,6 +40,7 @@ import com.vickymianbox.rommanager.emulator.StandaloneEmulatorLauncher
 import com.vickymianbox.rommanager.emulator.StandaloneLaunchResult
 import com.vickymianbox.rommanager.emulator.SwitchAutoConfigurator
 import com.vickymianbox.rommanager.emulator.WiiUAutoConfigurator
+import com.vickymianbox.rommanager.emulator.openPs2ApkDownload
 import com.vickymianbox.rommanager.update.AndroidArtifact
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -442,9 +443,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun detectPs2ExternalEmulator(): InstalledStandaloneEmulator? {
         val emulator = prefs.getPs2Emulator()
-        if (emulator == Ps2Emulator.LRPS2) return null
         val base = runtimeRegistry.resolve("ps2") ?: return null
-        val spec = emulator.resolve(base)?.spec?.android ?: return null
+        val runtime = emulator.resolve(base)?.takeIf { it.isExternalOnAndroid } ?: return null
+        val spec = runtime.spec.android
         return StandaloneEmulatorLauncher.detectInstalledEmulator(app, spec)
     }
 
@@ -461,14 +462,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun openPs2ExternalEmulatorDownload(onOpenUrl: (String, String) -> Unit) {
+    fun openPs2ExternalEmulatorDownload(
+        onOpenInBrowser: (String) -> Unit,
+        onDownloadApk: (String, String) -> Unit
+    ) {
         val emulator = prefs.getPs2Emulator()
         val spec = runtimeRegistry.resolve("ps2")?.let { emulator.resolve(it) }?.spec?.android
         val url = spec?.r2ApkUrl
-        if (emulator == Ps2Emulator.LRPS2 || url.isNullOrBlank() || !url.startsWith("https://")) {
+        if (spec?.engine != "standalone_intent" || url.isNullOrBlank() || !url.startsWith("https://")) {
             _messages.tryEmit("No hay una descarga R2 válida configurada para ${emulator.label}.")
         } else {
-            onOpenUrl(url, spec.appName)
+            openPs2ApkDownload(url, spec.appName, spec.packageNames, onOpenInBrowser, onDownloadApk)
         }
     }
 
@@ -1623,6 +1627,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 } else {
                     baseRuntime
                 }
+                if (selectedRuntime?.spec?.android?.core == "armsx2" &&
+                    android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.P
+                ) {
+                    error("ARMSX2 Libretro requiere Android 9 o superior. Selecciona otro emulador de PS2.")
+                }
                 val plan = localLibrary.prepareRomForLaunch(entry, selectedRuntime) { stage ->
                     _uiState.update { state ->
                         state.copy(launchState = state.launchState.copy(stageLabel = stage.label))
@@ -1668,6 +1677,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
                         if (effectivePlan.missingRequiredBios.isEmpty()) {
                             val coreLib = runtime.spec.android.coreLibrary
+                            if (coreLib.contains("armsx2", ignoreCase = true)) {
+                                _uiState.update { state ->
+                                    state.copy(
+                                        launchState = state.launchState.copy(
+                                            stageLabel = "Preparando recursos de ARMSX2…"
+                                        )
+                                    )
+                                }
+                                withContext(Dispatchers.IO) {
+                                    CoreSystemAssetsExtractor.ensureArmsx2Resources(app, effectivePlan.biosDir)
+                                    check(
+                                        CoreSystemAssetsExtractor.syncPcsx2Bios(
+                                            effectivePlan.biosDir,
+                                            CoreSystemAssetsExtractor.armsx2SystemDir(effectivePlan.biosDir)
+                                        ) != null
+                                    ) { "No se pudo preparar la BIOS de PS2 para ARMSX2." }
+                                }
+                            }
                             if (coreLib.contains("dolphin", ignoreCase = true)) {
                                 _uiState.update { state ->
                                     state.copy(
@@ -1925,6 +1952,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun forceLaunchPreparedLibretroPlan() {
         val plan = _uiState.value.launchState.plan ?: return
+        if (plan.runtime?.spec?.android?.core == "armsx2") {
+            _messages.tryEmit("ARMSX2 necesita una BIOS PS2 válida. Descárgala o impórtala y vuelve a intentarlo.")
+            return
+        }
         _uiState.update { it.copy(launchState = LaunchUiState()) }
         _launchPlayer.tryEmit(plan)
     }

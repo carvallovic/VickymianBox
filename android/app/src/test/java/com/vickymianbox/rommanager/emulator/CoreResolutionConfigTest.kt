@@ -49,6 +49,15 @@ class CoreResolutionConfigTest {
 
     @Test
     fun mergesSelectedResolutionIntoDefaultCoreVariables() {
+        val armsx2Profile = CoreResolutionRegistry.profileForCore("libarmsx2_libretro_android.so")!!
+        val armsx2Vars = PlayerActivity.defaultCoreVariables(
+            coreLibrary = "libarmsx2_libretro_android.so",
+            resolutionPreset = armsx2Profile.resolvePreset("2x")
+        ).associate { it.key to it.value }
+        assertEquals("2x", armsx2Vars["armsx2_upscale"])
+        assertEquals("OpenGL", armsx2Vars["armsx2_renderer"])
+        assertEquals("auto", armsx2Vars["armsx2_bios"])
+
         val ps2Profile = CoreResolutionRegistry.profileForCore("libpcsx2_libretro_android.so")!!
         val ps2Vars = PlayerActivity.defaultCoreVariables(
             coreLibrary = "libpcsx2_libretro_android.so",

@@ -896,10 +896,16 @@
           "description": "Claves de descifrado Nintendo Switch (cargar una vez en Eden / Citron)"
         },
         {
+          "filename": "title.keys",
+          "required": false,
+          "md5": "",
+          "description": "Claves de títulos Nintendo Switch (opcional, junto a prod.keys)"
+        },
+        {
           "filename": "firmware.zip",
           "required": false,
           "md5": "",
-          "description": "Firmware Nintendo Switch en ZIP (instalar una vez en Eden / Citron)"
+          "description": "Firmware Nintendo Switch 22.5.0 en ZIP (instalar una vez en Eden / Citron)"
         }
       ]
     },

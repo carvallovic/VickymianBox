@@ -81,6 +81,7 @@ fun SettingsScreen(
     var showArchiveDialog by remember { mutableStateOf(false) }
     var showScreenScraperDialog by remember { mutableStateOf(false) }
     var showTgdbDialog by remember { mutableStateOf(false) }
+    var showSwitchSetupDialog by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -187,8 +188,8 @@ fun SettingsScreen(
             },
             primaryLabel = if (switchEmu != null) "Abrir ${switchEmu.displayName}" else "Instalar Eden (Switch)",
             onPrimary = if (switchEmu != null) onOpenSwitchEmulator else onInstallSwitchEmulator,
-            secondaryLabel = "Claves / Firmware (BIOS)",
-            onSecondary = onOpenBiosManager
+            secondaryLabel = "Keys y Firmware (R2)",
+            onSecondary = { showSwitchSetupDialog = true }
         )
 
         val totalBios = state.biosSummaries.sumOf { it.items.size }
@@ -385,6 +386,58 @@ fun SettingsScreen(
             onSave = { key ->
                 onSaveTheGamesDbKey(key)
                 showTgdbDialog = false
+            }
+        )
+    }
+
+    if (showSwitchSetupDialog) {
+        AlertDialog(
+            onDismissRequest = { showSwitchSetupDialog = false },
+            containerColor = BgCard,
+            title = {
+                Column {
+                    Text("NINTENDO SWITCH · CLOUDFLARE R2", color = NeonMagenta, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text("Archivos de configuración Switch", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Descarga estos archivos directo a la carpeta Descargas de tu Android para seleccionarlos fácilmente desde Eden:",
+                        color = TextSecondary,
+                        fontSize = 12.sp
+                    )
+                    Button(
+                        onClick = onInstallSwitchEmulator,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = NeonEmerald, contentColor = Color(0xFF052418))
+                    ) {
+                        Text("1. Descargar Eden APK (23,8 MB)", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    }
+                    OutlinedButton(
+                        onClick = { onOpenExternalUrl("https://pub-e9749ef4f3cc4f61b25e73a026b3d9b5.r2.dev/bios/switch/prod.keys") },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("2. Descargar prod.keys", color = NeonCyan, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                    }
+                    OutlinedButton(
+                        onClick = { onOpenExternalUrl("https://pub-e9749ef4f3cc4f61b25e73a026b3d9b5.r2.dev/bios/switch/title.keys") },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("3. Descargar title.keys (opcional)", color = TextPrimary, fontSize = 12.sp)
+                    }
+                    OutlinedButton(
+                        onClick = { onOpenExternalUrl("https://pub-e9749ef4f3cc4f61b25e73a026b3d9b5.r2.dev/bios/switch/firmware.zip") },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("4. Descargar Firmware 22.5.0.zip (325 MB)", color = NeonCyan, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showSwitchSetupDialog = false }) {
+                    Text("Cerrar", color = TextSecondary)
+                }
             }
         )
     }

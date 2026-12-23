@@ -50,7 +50,7 @@ class BiosRepository(
     private val manifestUrl: String = DEFAULT_BIOS_MANIFEST_URL,
     private val httpClient: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
+        .readTimeout(180, TimeUnit.SECONDS)
         .build()
 ) {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
@@ -273,7 +273,7 @@ class BiosRepository(
         const val DEFAULT_BIOS_MANIFEST_URL =
             "https://pub-e9749ef4f3cc4f61b25e73a026b3d9b5.r2.dev/bios/manifest.json"
         private const val CACHE_TTL_MS = 10 * 60 * 1000L
-        private const val MAX_BIOS_BYTES = 64L * 1024L * 1024L
+        private const val MAX_BIOS_BYTES = 1024L * 1024L * 1024L
         private val SHA256_REGEX = Regex("^[a-f0-9]{64}$")
 
         fun findManifestItem(

@@ -262,6 +262,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _launchPlayer = MutableSharedFlow<RomLaunchPlan>(extraBufferCapacity = 2)
     val launchPlayer: SharedFlow<RomLaunchPlan> = _launchPlayer.asSharedFlow()
 
+    private val _launchCemu = MutableSharedFlow<RomLaunchPlan>(extraBufferCapacity = 2)
+    val launchCemu: SharedFlow<RomLaunchPlan> = _launchCemu.asSharedFlow()
+
     private val _pickBiosFile = MutableSharedFlow<Unit>(extraBufferCapacity = 2)
     val pickBiosFile: SharedFlow<Unit> = _pickBiosFile.asSharedFlow()
 
@@ -454,9 +457,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openPs2ExternalEmulatorDownload(onOpenUrl: (String) -> Unit) {
-        val url = runtimeRegistry.resolve("ps2")?.withAndroidAlternative()?.spec?.android?.installUrl
-        if (url.isNullOrBlank()) {
-            _messages.tryEmit("No hay una página de descarga configurada para NetherSX2.")
+        val url = runtimeRegistry.resolve("ps2")?.withAndroidAlternative()?.spec?.android?.r2ApkUrl
+        if (url.isNullOrBlank() || !url.startsWith("https://")) {
+            _messages.tryEmit("No hay una descarga R2 válida configurada para NetherSX2.")
         } else {
             onOpenUrl(url)
         }
@@ -1863,8 +1866,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private suspend fun launchStandalonePlanDirect(plan: RomLaunchPlan) {
+        if (plan.runtime?.canonicalId == "wiiu") {
+            _launchCemu.emit(plan)
+            return
+        }
+        onStandaloneLaunchResult(plan, StandaloneEmulatorLauncher.launch(app, plan))
+    }
+
+    fun onStandaloneLaunchResult(plan: RomLaunchPlan, result: StandaloneLaunchResult) {
         val entry = plan.entry
-        when (val res = StandaloneEmulatorLauncher.launch(app, plan)) {
+        when (val res = result) {
             is StandaloneLaunchResult.Launched -> {
                 _uiState.update { it.copy(launchState = LaunchUiState()) }
                 analytics.track(

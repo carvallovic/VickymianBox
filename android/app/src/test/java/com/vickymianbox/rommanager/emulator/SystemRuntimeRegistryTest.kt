@@ -131,6 +131,7 @@ class SystemRuntimeRegistryTest {
         assertEquals(listOf("xyz.aethersx2.android"), external.spec.android.packageNames)
         assertEquals("xyz.aethersx2.android.EmulationActivity", external.spec.android.activityClass)
         assertTrue(external.spec.android.installUrl.startsWith("https://"))
+        assertTrue(external.spec.android.r2ApkUrl.endsWith("/emulators/NetherSX2-v2.1-4248.apk"))
         assertEquals(ps2.canonicalId, external.canonicalId)
         assertEquals(ps2.spec.extensions, external.spec.extensions)
         assertTrue(external.shouldExtractArchive("juego.zip"))

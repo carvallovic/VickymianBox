@@ -1,5 +1,6 @@
 package com.vickymianbox.rommanager.emulator
 
+import android.app.Activity
 import android.content.ClipData
 import android.content.ComponentName
 import android.content.Context
@@ -128,6 +129,10 @@ object StandaloneEmulatorLauncher {
 
     internal fun isCemuPackage(packageName: String): Boolean {
         return packageName.lowercase().startsWith("info.cemu.")
+    }
+
+    internal fun launchFlags(flags: Int, isCemu: Boolean, hasActivityContext: Boolean): Int {
+        return if (isCemu && hasActivityContext) flags and Intent.FLAG_ACTIVITY_NEW_TASK.inv() else flags
     }
 
     internal fun isYuzuFamilyPackage(packageName: String): Boolean {
@@ -308,7 +313,14 @@ object StandaloneEmulatorLauncher {
         val appName = spec.appName.ifBlank { "Emulador externo" }
         val installedPkg = findInstalledPackage(context, spec)
         if (installedPkg == null) {
-            val (bestUrl, isFromR2) = resolveBestInstallUrl(spec)
+            val (bestUrl, isFromR2) = if (runtime.canonicalId == "ps2") {
+                if (!spec.r2ApkUrl.startsWith("https://")) {
+                    return StandaloneLaunchResult.Failed("No hay una descarga R2 válida configurada para NetherSX2.")
+                }
+                spec.r2ApkUrl to true
+            } else {
+                resolveBestInstallUrl(spec)
+            }
             return StandaloneLaunchResult.NotInstalled(
                 consoleId = runtime.canonicalId,
                 appName = appName,
@@ -340,6 +352,7 @@ object StandaloneEmulatorLauncher {
         var lastError: Throwable? = null
         for (intent in orderedToTry) {
             val ok = runCatching {
+                intent.flags = launchFlags(intent.flags, isCemuPackage(installedPkg), context is Activity)
                 context.startActivity(intent)
                 true
             }.onFailure { lastError = it }.getOrDefault(false)

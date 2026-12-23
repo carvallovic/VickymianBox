@@ -10,6 +10,7 @@ import android.hardware.input.InputManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.DocumentsContract
@@ -27,6 +28,7 @@ import androidx.lifecycle.lifecycleScope
 import com.vickymianbox.rommanager.data.DownloadRecord
 import com.vickymianbox.rommanager.emulator.ControllerMappingHelper
 import com.vickymianbox.rommanager.emulator.RomLaunchPlan
+import com.vickymianbox.rommanager.emulator.StandaloneEmulatorLauncher
 import com.vickymianbox.rommanager.player.PlayerActivity
 import com.vickymianbox.rommanager.player.PlayerCrashDiagnostics
 import com.vickymianbox.rommanager.ui.MainViewModel
@@ -158,6 +160,8 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
                     onPickWiiUEmulatorFolder = { initialUri -> wiiuEmulatorFolderPicker.launch(initialUri) },
                     onOpenDownloadFolder = ::openDownloadFolder,
                     onLaunchLibretroPlayer = ::launchLibretroPlayer,
+                    onLaunchCemu = ::launchCemu,
+                    onDownloadPs2Apk = ::downloadPs2Apk,
                     onOpenExternalUrl = ::openExternalBrowserUrl,
                     onOpenUpdateUrl = ::openUpdateUrlInBrowser
                 )
@@ -278,6 +282,36 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
             })
         }.onFailure { err ->
             Toast.makeText(this, "No se pudo abrir el enlace: ${err.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun launchCemu(plan: RomLaunchPlan) {
+        lifecycleScope.launch {
+            val result = StandaloneEmulatorLauncher.launch(this@MainActivity, plan)
+            viewModel.onStandaloneLaunchResult(plan, result)
+        }
+    }
+
+    private fun downloadPs2Apk(url: String) {
+        val uri = Uri.parse(url)
+        if (uri.scheme != "https" || uri.host.isNullOrBlank()) {
+            Toast.makeText(this, "La dirección de descarga de NetherSX2 no es válida.", Toast.LENGTH_LONG).show()
+            return
+        }
+        runCatching {
+            val request = DownloadManager.Request(uri)
+                .setTitle("NetherSX2")
+                .setDescription("Toca la descarga terminada para instalar")
+                .setMimeType("application/vnd.android.package-archive")
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setDestinationInExternalFilesDir(
+                    this, Environment.DIRECTORY_DOWNLOADS, "NetherSX2-${System.currentTimeMillis()}.apk"
+                )
+            (getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
+        }.onSuccess {
+            Toast.makeText(this, "Descargando NetherSX2. Al finalizar, toca la notificación para instalar.", Toast.LENGTH_LONG).show()
+        }.onFailure { err ->
+            Toast.makeText(this, "No se pudo iniciar la descarga de NetherSX2: ${err.message}", Toast.LENGTH_LONG).show()
         }
     }
 

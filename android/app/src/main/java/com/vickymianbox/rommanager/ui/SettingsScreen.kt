@@ -240,7 +240,7 @@ fun SettingsScreen(
                 else -> NeonMagenta
             },
             description = when {
-                wiiuReady -> "Todo listo: VickymianBox instaló keys.txt, otp.bin, seeprom.bin, shareddata.bin, driver GPU Mesa Turnip (en Adreno/Snapdragon), perfil posicional Wii U GamePad e idioma Español dentro de ${wiiuEmu!!.displayName}. Solo toca ▶ Jugar en Mis juegos."
+                wiiuReady -> "Todo listo: VickymianBox instaló keys.txt, otp.bin, seeprom.bin, shareddata.bin, driver GPU Mesa Turnip (en Adreno/Snapdragon), perfil posicional Wii U GamePad e idioma Español dentro de ${wiiuEmu!!.displayName}. Para el menú, abre Cemu → Ajustes → Entrada → Hotkeys → Toggle menu y mantén pulsado el botón físico durante 1,5 segundos."
                 wiiuEmu != null -> "Toca «Configurar automáticamente» y autoriza 1 sola vez la carpeta raíz de ${wiiuEmu.displayName}: VickymianBox instalará keys.txt, otp.bin, seeprom.bin, shareddata.bin, Mesa Turnip (en Adreno), controles posicionales e idioma Español sin pasos manuales."
                 else -> "Instala Cemu desde tu R2 en 1 toque; al volver, VickymianBox configurará automáticamente keys.txt, otp.bin, seeprom.bin, shareddata.bin, Mesa Turnip, controles posicionales e idioma Español."
             },

@@ -96,6 +96,8 @@ fun VickymianBoxApp(
     onPickWiiUEmulatorFolder: (Uri) -> Unit,
     onOpenDownloadFolder: (DownloadRecord) -> Unit,
     onLaunchLibretroPlayer: (RomLaunchPlan) -> Unit,
+    onLaunchCemu: (RomLaunchPlan) -> Unit,
+    onDownloadPs2Apk: (String) -> Unit,
     onOpenExternalUrl: (String) -> Unit,
     onOpenUpdateUrl: (String) -> Unit
 ) {
@@ -134,6 +136,12 @@ fun VickymianBoxApp(
     LaunchedEffect(Unit) {
         viewModel.launchPlayer.collect { plan ->
             onLaunchLibretroPlayer(plan)
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.launchCemu.collect { plan ->
+            onLaunchCemu(plan)
         }
     }
 
@@ -366,7 +374,7 @@ fun VickymianBoxApp(
                             onOpenWiiUDiagnostic = viewModel::openWiiUDiagnostic,
                             onSetPs2ExternalEmulator = viewModel::setPs2ExternalEmulatorEnabled,
                             onOpenPs2ExternalEmulator = viewModel::openInstalledPs2ExternalEmulator,
-                            onInstallPs2ExternalEmulator = { viewModel.openPs2ExternalEmulatorDownload(onOpenExternalUrl) },
+                            onInstallPs2ExternalEmulator = { viewModel.openPs2ExternalEmulatorDownload(onDownloadPs2Apk) },
                             onOpenControllerRemap = viewModel::openControllerRemap,
                             onResetAllControllerMappings = viewModel::resetAllControllerMappings,
                             onToggleShowExternalEmulators = viewModel::setShowExternalEmulators,
@@ -496,7 +504,8 @@ fun VickymianBoxApp(
             onDismiss = viewModel::dismissLaunchDialog,
             onOpenBiosManager = viewModel::openBiosManager,
             onForcePlayLibretro = viewModel::forceLaunchPreparedLibretroPlan,
-            onOpenInstallUrl = onOpenExternalUrl
+            onOpenInstallUrl = onOpenExternalUrl,
+            onDownloadPs2Apk = onDownloadPs2Apk
         )
     }
 
@@ -574,7 +583,8 @@ private fun LaunchPreparationDialog(
     onDismiss: () -> Unit,
     onOpenBiosManager: () -> Unit,
     onForcePlayLibretro: () -> Unit,
-    onOpenInstallUrl: (String) -> Unit
+    onOpenInstallUrl: (String) -> Unit,
+    onDownloadPs2Apk: (String) -> Unit
 ) {
     AlertDialog(
         onDismissRequest = { if (!launch.loading) onDismiss() },
@@ -672,7 +682,7 @@ private fun LaunchPreparationDialog(
                             }
                         } else if (missing.consoleId == "ps2") {
                             Text(
-                                text = "Instala NetherSX2, ábrelo y completa su asistente con tu BIOS de PS2. En Ajustes de mandos → Puerto 1 usa Mapeo automático y verifica cruz abajo, círculo derecha, cuadrado izquierda y triángulo arriba. Después vuelve y pulsa ▶ Jugar.",
+                                text = "Descarga NetherSX2 y toca la notificación al terminar para instalarlo. Ábrelo y completa su asistente con tu BIOS de PS2. En Ajustes de mandos → Puerto 1 usa Mapeo automático y verifica cruz abajo, círculo derecha, cuadrado izquierda y triángulo arriba. Después vuelve y pulsa ▶ Jugar.",
                                 color = TextPrimary,
                                 fontSize = 13.sp
                             )
@@ -798,7 +808,11 @@ private fun LaunchPreparationDialog(
                         Button(
                             onClick = {
                                 onDismiss()
-                                onOpenInstallUrl(missing.installUrl)
+                                if (missing.consoleId == "ps2") {
+                                    onDownloadPs2Apk(missing.installUrl)
+                                } else {
+                                    onOpenInstallUrl(missing.installUrl)
+                                }
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = NeonAmber, contentColor = Color(0xFF1A1202))
                         ) {

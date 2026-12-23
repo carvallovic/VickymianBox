@@ -741,7 +741,8 @@
         "appName": "NetherSX2",
         "packageNames": ["xyz.aethersx2.android"],
         "activityClass": "xyz.aethersx2.android.EmulationActivity",
-        "installUrl": "https://github.com/Trixarian/NetherSX2-patch/releases"
+        "installUrl": "https://github.com/Trixarian/NetherSX2-patch/releases/download/2.1/NetherSX2-v2.1-4248.apk",
+        "r2ApkUrl": "https://pub-e9749ef4f3cc4f61b25e73a026b3d9b5.r2.dev/emulators/NetherSX2-v2.1-4248.apk"
       },
       "windows": {
         "engine": "standalone_exe",

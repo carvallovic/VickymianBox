@@ -1,11 +1,20 @@
 package com.vickymianbox.rommanager.emulator
 
+import android.content.Intent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class StandaloneEmulatorLauncherTest {
+    @Test
+    fun cemuUsesCallingActivityTaskWithoutDroppingUriPermission() {
+        val flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION
+        assertEquals(Intent.FLAG_GRANT_READ_URI_PERMISSION, StandaloneEmulatorLauncher.launchFlags(flags, true, true))
+        assertEquals(flags, StandaloneEmulatorLauncher.launchFlags(flags, false, true))
+        assertEquals(flags, StandaloneEmulatorLauncher.launchFlags(flags, true, false))
+    }
+
     @Test
     fun identifiesSwitchEmulatorForksAndCandidateActivities() {
         val switchSpec = AndroidRuntimeSpec(

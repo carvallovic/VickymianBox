@@ -74,6 +74,12 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
+        <provider
+            android:name=".emulator.RomStreamProvider"
+            android:authorities="${applicationId}.romstream"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
         <service
             android:name=".download.DownloadForegroundService"
             android:enabled="true"

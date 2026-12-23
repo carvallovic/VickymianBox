@@ -1,5 +1,6 @@
 package com.vickymianbox.rommanager.emulator
 
+import android.content.ClipData
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -150,18 +151,40 @@ object StandaloneEmulatorLauncher {
         context: Context,
         romFile: File,
         originalSourceUri: String,
+        originalFilename: String,
+        sizeBytes: Long,
         extractedFromArchive: Boolean,
         spec: AndroidRuntimeSpec,
         installedPackage: String
     ): List<Intent> {
-        // Si el ROM NO fue extraído y ya es un content:// SAF (ej. Switch .xci/.nsp), entregarlo directo sin copias
-        val shareUri: Uri = if (!extractedFromArchive && originalSourceUri.startsWith("content://")) {
-            Uri.parse(originalSourceUri)
+        // Usar nuestro propio RomStreamProvider (zero-copy, solo lectura) tanto para SAF content://
+        // como para archivos locales/extraídos: Android SIEMPRE permite otorgar FLAG_GRANT_READ_URI_PERMISSION
+        // sobre nuestro propio ContentProvider, evitando el SecurityException de ExternalStorageProvider
+        // que hacía que Eden mostrara «¡No hay ningún juego ejecutable presente!».
+        val effectiveFilename = if (extractedFromArchive) {
+            romFile.name
         } else {
+            originalFilename.ifBlank { romFile.name }
+        }
+        val effectiveSourceUri = if (!extractedFromArchive && originalSourceUri.startsWith("content://")) {
+            originalSourceUri
+        } else {
+            romFile.toURI().toString()
+        }
+
+        val shareUri: Uri = runCatching {
+            RomStreamProvider.registerTarget(
+                context = context,
+                sourceUri = effectiveSourceUri,
+                filename = effectiveFilename,
+                sizeBytes = sizeBytes
+            )
+        }.getOrElse {
             runCatching {
                 FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", romFile)
             }.getOrElse { Uri.fromFile(romFile) }
         }
+
         runCatching {
             context.grantUriPermission(installedPackage, shareUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
@@ -170,14 +193,16 @@ object StandaloneEmulatorLauncher {
         val launchTargetStr = if (shareUri.scheme == "content") shareUri.toString() else romFile.absolutePath
         val activities = candidateActivityClasses(installedPackage, spec)
         val isSwitchYuzuFamily = isYuzuFamilyPackage(installedPackage)
+        val sharedClip = ClipData.newRawUri(effectiveFilename, shareUri)
 
         for (activityClass in activities) {
             if (isSwitchYuzuFamily) {
-                // 1. ACTION_VIEW con data URI directo (sin forzar "*/*" que rompe filtros en Eden/Citron/Yuzu)
+                // 1. ACTION_VIEW con data URI directo + ClipData (asegura propagación de FLAG_GRANT_READ_URI_PERMISSION)
                 intents.add(
                     Intent(Intent.ACTION_VIEW).apply {
                         component = ComponentName(installedPackage, activityClass)
                         data = shareUri
+                        clipData = sharedClip
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
                     }
                 )
@@ -186,6 +211,7 @@ object StandaloneEmulatorLauncher {
                     Intent(ACTION_NFC_TECH_DISCOVERED).apply {
                         component = ComponentName(installedPackage, activityClass)
                         data = shareUri
+                        clipData = sharedClip
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
                     }
                 )
@@ -196,6 +222,7 @@ object StandaloneEmulatorLauncher {
                 Intent(Intent.ACTION_VIEW).apply {
                     component = ComponentName(installedPackage, activityClass)
                     setDataAndType(shareUri, "*/*")
+                    clipData = sharedClip
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
                     if (installedPackage.startsWith("org.dolphinemu.")) {
                         putExtra("AutoStartFile", launchTargetStr)
@@ -211,6 +238,7 @@ object StandaloneEmulatorLauncher {
             Intent(Intent.ACTION_VIEW).apply {
                 `package` = installedPackage
                 data = shareUri
+                clipData = sharedClip
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
             }
         )
@@ -218,6 +246,7 @@ object StandaloneEmulatorLauncher {
             Intent(Intent.ACTION_VIEW).apply {
                 `package` = installedPackage
                 setDataAndType(shareUri, "*/*")
+                clipData = sharedClip
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
             }
         )
@@ -253,6 +282,8 @@ object StandaloneEmulatorLauncher {
             context = context,
             romFile = plan.prepared.romFile,
             originalSourceUri = plan.entry.sourceUri,
+            originalFilename = plan.entry.filename,
+            sizeBytes = plan.prepared.sizeBytes.takeIf { it > 0L } ?: plan.entry.sizeBytes,
             extractedFromArchive = plan.prepared.extractedFromArchive,
             spec = spec,
             installedPackage = installedPkg

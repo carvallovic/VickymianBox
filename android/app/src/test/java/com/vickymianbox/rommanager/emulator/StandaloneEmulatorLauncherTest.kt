@@ -33,4 +33,14 @@ class StandaloneEmulatorLauncherTest {
         val kenjiActivities = StandaloneEmulatorLauncher.candidateActivityClasses("org.kenjinx.android", switchSpec)
         assertEquals("org.kenjinx.android.MainActivity", kenjiActivities.first())
     }
+
+    @Test
+    fun buildsDeterministicRomStreamTokensAndSanitizesFilenames() {
+        val token1 = RomStreamProvider.computeToken("content://com.android.externalstorage.documents/tree/x/doc/Cuphead.xci", "Cuphead.xci")
+        val token2 = RomStreamProvider.computeToken("content://com.android.externalstorage.documents/tree/x/doc/Cuphead.xci", "Cuphead.xci")
+        assertEquals(24, token1.length)
+        assertEquals(token1, token2)
+        assertEquals("Cuphead.xci", RomStreamProvider.sanitizeFilename("switch/Cuphead.xci"))
+        assertEquals("com.vickymianbox.app.romstream", RomStreamProvider.authority("com.vickymianbox.app"))
+    }
 }

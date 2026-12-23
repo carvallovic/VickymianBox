@@ -50,6 +50,15 @@ class CoreResolutionConfigTest {
     }
 
     @Test
+    fun aspectRatioIsUnavailableForDualScreenCores() {
+        assertFalse(CoreResolutionRegistry.supportsAspectRatio("libmelonds_libretro_android.so"))
+        assertFalse(CoreResolutionRegistry.supportsAspectRatio("libcitra_libretro_android.so"))
+        assertNotNull(CoreResolutionRegistry.profileForCore("libcitra_libretro_android.so"))
+        assertTrue(CoreResolutionRegistry.supportsAspectRatio("libarmsx2_libretro_android.so"))
+        assertTrue(CoreResolutionRegistry.supportsAspectRatio("libdolphin_libretro_android.so"))
+    }
+
+    @Test
     fun mergesSelectedResolutionIntoDefaultCoreVariables() {
         val armsx2Profile = CoreResolutionRegistry.profileForCore("libarmsx2_libretro_android.so")!!
         val armsx2Vars = PlayerActivity.defaultCoreVariables(

@@ -1,6 +1,10 @@
 package com.vickymianbox.rommanager.emulator
 
 import com.vickymianbox.rommanager.player.PlayerActivity
+import com.vickymianbox.rommanager.player.CitraScreenLayout
+import com.vickymianbox.rommanager.player.NdsScreenLayout
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -145,6 +149,44 @@ class PlayerAndBiosTest {
             .associate { it.key to it.value }
         assertEquals("1x", playVars["play_res_multi"])
         assertEquals("false", playVars["play_bilinear_filtering"])
+    }
+
+    @Test
+    fun screenLayoutsSurviveSerializationAndAreAppliedAtCoreStartup() {
+        val legacy = Json.decodeFromString<PlayerVideoSettings>(
+            """{"fpsMonitorEnabled":true,"resolutionByConsole":{"3ds":"3x"}}"""
+        )
+        assertEquals(NdsScreenLayout.TOP_BOTTOM, NdsScreenLayout.fromPreference(legacy.ndsScreenLayout))
+        assertEquals(CitraScreenLayout.TOP_BOTTOM, CitraScreenLayout.fromPreference(legacy.citraScreenLayout))
+
+        for (nds in NdsScreenLayout.entries) {
+            for (citra in CitraScreenLayout.entries) {
+                val changed = legacy.copy(ndsScreenLayout = nds.name, citraScreenLayout = citra.name)
+                val restored = Json.decodeFromString<PlayerVideoSettings>(Json.encodeToString(changed))
+                assertEquals(nds, NdsScreenLayout.fromPreference(restored.ndsScreenLayout))
+                assertEquals(citra, CitraScreenLayout.fromPreference(restored.citraScreenLayout))
+                val ndsVars = PlayerActivity.defaultCoreVariables(
+                    "libmelonds_libretro_android.so", videoSettings = restored
+                ).associate { it.key to it.value }
+                val citraVars = PlayerActivity.defaultCoreVariables(
+                    "libcitra_libretro_android.so",
+                    resolutionPreset = CoreResolutionRegistry.profileForCore("citra")!!.resolvePreset(restored.resolutionPresetIdFor("3ds")),
+                    videoSettings = restored
+                ).associate { it.key to it.value }
+                assertEquals(nds.coreValue, ndsVars["melonds_screen_layout"])
+                assertEquals(citra.coreValue, citraVars["citra_layout_option"])
+                assertEquals("3x", citraVars["citra_resolution_factor"])
+                assertTrue(restored.fpsMonitorEnabled)
+            }
+        }
+
+        val unknown = legacy.copy(ndsScreenLayout = "future", citraScreenLayout = "future")
+        val ndsVars = PlayerActivity.defaultCoreVariables("libmelonds_libretro_android.so", videoSettings = unknown)
+            .associate { it.key to it.value }
+        val citraVars = PlayerActivity.defaultCoreVariables("libcitra_libretro_android.so", videoSettings = unknown)
+            .associate { it.key to it.value }
+        assertEquals(NdsScreenLayout.TOP_BOTTOM.coreValue, ndsVars["melonds_screen_layout"])
+        assertEquals(CitraScreenLayout.TOP_BOTTOM.coreValue, citraVars["citra_layout_option"])
     }
 
     @Test

@@ -171,14 +171,24 @@ enum class NdsScreenLayout(val label: String, val coreValue: String) {
     TOP_BOTTOM("Arriba/Abajo", "Top/Bottom"),
     LEFT_RIGHT("Lado a lado", "Left/Right"),
     HYBRID_TOP("Híbrido", "Hybrid Top"),
-    BOTTOM_ONLY("Solo táctil", "Bottom Only")
+    BOTTOM_ONLY("Solo táctil", "Bottom Only");
+
+    companion object {
+        fun fromPreference(value: String): NdsScreenLayout =
+            entries.firstOrNull { it.name == value } ?: TOP_BOTTOM
+    }
 }
 
 enum class CitraScreenLayout(val label: String, val coreValue: String) {
     TOP_BOTTOM("Arriba/Abajo", "Default Top-Bottom Screen"),
     SIDE_BY_SIDE("Lado a lado", "Side by Side"),
     HYBRID("Híbrido", "Large Screen, Small Screen"),
-    SINGLE("Solo 1", "Single Screen Only")
+    SINGLE("Solo 1", "Single Screen Only");
+
+    companion object {
+        fun fromPreference(value: String): CitraScreenLayout =
+            entries.firstOrNull { it.name == value } ?: TOP_BOTTOM
+    }
 }
 
 enum class WiiControllerMode(val label: String, val deviceId: Int) {
@@ -304,6 +314,8 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
             prefsStore()?.getPlayerVideoSettings() ?: PlayerVideoSettings()
         }
         fpsMonitorEnabled = videoSettings.fpsMonitorEnabled
+        ndsScreenLayout = NdsScreenLayout.fromPreference(videoSettings.ndsScreenLayout)
+        citraScreenLayout = CitraScreenLayout.fromPreference(videoSettings.citraScreenLayout)
         resolutionProfile = CoreResolutionRegistry.profileForCore(coreLibrary)
         selectedResolutionPreset = resolutionProfile?.resolvePreset(videoSettings.resolutionPresetIdFor(consoleId))
         selectedAspectRatio = videoSettings.aspectRatioFor(consoleId)
@@ -407,9 +419,9 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                 systemDirectory = resolvedSystemDir.absolutePath
                 savesDirectory = saveManager.savesDir.absolutePath
                 saveRAMState = existingSrm
-                variables = defaultCoreVariables(coreLibrary, preferredBiosFilename, selectedResolutionPreset)
+                variables = defaultCoreVariables(coreLibrary, preferredBiosFilename, selectedResolutionPreset, videoSettings)
                 shader = ShaderConfig.Sharp
-                aspectRatioOverride = if (resolutionProfile != null) selectedAspectRatio.nativeRatio else 0f
+                aspectRatioOverride = if (CoreResolutionRegistry.supportsAspectRatio(coreLibrary)) selectedAspectRatio.nativeRatio else 0f
                 viewportAlignment = ViewportAlignment.CENTER
                 // Cores 3D pesados (PS2, GameCube/Wii, Dreamcast, 3DS) entregan audio en ráfagas: el stream
                 // de baja latencia (~66 ms) se vacía y produce crepitaciones; usar búfer amplio estable.
@@ -545,6 +557,7 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                         resolutionProfile = resolutionProfile,
                         selectedResolutionPreset = selectedResolutionPreset,
                         selectedAspectRatio = selectedAspectRatio,
+                        showAspectRatioOption = CoreResolutionRegistry.supportsAspectRatio(coreLibrary),
                         resolutionRestartPending = resolutionRestartPending,
                         showNdsLayoutOption = coreLibrary.contains("melonds", ignoreCase = true),
                         ndsScreenLayout = ndsScreenLayout,
@@ -1096,6 +1109,7 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
 
     private fun selectNdsScreenLayout(layout: NdsScreenLayout) {
         ndsScreenLayout = layout
+        saveVideoSettings(videoSettings.copy(ndsScreenLayout = layout.name))
         retroView?.updateVariables(
             Variable("melonds_screen_layout", layout.coreValue),
             Variable("melonds_touch_mode", "Touch")
@@ -1105,6 +1119,7 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
 
     private fun selectCitraScreenLayout(layout: CitraScreenLayout) {
         citraScreenLayout = layout
+        saveVideoSettings(videoSettings.copy(citraScreenLayout = layout.name))
         retroView?.updateVariables(
             Variable("citra_layout_option", layout.coreValue),
             Variable("citra_touch_touchscreen", "enabled"),
@@ -1395,7 +1410,8 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
         fun defaultCoreVariables(
             coreLibrary: String,
             preferredBiosFilename: String = "",
-            resolutionPreset: ResolutionPreset? = null
+            resolutionPreset: ResolutionPreset? = null,
+            videoSettings: PlayerVideoSettings = PlayerVideoSettings()
         ): Array<Variable> {
             val base: Array<Variable> = when {
                 coreLibrary.contains("mame2003_plus", ignoreCase = true) -> arrayOf(
@@ -1404,7 +1420,7 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                 )
                 coreLibrary.contains("melonds", ignoreCase = true) -> arrayOf(
                     Variable("melonds_touch_mode", "Touch"),
-                    Variable("melonds_screen_layout", NdsScreenLayout.TOP_BOTTOM.coreValue),
+                    Variable("melonds_screen_layout", NdsScreenLayout.fromPreference(videoSettings.ndsScreenLayout).coreValue),
                     Variable("melonds_threaded_renderer", "enabled"),
                     Variable("melonds_boot_directly", "enabled"),
                     Variable("melonds_use_fw_settings", "disabled"),
@@ -1413,7 +1429,7 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                 coreLibrary.contains("citra", ignoreCase = true) -> arrayOf(
                     Variable("citra_touch_touchscreen", "enabled"),
                     Variable("citra_mouse_touchscreen", "disabled"),
-                    Variable("citra_layout_option", CitraScreenLayout.TOP_BOTTOM.coreValue),
+                    Variable("citra_layout_option", CitraScreenLayout.fromPreference(videoSettings.citraScreenLayout).coreValue),
                     Variable("citra_use_cpu_jit", "enabled"),
                     Variable("citra_use_hw_shaders", "enabled"),
                     Variable("citra_use_libretro_save_path", "LibRetro Default"),
@@ -1595,6 +1611,7 @@ private fun PlayerOverlay(
     resolutionProfile: CoreResolutionProfile?,
     selectedResolutionPreset: ResolutionPreset?,
     selectedAspectRatio: AspectRatioOption,
+    showAspectRatioOption: Boolean,
     resolutionRestartPending: Boolean,
     showNdsLayoutOption: Boolean,
     ndsScreenLayout: NdsScreenLayout,
@@ -1896,6 +1913,7 @@ private fun PlayerOverlay(
                 resolutionProfile = resolutionProfile,
                 selectedResolutionPreset = selectedResolutionPreset,
                 selectedAspectRatio = selectedAspectRatio,
+                showAspectRatioOption = showAspectRatioOption,
                 resolutionRestartPending = resolutionRestartPending,
                 showNdsLayoutOption = showNdsLayoutOption,
                 ndsScreenLayout = ndsScreenLayout,
@@ -2466,6 +2484,7 @@ private fun InGameQuickMenu(
     resolutionProfile: CoreResolutionProfile?,
     selectedResolutionPreset: ResolutionPreset?,
     selectedAspectRatio: AspectRatioOption,
+    showAspectRatioOption: Boolean,
     resolutionRestartPending: Boolean,
     showNdsLayoutOption: Boolean,
     ndsScreenLayout: NdsScreenLayout,
@@ -2811,40 +2830,42 @@ private fun InGameQuickMenu(
                             fontSize = 10.sp
                         )
                     }
-                    Text(
-                        text = "RELACIÓN DE ASPECTO",
-                        color = NeonCyan,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        AspectRatioOption.entries.forEach { option ->
-                            val selected = selectedAspectRatio == option
-                            OutlinedButton(
-                                onClick = { onSelectAspectRatio(option) },
-                                modifier = Modifier.weight(1f),
-                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
-                                border = BorderStroke(1.dp, if (selected) NeonEmerald else BorderSubtle)
-                            ) {
-                                Text(
-                                    text = option.label,
-                                    color = if (selected) NeonEmerald else TextSecondary,
-                                    fontSize = 11.sp,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                    if (showAspectRatioOption) {
+                        Text(
+                            text = "RELACIÓN DE ASPECTO",
+                            color = NeonCyan,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            AspectRatioOption.entries.forEach { option ->
+                                val selected = selectedAspectRatio == option
+                                OutlinedButton(
+                                    onClick = { onSelectAspectRatio(option) },
+                                    modifier = Modifier.weight(1f),
+                                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+                                    border = BorderStroke(1.dp, if (selected) NeonEmerald else BorderSubtle)
+                                ) {
+                                    Text(
+                                        text = option.label,
+                                        color = if (selected) NeonEmerald else TextSecondary,
+                                        fontSize = 11.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         }
+                        Text(
+                            text = "Se aplica en vivo. Las opciones forzadas estiran la imagen; no amplían la vista del juego.",
+                            color = TextSecondary,
+                            fontSize = 10.sp
+                        )
                     }
-                    Text(
-                        text = "Se aplica en vivo. Las opciones forzadas estiran la imagen; no amplían la vista del juego.",
-                        color = TextSecondary,
-                        fontSize = 10.sp
-                    )
                 }
                 if (physicalGamepadConnected) {
                     Text(

@@ -6,7 +6,9 @@ import kotlinx.serialization.Serializable
 data class PlayerVideoSettings(
     val fpsMonitorEnabled: Boolean = false,
     val resolutionByConsole: Map<String, String> = emptyMap(),
-    val aspectRatioByConsole: Map<String, String> = emptyMap()
+    val aspectRatioByConsole: Map<String, String> = emptyMap(),
+    val ndsScreenLayout: String = "TOP_BOTTOM",
+    val citraScreenLayout: String = "TOP_BOTTOM"
 ) {
     fun resolutionPresetIdFor(consoleId: String): String? {
         val key = consoleId.trim().lowercase()
@@ -80,6 +82,11 @@ data class CoreResolutionProfile(
  * Todas las claves y valores fueron validados contra los binarios `.so` empaquetados en el APK.
  */
 object CoreResolutionRegistry {
+
+    fun supportsAspectRatio(coreLibrary: String): Boolean {
+        val core = coreLibrary.lowercase()
+        return !core.contains("melonds") && !core.contains("citra") && profileForCore(core) != null
+    }
 
     private val PSX_PROFILE = CoreResolutionProfile(
         coreKey = "pcsx_rearmed",

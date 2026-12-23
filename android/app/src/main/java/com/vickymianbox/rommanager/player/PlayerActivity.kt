@@ -429,9 +429,21 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                     when (event) {
                         GLRetroView.GLRetroEvents.SurfaceCreated -> {
                             logSession("GLRetroView surface created")
-                            // Dolphin (GameCube/Wii) y LRPS2 (PS2) requieren conectar explícitamente
-                            // el dispositivo en el puerto 0 tras cargar el juego.
-                            if (coreLibrary.contains("dolphin", ignoreCase = true) ||
+                            // Dolphin (GameCube/Wii), LRPS2 (PS2) y Flycast (Dreamcast/NAOMI) requieren
+                            // conectar explícitamente el dispositivo tras cargar el juego.
+                            // En Flycast Libretro, los 4 puertos Maple arrancan en MDT_None y
+                            // retro_set_controller_port_device solo refresca descriptores/VMU al inicializar los 4 puertos.
+                            if (coreLibrary.contains("flycast", ignoreCase = true)) {
+                                runCatching {
+                                    view.setControllerType(0, 1) // Port A: RETRO_DEVICE_JOYPAD (MDT_SegaController)
+                                    view.setControllerType(1, 1) // Port B: RETRO_DEVICE_JOYPAD (MDT_SegaController)
+                                    view.setControllerType(2, 0) // Port C: NONE
+                                    view.setControllerType(3, 0) // Port D: NONE
+                                    logSession("Configured Flycast Maple ports [1, 1, 0, 0] for $consoleId")
+                                }.onFailure { err ->
+                                    logSession("WARN: Flycast setControllerType failed: ${err.message}")
+                                }
+                            } else if (coreLibrary.contains("dolphin", ignoreCase = true) ||
                                 coreLibrary.contains("pcsx2", ignoreCase = true)
                             ) {
                                 val targetDeviceId = if (consoleId.equals("wii", ignoreCase = true)) {
@@ -696,7 +708,7 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
             }
 
             if (!menuOpen && resolved != null) {
-                val port = ((event.device?.controllerNumber ?: 1) - 1).coerceAtLeast(0)
+                val port = resolvePlayerPort(event.device)
                 if (event.keyCode == KeyEvent.KEYCODE_BUTTON_L2 || event.keyCode == KeyEvent.KEYCODE_BUTTON_R2) {
                     digitalTriggerSeenByPort.add(port to event.keyCode)
                 }
@@ -743,7 +755,7 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
 
         val view = retroView
         if (view != null && !menuOpen && fatalError.isEmpty()) {
-            val port = ((event.device?.controllerNumber ?: 1) - 1).coerceAtLeast(0)
+            val port = resolvePlayerPort(event.device)
             val hatX = event.getAxisValue(MotionEvent.AXIS_HAT_X)
             val hatY = event.getAxisValue(MotionEvent.AXIS_HAT_Y)
             val leftX = event.getAxisValue(MotionEvent.AXIS_X)
@@ -810,6 +822,15 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
             return true
         }
         return super.dispatchGenericMotionEvent(event)
+    }
+
+    private fun resolvePlayerPort(device: InputDevice?): Int {
+        if (device == null) return 0
+        val pads = connectedGamepads
+        if (pads.size <= 1) return 0
+        val idx = pads.indexOfFirst { it.deviceId == device.id }
+        if (idx >= 0) return idx.coerceIn(0, 3)
+        return ((device.controllerNumber.takeIf { it > 0 } ?: 1) - 1).coerceIn(0, 3)
     }
 
     private fun dispatchSynthesizedAxisKey(
@@ -1381,7 +1402,10 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                     Variable("reicast_internal_resolution", "640x480"),
                     Variable("reicast_delay_frame_swapping", "disabled"),
                     Variable("reicast_enable_rttb", "disabled"),
-                    Variable("reicast_cable_type", "TV (Composite)")
+                    Variable("reicast_cable_type", "TV (Composite)"),
+                    Variable("reicast_digital_triggers", "enabled"),
+                    Variable("reicast_device_port1_slot1", "VMU"),
+                    Variable("reicast_device_port1_slot2", "Purupuru")
                 )
                 coreLibrary.contains("dolphin", ignoreCase = true) -> arrayOf(
                     Variable("dolphin_renderer", "Hardware"),

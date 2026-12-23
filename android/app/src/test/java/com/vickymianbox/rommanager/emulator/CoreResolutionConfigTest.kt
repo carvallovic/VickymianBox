@@ -99,6 +99,16 @@ class CoreResolutionConfigTest {
         ).associate { it.key to it.value }
         assertEquals("1920x1440", n642kVars["mupen64plus-43screensize"])
         assertEquals("2560x1440", n642kVars["mupen64plus-169screensize"])
+
+        val flycastProfile = CoreResolutionRegistry.profileForCore("libflycast_libretro_android.so")!!
+        val flycastVars = PlayerActivity.defaultCoreVariables(
+            coreLibrary = "libflycast_libretro_android.so",
+            resolutionPreset = flycastProfile.resolvePreset("3x")
+        ).associate { it.key to it.value }
+        assertEquals("1920x1440", flycastVars["reicast_internal_resolution"])
+        assertEquals("enabled", flycastVars["reicast_digital_triggers"])
+        assertEquals("VMU", flycastVars["reicast_device_port1_slot1"])
+        assertEquals("Purupuru", flycastVars["reicast_device_port1_slot2"])
     }
 
     @Test

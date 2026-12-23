@@ -736,6 +736,13 @@
         "coreLibrary": "libpcsx2_libretro_android.so",
         "packagedInApk": true
       },
+      "androidAlternative": {
+        "engine": "standalone_intent",
+        "appName": "NetherSX2",
+        "packageNames": ["xyz.aethersx2.android"],
+        "activityClass": "xyz.aethersx2.android.EmulationActivity",
+        "installUrl": "https://github.com/Trixarian/NetherSX2-patch/releases"
+      },
       "windows": {
         "engine": "standalone_exe",
         "emulatorId": "pcsx2",

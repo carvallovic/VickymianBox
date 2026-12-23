@@ -54,6 +54,9 @@ Documento técnico de referencia en español para la integración de emuladores 
   - Guardado automático `.srm` en `saves/<consola>/` y 4 slots de *save states* con miniatura en `states/<consola>/`.
 
 ### C. Emuladores externos opcionales en Android (`Intent` launcher)
+- **`v0.2.34`:** selección opcional de NetherSX2 externo para PS2, conservando LRPS2 integrado; guía de BIOS y mando en el propio emulador. Cemu activa la salida de audio TV durante la configuración.
+- **PS2:** en Ajustes se puede elegir LRPS2 integrado (predeterminado) o NetherSX2 externo. NetherSX2 debe instalarse y configurarse por separado: BIOS, mapeo automático del mando y verificación posicional se realizan en su asistente y ajustes; partidas y controles no se transfieren automáticamente.
+- **Cemu Android:** la configuración automática habilita el audio de TV y restablece su volumen si está en silencio, conservando el audio del GamePad. Las instalaciones configuradas con una versión anterior repiten la configuración al iniciar un juego y requieren reiniciar Cemu.
 - Para consolas sin core Libretro viable en Android (**Wii** → Dolphin, **PS Vita** → Vita3K, **Switch** → Eden/Citron):
   - Ocultas por defecto en Android para que el usuario común nunca reciba avisos de instalar apps externas; activables desde *Ajustes → Consolas con emulador externo*.
   - Si se activan y la app está instalada, lanzamiento directo vía `Intent` (`FileProvider` + `grantUriPermission`) pasando el ROM.

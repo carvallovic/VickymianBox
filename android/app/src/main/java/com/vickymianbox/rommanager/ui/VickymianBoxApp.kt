@@ -364,6 +364,9 @@ fun VickymianBoxApp(
                             onInstallWiiUEmulator = { viewModel.openWiiUEmulatorDownload(onOpenExternalUrl) },
                             onAutoConfigureWiiU = { force -> viewModel.startWiiUAutoSetupDialog(forceReconfigure = force) },
                             onOpenWiiUDiagnostic = viewModel::openWiiUDiagnostic,
+                            onSetPs2ExternalEmulator = viewModel::setPs2ExternalEmulatorEnabled,
+                            onOpenPs2ExternalEmulator = viewModel::openInstalledPs2ExternalEmulator,
+                            onInstallPs2ExternalEmulator = { viewModel.openPs2ExternalEmulatorDownload(onOpenExternalUrl) },
                             onOpenControllerRemap = viewModel::openControllerRemap,
                             onResetAllControllerMappings = viewModel::resetAllControllerMappings,
                             onToggleShowExternalEmulators = viewModel::setShowExternalEmulators,
@@ -667,6 +670,12 @@ private fun LaunchPreparationDialog(
                                     Text("3. Tu juego (.wua/.wux/.wud) abrirá automáticamente sin configuración manual.", color = TextPrimary, fontSize = 11.sp)
                                 }
                             }
+                        } else if (missing.consoleId == "ps2") {
+                            Text(
+                                text = "Instala NetherSX2, ábrelo y completa su asistente con tu BIOS de PS2. En Ajustes de mandos → Puerto 1 usa Mapeo automático y verifica cruz abajo, círculo derecha, cuadrado izquierda y triángulo arriba. Después vuelve y pulsa ▶ Jugar.",
+                                color = TextPrimary,
+                                fontSize = 13.sp
+                            )
                         } else {
                             Text(
                                 text = "Esta consola requiere el emulador dedicado ${missing.appName} instalado en Android.",

@@ -521,10 +521,14 @@ class LocalLibraryRepository(
 
     suspend fun prepareRomForLaunch(
         entry: LocalRomEntry,
+        runtimeOverride: ResolvedSystemRuntime? = null,
         onStage: (RomPreparationStage) -> Unit = {}
     ): RomLaunchPlan = withContext(Dispatchers.IO) {
         val canonicalConsole = runtimeRegistry.canonicalConsoleId(entry.consoleId)
-        val runtime = runtimeRegistry.resolve(canonicalConsole)
+        require(runtimeOverride == null || runtimeOverride.canonicalId == canonicalConsole) {
+            "El emulador seleccionado no corresponde a la consola del juego."
+        }
+        val runtime = runtimeOverride ?: runtimeRegistry.resolve(canonicalConsole)
         val folder = runtime?.storageFolder ?: canonicalConsole
         storageLayout.ensureConsoleDirectories(folder)
 

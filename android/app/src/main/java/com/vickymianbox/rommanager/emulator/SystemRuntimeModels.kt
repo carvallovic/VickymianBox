@@ -52,6 +52,7 @@ data class SystemRuntimeSpec(
     val extractArchives: Boolean = true,
     val archiveExtensions: List<String> = listOf(".zip", ".7z", ".rar"),
     val android: AndroidRuntimeSpec = AndroidRuntimeSpec(),
+    val androidAlternative: AndroidRuntimeSpec? = null,
     val windows: WindowsRuntimeSpec = WindowsRuntimeSpec(),
     val bios: List<BiosRequirement> = emptyList()
 )
@@ -73,6 +74,12 @@ data class ResolvedSystemRuntime(
     val canonicalId: String,
     val spec: SystemRuntimeSpec
 ) {
+    fun withAndroidAlternative(): ResolvedSystemRuntime? {
+        val alternative = spec.androidAlternative ?: return null
+        val resolved = copy(spec = spec.copy(android = alternative))
+        return resolved.takeIf { it.isExternalOnAndroid }
+    }
+
     val name: String
         get() = spec.name
 

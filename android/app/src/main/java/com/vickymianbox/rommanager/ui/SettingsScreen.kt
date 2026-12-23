@@ -71,6 +71,9 @@ fun SettingsScreen(
     onInstallWiiUEmulator: () -> Unit,
     onAutoConfigureWiiU: (Boolean) -> Unit,
     onOpenWiiUDiagnostic: () -> Unit,
+    onSetPs2ExternalEmulator: (Boolean) -> Unit,
+    onOpenPs2ExternalEmulator: () -> Unit,
+    onInstallPs2ExternalEmulator: () -> Unit,
     onOpenControllerRemap: () -> Unit,
     onResetAllControllerMappings: () -> Unit,
     onToggleShowExternalEmulators: (Boolean) -> Unit,
@@ -263,6 +266,16 @@ fun SettingsScreen(
             },
             tertiaryLabel = if (wiiuEmu != null) "Diagnóstico / Log" else null,
             onTertiary = if (wiiuEmu != null) onOpenWiiUDiagnostic else null
+        )
+
+        SettingsCard(
+            title = "PlayStation 2",
+            subtitle = if (state.ps2ExternalEmulatorEnabled) "Seleccionado: NetherSX2 externo" else "Seleccionado: LRPS2 integrado",
+            description = "NetherSX2 es opcional y requiere configuración propia. Tras instalarlo, ábrelo y completa el asistente con tu BIOS de PS2. En Ajustes de mandos → Puerto 1 usa Mapeo automático y comprueba las posiciones: cruz abajo, círculo derecha, cuadrado izquierda y triángulo arriba. Ajusta manualmente si es necesario. Las partidas y controles de LRPS2 no se transfieren automáticamente.",
+            primaryLabel = if (state.ps2ExternalEmulatorEnabled) "Usar LRPS2 integrado" else "Usar NetherSX2 externo",
+            onPrimary = { onSetPs2ExternalEmulator(!state.ps2ExternalEmulatorEnabled) },
+            secondaryLabel = if (state.ps2ExternalEmulatorInstalled != null) "Abrir emulador externo" else "Descargar NetherSX2",
+            onSecondary = if (state.ps2ExternalEmulatorInstalled != null) onOpenPs2ExternalEmulator else onInstallPs2ExternalEmulator
         )
 
         val totalBios = state.biosSummaries.sumOf { it.items.size }

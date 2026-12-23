@@ -66,7 +66,8 @@ data class CemuGamepadSpec(
  *    original Nintendo (Derecha = A, Abajo = B, Arriba = X, Izquierda = Y) para el mando físico conectado
  */
 object WiiUAutoConfigurator {
-    const val CONFIG_SCHEMA_VERSION = 1
+    /** v2: habilita salida de audio TV (`TVDevice=Default`) que antes quedaba vacía y silenciaba Cemu. */
+    const val CONFIG_SCHEMA_VERSION = 2
     private const val ROOT_ID = "root"
     private const val NINTENDO_VENDOR_ID = 0x057E
     private const val BUFFER_SIZE = 128 * 1024
@@ -313,21 +314,60 @@ object WiiUAutoConfigurator {
             xml = upsertXmlChildTag(xml, "content", "custom_driver_path", escapeXml(customDriverPath))
         }
 
+        val emptyAudio = Regex("<Audio\\s*/>")
+        if (emptyAudio.containsMatchIn(xml)) {
+            xml = emptyAudio.replaceFirst(xml, "<Audio></Audio>")
+        }
+        if (!Regex("<Audio>.*?</Audio>", RegexOption.DOT_MATCHES_ALL).containsMatchIn(xml)) {
+            xml = insertBeforeClosingTag(
+                xml,
+                "content",
+                "    <Audio>\n        <TVDevice>Default</TVDevice>\n        <TVVolume>80</TVVolume>\n        <TVChannels>1</TVChannels>\n    </Audio>\n"
+            )
+        } else {
+            val audioBlock = Regex("<Audio>(.*?)</Audio>", RegexOption.DOT_MATCHES_ALL).find(xml)!!.groupValues[1]
+            val device = Regex("<TVDevice>\\s*(.*?)\\s*</TVDevice>", RegexOption.DOT_MATCHES_ALL)
+                .find(audioBlock)?.groupValues?.get(1)
+            if (device.isNullOrBlank()) {
+                xml = upsertXmlChildTag(xml, "Audio", "TVDevice", "Default")
+            }
+            val volMatch = Regex("<TVVolume>\\s*(\\d+)\\s*</TVVolume>").find(audioBlock)
+            val currentVol = volMatch?.groupValues?.get(1)?.toIntOrNull()
+            if (currentVol == null || currentVol <= 0) {
+                xml = upsertXmlChildTag(xml, "Audio", "TVVolume", "80")
+            }
+        }
+
         return if (xml.endsWith("\n")) xml else "$xml\n"
     }
 
+    /** Inserta o reemplaza `<tagName>` SOLO dentro del bloque `<parentTag>` (evita mezclar `<api>` de Graphic y Audio). */
     private fun upsertXmlChildTag(xml: String, parentTag: String, tagName: String, value: String): String {
-        val existingRegex = Regex("<$tagName>.*?</$tagName>", setOf(RegexOption.DOT_MATCHES_ALL))
         val replacement = "<$tagName>$value</$tagName>"
-        if (existingRegex.containsMatchIn(xml)) {
-            return existingRegex.replaceFirst(xml, Regex.escapeReplacement(replacement))
-        }
-        val selfClosingRegex = Regex("<$tagName\\s*/>")
-        if (selfClosingRegex.containsMatchIn(xml)) {
-            return selfClosingRegex.replaceFirst(xml, Regex.escapeReplacement(replacement))
-        }
         val indent = if (parentTag == "content") "    " else "        "
-        return insertBeforeClosingTag(xml, parentTag, "$indent$replacement\n")
+        val blockRegex = Regex("<$parentTag>(.*?)</$parentTag>", RegexOption.DOT_MATCHES_ALL)
+        val block = if (parentTag == "content") null else blockRegex.find(xml)
+        val scope = block?.groups?.get(1)
+        val haystack = scope?.value ?: xml
+
+        val existingRegex = Regex("<$tagName>.*?</$tagName>", RegexOption.DOT_MATCHES_ALL)
+        val selfClosingRegex = Regex("<$tagName\\s*/>")
+        val updatedScope = when {
+            existingRegex.containsMatchIn(haystack) ->
+                existingRegex.replaceFirst(haystack, Regex.escapeReplacement(replacement))
+            selfClosingRegex.containsMatchIn(haystack) ->
+                selfClosingRegex.replaceFirst(haystack, Regex.escapeReplacement(replacement))
+            else -> null
+        }
+
+        if (scope == null) {
+            return updatedScope ?: insertBeforeClosingTag(xml, parentTag, "$indent$replacement\n")
+        }
+        val newInner = updatedScope ?: run {
+            val sep = if (haystack.endsWith("\n")) "" else "\n"
+            "$haystack$sep$indent$replacement\n    "
+        }
+        return xml.substring(0, scope.range.first) + newInner + xml.substring(scope.range.last + 1)
     }
 
     private fun insertBeforeClosingTag(xml: String, parentTag: String, snippet: String): String {

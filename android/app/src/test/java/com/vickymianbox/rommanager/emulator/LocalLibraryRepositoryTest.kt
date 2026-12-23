@@ -30,6 +30,38 @@ class LocalLibraryRepositoryTest {
     }
 
     @Test
+    fun ps2ExternalRuntimeStreamsSafRomWithoutCopying() = runTest {
+        val registry = loadRegistry()
+        val layout = VickymianStorageLayout(
+            tempFolder.newFolder("ps2-data"),
+            tempFolder.newFolder("ps2-cache"),
+            registry.storageConfig
+        )
+        val repo = LocalLibraryRepository(
+            null,
+            File(layout.romExtractCacheDir, "index.json"),
+            registry,
+            layout,
+            RomExtractor(layout.romExtractCacheDir)
+        )
+        val entry = LocalRomEntry(
+            id = "ps2-game",
+            consoleId = "ps2",
+            title = "Juego",
+            filename = "juego.iso",
+            sourceUri = "content://example/juego.iso",
+            sizeBytes = 1234L
+        )
+        val alternative = registry.resolve("ps2")!!.withAndroidAlternative()!!
+        val plan = repo.prepareRomForLaunch(entry, alternative)
+        assertEquals(AndroidEngineType.STANDALONE_INTENT, plan.runtime!!.engineType)
+        assertEquals(alternative, plan.prepared.runtime)
+        assertEquals(1234L, plan.prepared.sizeBytes)
+        assertTrue(!plan.prepared.copiedFromSafCache)
+        assertTrue(!plan.prepared.extractedFromArchive)
+    }
+
+    @Test
     fun registersCompletedDownloadsMatchesGroupsAndPersistsIndex() = runTest {
         val registry = loadRegistry()
         val dataDir = tempFolder.newFolder("data")

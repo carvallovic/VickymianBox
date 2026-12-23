@@ -31,6 +31,39 @@ class WiiUAutoConfiguratorTest {
         assertTrue(xml.contains("<api>1</api>"))
         assertTrue(xml.contains("<AsyncCompile>true</AsyncCompile>"))
         assertTrue(xml.contains("<custom_driver_path>$driverPath</custom_driver_path>"))
+        assertTrue(xml.contains("<TVDevice>Default</TVDevice>"))
+        assertTrue(xml.contains("<TVVolume>80</TVVolume>"))
+        assertTrue(xml.contains("<TVChannels>1</TVChannels>"))
+    }
+
+    @Test
+    fun enablesMutedTvAudioWithoutChangingGraphicsOrGamepadAudio() {
+        val existing = """
+            <content>
+                <Graphic><api>0</api><AsyncCompile>false</AsyncCompile></Graphic>
+                <Audio><api>2</api><TVDevice/><TVVolume>0</TVVolume><PadVolume>35</PadVolume></Audio>
+            </content>
+        """.trimIndent()
+        val patched = WiiUAutoConfigurator.patchCemuSettingsXml(existing)
+        assertTrue(patched.contains("<Graphic><api>1</api>"))
+        assertTrue(patched.contains("<Audio><api>2</api>"))
+        assertTrue(patched.contains("<TVDevice>Default</TVDevice>"))
+        assertTrue(patched.contains("<TVVolume>80</TVVolume>"))
+        assertTrue(patched.contains("<PadVolume>35</PadVolume>"))
+        assertEquals(patched, WiiUAutoConfigurator.patchCemuSettingsXml(patched))
+    }
+
+    @Test
+    fun handlesEmptyAudioBlockAndPreservesExistingTvSettings() {
+        val empty = WiiUAutoConfigurator.patchCemuSettingsXml("<content><Audio/></content>")
+        assertTrue(empty.contains("<TVDevice>Default</TVDevice>"))
+        assertTrue(empty.contains("<TVVolume>80</TVVolume>"))
+        assertEquals(1, Regex("<Audio>").findAll(empty).count())
+
+        val existing = "<content><Audio><TVDevice>Custom</TVDevice><TVVolume>42</TVVolume></Audio></content>"
+        val patched = WiiUAutoConfigurator.patchCemuSettingsXml(existing)
+        assertTrue(patched.contains("<TVDevice>Custom</TVDevice>"))
+        assertTrue(patched.contains("<TVVolume>42</TVVolume>"))
     }
 
     @Test

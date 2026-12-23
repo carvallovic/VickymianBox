@@ -291,9 +291,11 @@ object StandaloneEmulatorLauncher {
         )
 
         // 5. Último recurso: abrir la app del emulador directamente
-        context.packageManager.getLaunchIntentForPackage(installedPackage)?.let { fallbackLaunch ->
-            fallbackLaunch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            intents.add(fallbackLaunch)
+        if (!installedPackage.startsWith("xyz.aethersx2.")) {
+            context.packageManager.getLaunchIntentForPackage(installedPackage)?.let { fallbackLaunch ->
+                fallbackLaunch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                intents.add(fallbackLaunch)
+            }
         }
 
         return intents

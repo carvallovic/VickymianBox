@@ -228,6 +228,8 @@ data class MainUiState(
     val controllerRemapStatus: String = "",
     val analyticsEnabled: Boolean = true,
     val showExternalEmulators: Boolean = false,
+    val ps2ExternalEmulatorEnabled: Boolean = false,
+    val ps2ExternalEmulatorInstalled: InstalledStandaloneEmulator? = null,
     val switchEmulatorInstalled: InstalledStandaloneEmulator? = null,
     val switchAutoConfigured: Boolean = false,
     val switchAutoSetup: SwitchAutoSetupUiState = SwitchAutoSetupUiState(),
@@ -419,6 +421,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 controllerMapping = prefs.getControllerMappingConfig(),
                 analyticsEnabled = prefs.isAnalyticsEnabled(),
                 showExternalEmulators = includeExternal,
+                ps2ExternalEmulatorEnabled = prefs.isPs2ExternalEmulatorEnabled(),
+                ps2ExternalEmulatorInstalled = detectPs2ExternalEmulator(),
                 switchEmulatorInstalled = detectSwitchEmulator(),
                 switchAutoConfigured = isSwitchConfiguredForInstalled(detectSwitchEmulator()),
                 wiiuEmulatorInstalled = detectWiiUEmulator(),
@@ -430,6 +434,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun detectSwitchEmulator(): InstalledStandaloneEmulator? {
         val spec = runtimeRegistry.resolve("switch")?.spec?.android ?: return null
         return StandaloneEmulatorLauncher.detectInstalledEmulator(app, spec)
+    }
+
+    private fun detectPs2ExternalEmulator(): InstalledStandaloneEmulator? {
+        val spec = runtimeRegistry.resolve("ps2")?.withAndroidAlternative()?.spec?.android ?: return null
+        return StandaloneEmulatorLauncher.detectInstalledEmulator(app, spec)
+    }
+
+    fun setPs2ExternalEmulatorEnabled(enabled: Boolean) {
+        prefs.savePs2ExternalEmulatorEnabled(enabled)
+        _uiState.update { it.copy(ps2ExternalEmulatorEnabled = enabled) }
+    }
+
+    fun openInstalledPs2ExternalEmulator() {
+        val installed = detectPs2ExternalEmulator()
+        if (installed == null || !StandaloneEmulatorLauncher.openEmulatorApp(app, installed.packageName)) {
+            _messages.tryEmit("No se pudo abrir NetherSX2. Comprueba que esté instalado.")
+        }
+    }
+
+    fun openPs2ExternalEmulatorDownload(onOpenUrl: (String) -> Unit) {
+        val url = runtimeRegistry.resolve("ps2")?.withAndroidAlternative()?.spec?.android?.installUrl
+        if (url.isNullOrBlank()) {
+            _messages.tryEmit("No hay una página de descarga configurada para NetherSX2.")
+        } else {
+            onOpenUrl(url)
+        }
     }
 
     private fun isSwitchConfiguredForInstalled(installed: InstalledStandaloneEmulator?): Boolean {
@@ -460,6 +490,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 switchEmulatorInstalled = installed,
                 switchAutoConfigured = configured,
+                ps2ExternalEmulatorInstalled = detectPs2ExternalEmulator(),
                 wiiuEmulatorInstalled = wiiuInstalled,
                 wiiuAutoConfigured = wiiuConfigured
             )
@@ -1575,7 +1606,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch {
             try {
-                val plan = localLibrary.prepareRomForLaunch(entry) { stage ->
+                val baseRuntime = runtimeRegistry.resolve(entry.consoleId)
+                val selectedRuntime = if (baseRuntime?.canonicalId == "ps2" && prefs.isPs2ExternalEmulatorEnabled()) {
+                    baseRuntime.withAndroidAlternative()
+                        ?: error("No está configurado el emulador externo de PS2.")
+                } else {
+                    baseRuntime
+                }
+                val plan = localLibrary.prepareRomForLaunch(entry, selectedRuntime) { stage ->
                     _uiState.update { state ->
                         state.copy(launchState = state.launchState.copy(stageLabel = stage.label))
                     }
@@ -1739,13 +1777,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                 val hasValidSavedRoot = savedUri != null &&
                                     WiiUAutoConfigurator.isMatchingEmulatorTreeUri(savedUri, installedWiiU.packageName) &&
                                     WiiUAutoConfigurator.isRootEmulatorTreeUri(savedUri)
-                                val alreadyProvisioned = hasValidSavedRoot &&
-                                    WiiUAutoConfigurator.verifyAlreadyProvisioned(app, savedUri!!)
-                                if (alreadyProvisioned) {
-                                    prefs.saveWiiUAutoConfiguredPackage(installedWiiU.packageName)
-                                    prefs.saveWiiUAutoConfiguredVersion(WiiUAutoConfigurator.CONFIG_SCHEMA_VERSION)
-                                    _uiState.update { it.copy(wiiuAutoConfigured = true) }
-                                } else if (hasValidSavedRoot) {
+                                if (hasValidSavedRoot) {
                                     val canWriteSaved = runCatching {
                                         val doc = DocumentFile.fromTreeUri(app, savedUri!!)
                                         doc != null && doc.exists() && doc.canWrite()

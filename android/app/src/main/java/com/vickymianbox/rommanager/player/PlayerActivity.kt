@@ -401,7 +401,9 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                 variables = defaultCoreVariables(coreLibrary, preferredBiosFilename, selectedResolutionPreset)
                 shader = ShaderConfig.Sharp
                 viewportAlignment = ViewportAlignment.CENTER
-                preferLowLatencyAudio = true
+                // Cores 3D pesados (PS2, GameCube/Wii, Dreamcast, 3DS) entregan audio en ráfagas: el stream
+                // de baja latencia (~66 ms) se vacía y produce crepitaciones; usar búfer amplio estable.
+                preferLowLatencyAudio = !usesLargeAudioBuffer(coreLibrary)
                 rumbleEventsEnabled = true
             }
 
@@ -1462,6 +1464,15 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                 merged[k] = v
             }
             return merged.entries.map { (k, v) -> Variable(k, v) }.toTypedArray()
+        }
+
+        fun usesLargeAudioBuffer(coreLibrary: String): Boolean {
+            val core = coreLibrary.lowercase()
+            return core.contains("pcsx2") ||
+                core.contains("play_libretro") ||
+                core.contains("dolphin") ||
+                core.contains("flycast") ||
+                core.contains("citra")
         }
 
         fun formatCoreDisplayName(coreLibrary: String): String {

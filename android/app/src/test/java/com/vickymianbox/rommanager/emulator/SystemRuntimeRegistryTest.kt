@@ -120,6 +120,24 @@ class SystemRuntimeRegistryTest {
     }
 
     @Test
+    fun ps2ExternalAlternativeKeepsIntegratedRuntimeAndRomMetadata() {
+        val registry = loadRealRegistry()
+        val ps2 = registry.resolve("ps2")!!
+        val external = ps2.withAndroidAlternative()!!
+
+        assertEquals(AndroidEngineType.LIBRETRO, ps2.engineType)
+        assertEquals("pcsx2", ps2.spec.android.core)
+        assertEquals(AndroidEngineType.STANDALONE_INTENT, external.engineType)
+        assertEquals(listOf("xyz.aethersx2.android"), external.spec.android.packageNames)
+        assertEquals("xyz.aethersx2.android.EmulationActivity", external.spec.android.activityClass)
+        assertTrue(external.spec.android.installUrl.startsWith("https://"))
+        assertEquals(ps2.canonicalId, external.canonicalId)
+        assertEquals(ps2.spec.extensions, external.spec.extensions)
+        assertTrue(external.shouldExtractArchive("juego.zip"))
+        assertEquals(null, registry.resolve("nes")!!.withAndroidAlternative())
+    }
+
+    @Test
     fun filtersAndroidSupportedConsolesCorrectly() {
         val registry = loadRealRegistry()
 

@@ -352,6 +352,7 @@ fun VickymianBoxApp(
                             onOpenSwitchEmulator = viewModel::openInstalledSwitchEmulator,
                             onInstallSwitchEmulator = { viewModel.openSwitchEmulatorDownload(onOpenExternalUrl) },
                             onAutoConfigureSwitch = { force -> viewModel.startSwitchAutoSetupDialog(forceReconfigure = force) },
+                            onOpenSwitchDiagnostic = viewModel::openSwitchDiagnostic,
                             onOpenControllerRemap = viewModel::openControllerRemap,
                             onResetAllControllerMappings = viewModel::resetAllControllerMappings,
                             onToggleShowExternalEmulators = viewModel::setShowExternalEmulators,
@@ -514,6 +515,17 @@ fun VickymianBoxApp(
             onAuthorizeAndConfigure = viewModel::requestSwitchEmulatorFolderPermission,
             onSkipAndLaunch = viewModel::skipSwitchAutoSetupAndLaunch,
             onDismiss = viewModel::dismissSwitchAutoSetup
+        )
+    }
+
+    if (state.switchDiagnostic.visible) {
+        SwitchDiagnosticDialog(
+            ui = state.switchDiagnostic,
+            onReconfigure = {
+                viewModel.dismissSwitchDiagnostic()
+                viewModel.startSwitchAutoSetupDialog(forceReconfigure = true)
+            },
+            onDismiss = viewModel::dismissSwitchDiagnostic
         )
     }
 }
@@ -891,6 +903,77 @@ private fun BiosManagerDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = Color(0xFF041320))
             ) {
                 Text("Cerrar", fontWeight = FontWeight.Bold)
+            }
+        }
+    )
+}
+
+@Composable
+private fun SwitchDiagnosticDialog(
+    ui: SwitchDiagnosticUiState,
+    onReconfigure: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = BgCard,
+        title = {
+            Column {
+                Text("DIAGNÓSTICO Y LOG · SWITCH", color = NeonMagenta, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text("Estado real de ${ui.emulatorName}", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (ui.loading) {
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = NeonCyan,
+                        trackColor = BgCardElevated
+                    )
+                }
+                Surface(
+                    color = BgCardElevated,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, BorderSubtle),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = ui.report,
+                        color = TextPrimary,
+                        fontSize = 10.sp,
+                        lineHeight = 14.sp,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier.padding(10.dp)
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                    cm?.setPrimaryClip(ClipData.newPlainText("Diagnóstico Eden", ui.report))
+                    Toast.makeText(context, "Diagnóstico copiado al portapapeles", Toast.LENGTH_SHORT).show()
+                },
+                enabled = !ui.loading && ui.report.isNotBlank(),
+                colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = Color(0xFF041320))
+            ) {
+                Text("Copiar diagnóstico", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = onReconfigure, enabled = !ui.loading) {
+                    Text("Re-configurar", color = NeonEmerald)
+                }
+                TextButton(onClick = onDismiss) {
+                    Text("Cerrar", color = TextSecondary)
+                }
             }
         }
     )

@@ -42,5 +42,15 @@ class StandaloneEmulatorLauncherTest {
         assertEquals(token1, token2)
         assertEquals("Cuphead.xci", RomStreamProvider.sanitizeFilename("switch/Cuphead.xci"))
         assertEquals("com.vickymianbox.app.romstream", RomStreamProvider.authority("com.vickymianbox.app"))
+
+        assertTrue(RomStreamProvider.isSupportedReadMode("r"))
+        assertTrue(RomStreamProvider.isSupportedReadMode("rb"))
+        assertTrue(RomStreamProvider.isSupportedReadMode("ro"))
+        assertTrue(RomStreamProvider.isSupportedReadMode("rw"))
+        assertTrue(RomStreamProvider.isSupportedReadMode("r+"))
+        assertFalse(RomStreamProvider.isSupportedReadMode("w"))
+        assertFalse(RomStreamProvider.isSupportedReadMode("wt"))
+        assertFalse(RomStreamProvider.isSupportedReadMode("wa"))
+        assertFalse(RomStreamProvider.isSupportedReadMode(""))
     }
 }

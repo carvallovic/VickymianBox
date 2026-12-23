@@ -13,6 +13,14 @@ class SwitchAutoConfiguratorTest {
         assertTrue(SwitchAutoConfigurator.supportsAutomaticProvisioning("org.citron.citron_emu"))
         assertTrue(SwitchAutoConfigurator.supportsAutomaticProvisioning("org.sudachi.sudachi_emu"))
         assertFalse(SwitchAutoConfigurator.supportsAutomaticProvisioning("org.kenjinx.android"))
+
+        assertTrue(SwitchAutoConfigurator.isRootDocumentId("root"))
+        assertTrue(SwitchAutoConfigurator.isRootDocumentId("root/"))
+        assertTrue(SwitchAutoConfigurator.isRootDocumentId("ROOT/"))
+        assertFalse(SwitchAutoConfigurator.isRootDocumentId("root/keys"))
+        assertFalse(SwitchAutoConfigurator.isRootDocumentId("root/config"))
+        assertFalse(SwitchAutoConfigurator.isRootDocumentId(""))
+        assertFalse(SwitchAutoConfigurator.isRootDocumentId(null))
     }
 
     @Test

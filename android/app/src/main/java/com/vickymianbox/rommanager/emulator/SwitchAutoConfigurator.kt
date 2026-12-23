@@ -67,18 +67,35 @@ object SwitchAutoConfigurator {
         return auth.endsWith(".user") && StandaloneEmulatorLauncher.isYuzuFamilyPackage(auth.removeSuffix(".user"))
     }
 
+    internal fun isRootDocumentId(treeDocId: String?): Boolean {
+        if (treeDocId.isNullOrBlank()) return false
+        return treeDocId.trim().trimEnd('/').equals(ROOT_ID, ignoreCase = true)
+    }
+
+    fun isRootEmulatorTreeUri(treeUri: Uri): Boolean {
+        val docId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull()
+        return isRootDocumentId(docId)
+    }
+
+    fun extractTreeSubfolder(treeUri: Uri): String? {
+        val docId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull()?.trim() ?: return null
+        if (isRootDocumentId(docId)) return null
+        return docId.removePrefix("root/").removePrefix("root").trim('/').ifBlank { docId }
+    }
+
     fun supportsAutomaticProvisioning(packageName: String): Boolean {
         return StandaloneEmulatorLauncher.isYuzuFamilyPackage(packageName)
     }
 
     suspend fun verifyAlreadyProvisioned(context: Context, treeUri: Uri): Boolean = withContext(Dispatchers.IO) {
         runCatching {
+            if (!isRootEmulatorTreeUri(treeUri)) return@withContext false
             val root = DocumentFile.fromTreeUri(context, treeUri) ?: return@withContext false
             if (!root.exists() || !root.canRead()) return@withContext false
 
             val keysDir = root.findFile("keys") ?: return@withContext false
             val prodKeys = keysDir.findFile("prod.keys") ?: return@withContext false
-            if (!prodKeys.exists() || prodKeys.length() <= 0L) return@withContext false
+            if (!prodKeys.exists() || prodKeys.length() < 1024L) return@withContext false
 
             val registered = root.findFile("nand")
                 ?.findFile("system")
@@ -90,6 +107,146 @@ object SwitchAutoConfigurator {
             }
             ncaCount >= MIN_FIRMWARE_NCA_COUNT
         }.getOrDefault(false)
+    }
+
+    suspend fun collectEdenDiagnostic(
+        context: Context,
+        treeUri: Uri?,
+        installedPackage: String
+    ): String = withContext(Dispatchers.IO) {
+        val sb = StringBuilder()
+        val displayName = StandaloneEmulatorLauncher.friendlyEmulatorName(installedPackage, "Eden")
+        val appVersion = runCatching {
+            val pi = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                context.packageManager.getPackageInfo(installedPackage, android.content.pm.PackageManager.PackageInfoFlags.of(0))
+            } else {
+                @Suppress("DEPRECATION")
+                context.packageManager.getPackageInfo(installedPackage, 0)
+            }
+            pi.versionName.orEmpty().ifBlank { "?" }
+        }.getOrDefault("?")
+
+        sb.appendLine("=== Diagnóstico Nintendo Switch ($displayName) ===")
+        sb.appendLine("Paquete: $installedPackage (v$appVersion)")
+
+        if (treeUri == null) {
+            sb.appendLine("Carpeta autorizada: NO autorizada todavía.")
+            sb.appendLine("Acción: pulsa «Configurar automáticamente» en Ajustes → Nintendo Switch y selecciona la carpeta raíz de $displayName.")
+            return@withContext sb.toString().trimEnd()
+        }
+
+        val docId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull().orEmpty()
+        val isRoot = isRootDocumentId(docId)
+        sb.appendLine("Tree URI: $treeUri")
+        sb.appendLine("DocumentId: '${docId.ifBlank { "?" }}' -> ${if (isRoot) "RAÍZ OK" else "ADVERTENCIA: SUBCARPETA (debe ser raíz 'root/')"}")
+
+        val root = DocumentFile.fromTreeUri(context, treeUri)
+        if (root == null || !root.exists() || !root.canRead()) {
+            sb.appendLine("Estado SAF: SIN PERMISO DE LECTURA (vuelve a autorizar la carpeta de $displayName).")
+            return@withContext sb.toString().trimEnd()
+        }
+
+        val rootEntries = runCatching {
+            root.listFiles().mapNotNull { f ->
+                val n = f.name ?: return@mapNotNull null
+                if (f.isDirectory) "$n/" else n
+            }.sorted()
+        }.getOrDefault(emptyList())
+        sb.appendLine("Raíz (${rootEntries.size}): ${rootEntries.take(15).joinToString(", ").ifBlank { "(vacía)" }}")
+
+        val keysDir = root.findFile("keys")
+        val prodDoc = keysDir?.findFile("prod.keys")
+        val titleDoc = keysDir?.findFile("title.keys")
+        sb.appendLine(
+            "keys/prod.keys: " + when {
+                prodDoc == null || !prodDoc.exists() -> "FALTA"
+                prodDoc.length() <= 0L -> "VACÍO (0 B)"
+                else -> "OK (${prodDoc.length()} B)"
+            }
+        )
+        sb.appendLine(
+            "keys/title.keys: " + when {
+                titleDoc == null || !titleDoc.exists() -> "FALTA"
+                titleDoc.length() <= 0L -> "VACÍO (0 B)"
+                else -> "OK (${titleDoc.length()} B)"
+            }
+        )
+
+        val registeredDir = root.findFile("nand")?.findFile("system")?.findFile("Contents")?.findFile("registered")
+        val ncaCount = runCatching {
+            registeredDir?.listFiles()?.count { it.isFile && it.name.orEmpty().endsWith(".nca", ignoreCase = true) } ?: 0
+        }.getOrDefault(0)
+        sb.appendLine("Firmware (nand/system/Contents/registered): $ncaCount archivos .nca" + if (ncaCount >= MIN_FIRMWARE_NCA_COUNT) " (OK)" else " (INCOMPLETO)")
+
+        val configIni = root.findFile("config")?.findFile("config.ini")
+        if (configIni != null && configIni.exists()) {
+            sb.appendLine("config/config.ini: OK (${configIni.length()} B)")
+            val iniSnippet = runCatching {
+                context.contentResolver.openInputStream(configIni.uri)?.use { stream ->
+                    stream.bufferedReader(Charsets.UTF_8).readLines()
+                        .filter { line ->
+                            val t = line.trim()
+                            t.startsWith("language_index") ||
+                                t.startsWith("region_index") ||
+                                t.startsWith("backend") ||
+                                t.startsWith("driver_path")
+                        }
+                        .take(8)
+                }.orEmpty()
+            }.getOrDefault(emptyList())
+            if (iniSnippet.isNotEmpty()) {
+                sb.appendLine("  Ajustes clave: ${iniSnippet.joinToString(" | ")}")
+            }
+        } else {
+            sb.appendLine("config/config.ini: NO EXISTE")
+        }
+
+        val logDir = root.findFile("log")
+        val logFile = logDir?.findFile("eden_log.txt")
+            ?: logDir?.findFile("yuzu_log.txt")
+            ?: logDir?.listFiles()?.firstOrNull { it.isFile && it.name.orEmpty().endsWith(".txt", ignoreCase = true) }
+
+        if (logFile == null || !logFile.exists()) {
+            sb.appendLine()
+            sb.appendLine("Log de $displayName: aún no existe log/eden_log.txt (abre un juego una vez para generarlo).")
+        } else {
+            val allLines = readTailLinesFromDocument(context, logFile.uri, maxBytes = 96 * 1024)
+            sb.appendLine()
+            sb.appendLine("--- ${logFile.name} (${logFile.length()} B) ---")
+            val highlights = allLines.filter { line ->
+                line.contains("<Error>", ignoreCase = true) ||
+                    line.contains("<Critical>", ignoreCase = true) ||
+                    line.contains("FileUtil", ignoreCase = true) ||
+                    line.contains("Failed", ignoreCase = true) ||
+                    line.contains("Vulkan", ignoreCase = true) ||
+                    line.contains("GPU", ignoreCase = true) ||
+                    line.contains("Loader", ignoreCase = true) ||
+                    line.contains("prod.keys", ignoreCase = true) ||
+                    line.contains("firmware", ignoreCase = true)
+            }.takeLast(18)
+            if (highlights.isNotEmpty()) {
+                sb.appendLine("[Líneas relevantes / errores]")
+                highlights.forEach { sb.appendLine(it.take(220)) }
+                sb.appendLine()
+            }
+            sb.appendLine("[Últimas líneas del log]")
+            allLines.takeLast(25).forEach { sb.appendLine(it.take(220)) }
+        }
+
+        sb.toString().trimEnd()
+    }
+
+    private fun readTailLinesFromDocument(context: Context, uri: Uri, maxBytes: Int): List<String> {
+        return runCatching {
+            val rawBytes = context.contentResolver.openInputStream(uri)?.use { input ->
+                val all = input.readBytes()
+                if (all.size <= maxBytes) all else all.copyOfRange(all.size - maxBytes, all.size)
+            } ?: return@runCatching emptyList()
+            rawBytes.toString(Charsets.UTF_8)
+                .replace("\r\n", "\n")
+                .split("\n")
+                .filter { it.isNotBlank() }
+        }.getOrDefault(emptyList())
     }
 
     suspend fun configureEmulatorFromR2(
@@ -293,17 +450,23 @@ object SwitchAutoConfigurator {
         bytes: ByteArray
     ) {
         val existing = parentDir.findFile(filename)
-        val target = if (existing != null && existing.isFile) {
-            existing
-        } else {
-            existing?.delete()
-            parentDir.createFile(mimeType, filename)
-                ?: throw IOException("No se pudo crear $filename dentro de Eden.")
+        if (existing != null) {
+            existing.delete()
         }
-        val out = context.contentResolver.openOutputStream(target.uri, "wt")
-            ?: context.contentResolver.openOutputStream(target.uri, "w")
+        val target = parentDir.createFile(mimeType, filename)
+            ?: parentDir.findFile(filename)
+            ?: throw IOException("No se pudo crear $filename dentro de Eden.")
+
+        val out = context.contentResolver.openOutputStream(target.uri, "w")
+            ?: context.contentResolver.openOutputStream(target.uri, "wt")
             ?: throw IOException("No se pudo escribir $filename dentro de Eden.")
-        out.use { it.write(bytes) }
+        out.use {
+            it.write(bytes)
+            it.flush()
+        }
+        if (bytes.isNotEmpty() && target.length() <= 0L) {
+            throw IOException("El archivo $filename quedó vacío (0 B) al escribir en Eden.")
+        }
     }
 
     private fun downloadSmallBytes(url: String, expectedSha256: String): ByteArray {

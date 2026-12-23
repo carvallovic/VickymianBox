@@ -66,6 +66,7 @@ fun SettingsScreen(
     onOpenSwitchEmulator: () -> Unit,
     onInstallSwitchEmulator: () -> Unit,
     onAutoConfigureSwitch: (Boolean) -> Unit,
+    onOpenSwitchDiagnostic: () -> Unit,
     onOpenControllerRemap: () -> Unit,
     onResetAllControllerMappings: () -> Unit,
     onToggleShowExternalEmulators: (Boolean) -> Unit,
@@ -188,8 +189,8 @@ fun SettingsScreen(
                 else -> NeonMagenta
             },
             description = when {
-                switchReady -> "Todo listo: VickymianBox configuró automáticamente prod.keys, title.keys, Firmware 22.5.0 e idioma Español dentro de ${switchEmu!!.displayName}. Solo toca ▶ Jugar en cualquier título de Switch."
-                switchEmu != null -> "Toca «Configurar automáticamente» y autoriza 1 sola vez la carpeta de ${switchEmu.displayName}: VickymianBox instalará claves, Firmware 22.5.0 e idioma Español sin pasos manuales."
+                switchReady -> "Todo listo: VickymianBox instaló prod.keys, title.keys, Firmware 22.5.0 e idioma Español dentro de ${switchEmu!!.displayName}. Lanza tus juegos directo desde Mis juegos (si abres ${switchEmu.displayName} manualmente la primera vez, su asistente de bienvenida aparece igual hasta pulsar Siguiente/Saltar; tus claves y Firmware ya están instalados)."
+                switchEmu != null -> "Toca «Configurar automáticamente» y autoriza 1 sola vez la carpeta raíz de ${switchEmu.displayName}: VickymianBox instalará claves, Firmware 22.5.0 e idioma Español sin pasos manuales."
                 else -> "Instala Eden desde tu R2 en 1 toque; al volver, VickymianBox configurará automáticamente prod.keys, title.keys, Firmware 22.5.0 e idioma Español."
             },
             primaryLabel = when {
@@ -211,7 +212,9 @@ fun SettingsScreen(
                 switchReady -> { { onAutoConfigureSwitch(true) } }
                 switchEmu != null -> onOpenSwitchEmulator
                 else -> { { showSwitchSetupDialog = true } }
-            }
+            },
+            tertiaryLabel = if (switchEmu != null) "Diagnóstico / Log" else null,
+            onTertiary = if (switchEmu != null) onOpenSwitchDiagnostic else null
         )
 
         val totalBios = state.biosSummaries.sumOf { it.items.size }

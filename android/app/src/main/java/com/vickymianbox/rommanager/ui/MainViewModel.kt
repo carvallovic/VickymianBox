@@ -142,6 +142,13 @@ data class SwitchAutoSetupUiState(
     val hasPendingGameLaunch: Boolean = false
 )
 
+data class SwitchDiagnosticUiState(
+    val visible: Boolean = false,
+    val loading: Boolean = false,
+    val emulatorName: String = "Eden",
+    val report: String = ""
+)
+
 data class PendingBiosImport(
     val consoleFolder: String,
     val requirement: BiosRequirement
@@ -199,6 +206,7 @@ data class MainUiState(
     val switchEmulatorInstalled: InstalledStandaloneEmulator? = null,
     val switchAutoConfigured: Boolean = false,
     val switchAutoSetup: SwitchAutoSetupUiState = SwitchAutoSetupUiState(),
+    val switchDiagnostic: SwitchDiagnosticUiState = SwitchDiagnosticUiState(),
     val settingsBusy: Boolean = false,
     val update: UpdateUiState = UpdateUiState()
 )
@@ -399,6 +407,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
 
+        // Verificar en segundo plano que la carpeta autorizada de Eden siga siendo la raíz
+        // y conserve prod.keys + Firmware reales en disco.
+        if (installed != null && configured && SwitchAutoConfigurator.supportsAutomaticProvisioning(installed.packageName)) {
+            val savedUri = prefs.getSwitchAutoConfigTreeUri()?.let { runCatching { Uri.parse(it) }.getOrNull() }
+            if (savedUri != null) {
+                viewModelScope.launch {
+                    val reallyProvisioned = SwitchAutoConfigurator.verifyAlreadyProvisioned(app, savedUri)
+                    if (!reallyProvisioned) {
+                        prefs.saveSwitchAutoConfiguredPackage(null)
+                        _uiState.update { it.copy(switchAutoConfigured = false) }
+                    }
+                }
+            }
+        }
+
         // Si el usuario acaba de volver tras instalar Eden y aún no está configurado, ofrecer la
         // auto-configuración en 1 toque automáticamente.
         if (installed != null &&
@@ -464,9 +487,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _messages.tryEmit("${installed.displayName} no expone DocumentProvider automático; ábrelo directamente.")
             return
         }
-        // Si ya tenemos permiso persistente sobre la carpeta de Eden y el usuario pidió re-configurar, ejecutar directo
+        // Si ya tenemos permiso persistente sobre la carpeta raíz de Eden y el usuario pidió re-configurar, ejecutar directo
         val savedUri = prefs.getSwitchAutoConfigTreeUri()?.let { runCatching { Uri.parse(it) }.getOrNull() }
-        if (forceReconfigure && savedUri != null && SwitchAutoConfigurator.isMatchingEmulatorTreeUri(savedUri, installed.packageName)) {
+        if (forceReconfigure &&
+            savedUri != null &&
+            SwitchAutoConfigurator.isMatchingEmulatorTreeUri(savedUri, installed.packageName) &&
+            SwitchAutoConfigurator.isRootEmulatorTreeUri(savedUri)
+        ) {
             runSwitchAutoProvisioning(savedUri, installed)
             return
         }
@@ -483,10 +510,51 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun openSwitchDiagnostic() {
+        val installed = detectSwitchEmulator()
+        if (installed == null) {
+            _messages.tryEmit("No se detectó ningún emulador de Switch instalado.")
+            return
+        }
+        val savedUri = prefs.getSwitchAutoConfigTreeUri()?.let { runCatching { Uri.parse(it) }.getOrNull() }
+        _uiState.update {
+            it.copy(
+                switchDiagnostic = SwitchDiagnosticUiState(
+                    visible = true,
+                    loading = true,
+                    emulatorName = installed.displayName,
+                    report = "Leyendo carpeta y log de ${installed.displayName}…"
+                )
+            )
+        }
+        viewModelScope.launch {
+            val report = SwitchAutoConfigurator.collectEdenDiagnostic(
+                context = app,
+                treeUri = savedUri,
+                installedPackage = installed.packageName
+            )
+            _uiState.update {
+                it.copy(
+                    switchDiagnostic = it.switchDiagnostic.copy(
+                        loading = false,
+                        report = report
+                    )
+                )
+            }
+        }
+    }
+
+    fun dismissSwitchDiagnostic() {
+        _uiState.update { it.copy(switchDiagnostic = SwitchDiagnosticUiState()) }
+    }
+
     fun requestSwitchEmulatorFolderPermission() {
         val installed = detectSwitchEmulator() ?: return
         val savedUri = prefs.getSwitchAutoConfigTreeUri()?.let { runCatching { Uri.parse(it) }.getOrNull() }
-        if (savedUri != null && SwitchAutoConfigurator.isMatchingEmulatorTreeUri(savedUri, installed.packageName)) {
+        if (savedUri != null &&
+            SwitchAutoConfigurator.isMatchingEmulatorTreeUri(savedUri, installed.packageName) &&
+            SwitchAutoConfigurator.isRootEmulatorTreeUri(savedUri)
+        ) {
             val stillValid = runCatching {
                 val doc = DocumentFile.fromTreeUri(app, savedUri)
                 doc != null && doc.exists() && doc.canWrite()
@@ -520,6 +588,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         visible = true,
                         running = false,
                         error = "Elegiste otra carpeta. Abre el menú lateral izquierdo (☰), toca «${installed.displayName}» y luego pulsa «USAR ESTA CARPETA»."
+                    )
+                )
+            }
+            return
+        }
+        if (!SwitchAutoConfigurator.isRootEmulatorTreeUri(uri)) {
+            val sub = SwitchAutoConfigurator.extractTreeSubfolder(uri).orEmpty()
+            _uiState.update {
+                it.copy(
+                    switchAutoSetup = it.switchAutoSetup.copy(
+                        visible = true,
+                        running = false,
+                        error = "Entraste en una subcarpeta (${sub.ifBlank { "interna" }}). Retrocede a la carpeta raíz «${installed.displayName}» sin entrar en subcarpetas y pulsa «USAR ESTA CARPETA»."
                     )
                 )
             }

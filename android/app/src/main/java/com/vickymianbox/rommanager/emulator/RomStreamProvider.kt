@@ -64,6 +64,8 @@ class RomStreamProvider : ContentProvider() {
                 OpenableColumns.SIZE -> resolvedSize
                 DocumentsContract.Document.COLUMN_DOCUMENT_ID -> grant.token
                 DocumentsContract.Document.COLUMN_MIME_TYPE -> "application/octet-stream"
+                DocumentsContract.Document.COLUMN_FLAGS -> 0
+                DocumentsContract.Document.COLUMN_LAST_MODIFIED -> 0L
                 else -> null
             }
         }
@@ -72,8 +74,7 @@ class RomStreamProvider : ContentProvider() {
     }
 
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
-        val normalizedMode = mode.trim().lowercase()
-        if (normalizedMode != "r" && normalizedMode != "ro") {
+        if (!isSupportedReadMode(mode)) {
             throw SecurityException("RomStreamProvider solo permite lectura ($mode no permitido).")
         }
         val ctx = context ?: throw FileNotFoundException("Contexto de RomStreamProvider no disponible.")
@@ -117,6 +118,16 @@ class RomStreamProvider : ContentProvider() {
         private val diskLock = Any()
 
         fun authority(packageName: String): String = "$packageName.romstream"
+
+        /**
+         * Acepta cualquier modo de apertura que incluya lectura (`r`, `rb`, `ro`, `rw`, `r+`),
+         * ya que algunos loaders nativos de Yuzu/Eden solicitan `"rb"` o `"rw"` al arrancar la
+         * emulación, aunque el descriptor entregado siempre es estrictamente solo lectura (`"r"`).
+         */
+        internal fun isSupportedReadMode(mode: String): Boolean {
+            val normalized = mode.trim().lowercase()
+            return normalized.startsWith("r")
+        }
 
         fun registerTarget(
             context: Context,

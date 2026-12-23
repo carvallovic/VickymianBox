@@ -243,6 +243,7 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
     private var playEndTracked = false
     private var fatalError by mutableStateOf("")
     private var statusToast by mutableStateOf("")
+    private var activeSystemToast: Toast? = null
     private var saveSlots by mutableStateOf<List<SaveStateSlotInfo>>(emptyList())
     private var slotRefreshVersion by mutableIntStateOf(0)
 
@@ -924,6 +925,8 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
             releaseSynthesizedDpad(retroView)
             runCatching { LibretroDroid.onTouchEvent(-10f, 10f) }
             saveSlots = saveManager.listSlots()
+            statusToast = ""
+            activeSystemToast?.cancel()
             menuOpen = true
             retroView?.frameSpeed = 0
             retroView?.audioEnabled = false
@@ -1272,7 +1275,11 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
 
     private fun showToast(message: String) {
         statusToast = message
-        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+        // Dentro del menú de pausa no lanzar popups Toast de Android: los botones activos y el
+        // texto de estado dentro del menú ya reflejan cada cambio sin tapar la pantalla ni encolarse.
+        if (menuOpen) return
+        activeSystemToast?.cancel()
+        activeSystemToast = Toast.makeText(this, message, Toast.LENGTH_SHORT).also { it.show() }
     }
 
     private fun logSession(line: String) {

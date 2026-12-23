@@ -141,9 +141,12 @@ class SystemRuntimeRegistryTest {
     @Test
     fun ps2SelectionPreservesLegacyPreferenceAndResolvesAllEmulators() {
         val ps2 = loadRealRegistry().resolve("ps2")!!
-        assertEquals(Ps2Emulator.LRPS2, Ps2Emulator.fromPreference(null, false))
-        assertEquals(Ps2Emulator.NETHERSX2, Ps2Emulator.fromPreference(null, true))
-        assertEquals(Ps2Emulator.ARMSX2, Ps2Emulator.fromPreference("ARMSX2", true))
+        assertEquals(Ps2Emulator.ARMSX2_LIBRETRO, Ps2Emulator.fromPreference(null, false, true))
+        assertEquals(Ps2Emulator.LRPS2, Ps2Emulator.fromPreference(null, false, false))
+        assertEquals(Ps2Emulator.NETHERSX2, Ps2Emulator.fromPreference(null, true, true))
+        assertEquals(Ps2Emulator.LRPS2, Ps2Emulator.fromPreference("LRPS2", false, true))
+        assertEquals(Ps2Emulator.NETHERSX2, Ps2Emulator.fromPreference("NETHERSX2", false, true))
+        assertEquals(Ps2Emulator.ARMSX2, Ps2Emulator.fromPreference("ARMSX2", true, true))
         assertEquals("pcsx2", Ps2Emulator.LRPS2.resolve(ps2)!!.spec.android.core)
         assertEquals(listOf("xyz.aethersx2.android"), Ps2Emulator.NETHERSX2.resolve(ps2)!!.spec.android.packageNames)
         val armsx2 = Ps2Emulator.ARMSX2.resolve(ps2)!!
@@ -155,7 +158,7 @@ class SystemRuntimeRegistryTest {
         assertEquals(ps2.spec.extensions, armsx2.spec.extensions)
 
         val integrated = Ps2Emulator.ARMSX2_LIBRETRO.resolve(ps2)!!
-        assertEquals(Ps2Emulator.ARMSX2_LIBRETRO, Ps2Emulator.fromPreference("ARMSX2_LIBRETRO", false))
+        assertEquals(Ps2Emulator.ARMSX2_LIBRETRO, Ps2Emulator.fromPreference("ARMSX2_LIBRETRO", false, true))
         assertTrue(integrated.isIntegratedOnAndroid)
         assertEquals("libarmsx2_libretro_android.so", integrated.spec.android.coreLibrary)
         assertEquals(ps2.spec.bios, integrated.spec.bios)
@@ -183,7 +186,7 @@ class SystemRuntimeRegistryTest {
 
     @Test(expected = IllegalStateException::class)
     fun ps2SelectionRejectsUnknownPersistedValue() {
-        Ps2Emulator.fromPreference("unknown", false)
+        Ps2Emulator.fromPreference("unknown", false, true)
     }
 
     @Test

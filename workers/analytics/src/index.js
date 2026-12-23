@@ -70,6 +70,8 @@ function sanitizeEvent(raw, country, nowMs) {
   const detail = cleanText(raw.detail, 80);
   const durationSec = cleanInt(raw.durationSec ?? raw.duration_sec ?? 0, 0, 86400);
   const sessionToken = cleanText(raw.sessionToken || raw.session_token, 24).replace(/[^a-zA-Z0-9_-]/g, "");
+  const deviceManufacturer = event === "app_open" ? cleanText(raw.deviceManufacturer || raw.device_manufacturer, 64) : "";
+  const deviceModel = event === "app_open" ? cleanText(raw.deviceModel || raw.device_model, 64) : "";
 
   return {
     ts: nowMs,
@@ -83,7 +85,9 @@ function sanitizeEvent(raw, country, nowMs) {
     detail,
     durationSec,
     country: cleanText(country, 4).toUpperCase(),
-    sessionToken
+    sessionToken,
+    deviceManufacturer,
+    deviceModel
   };
 }
 
@@ -128,12 +132,12 @@ async function handleIngest(request, env) {
   for (const ev of valid) {
     statements.push(
       env.DB.prepare(
-        `INSERT INTO events (ts, day, event, platform, app_version, console_id, game_name, core, detail, duration_sec, country, session_token)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO events (ts, day, event, platform, app_version, console_id, game_name, core, detail, duration_sec, country, session_token, device_manufacturer, device_model)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).bind(
         ev.ts, ev.day, ev.event, ev.platform, ev.appVersion,
         ev.consoleId, ev.gameName, ev.core, ev.detail,
-        ev.durationSec, ev.country, ev.sessionToken
+        ev.durationSec, ev.country, ev.sessionToken, ev.deviceManufacturer, ev.deviceModel
       )
     );
 
@@ -194,7 +198,8 @@ async function queryStats(env, days) {
     features,
     countries,
     daily,
-    versions
+    versions,
+    devices
   ] = await Promise.all([
     env.DB.prepare(
       `SELECT event, SUM(count) AS total FROM daily_metrics WHERE day >= ? GROUP BY event`
@@ -250,6 +255,14 @@ async function queryStats(env, days) {
       `SELECT platform, app_version, COUNT(DISTINCT session_token) AS sessions
        FROM events WHERE day >= ? AND event = 'app_open'
        GROUP BY platform, app_version ORDER BY sessions DESC LIMIT 15`
+    ).bind(sinceDay).all(),
+    env.DB.prepare(
+      `SELECT COALESCE(NULLIF(device_manufacturer, ''), 'No informado') AS manufacturer,
+              COALESCE(NULLIF(device_model, ''), 'No informado') AS model,
+              COUNT(DISTINCT NULLIF(session_token, '')) AS sessions,
+              COUNT(*) AS opens
+       FROM events WHERE day >= ? AND event = 'app_open'
+       GROUP BY manufacturer, model ORDER BY sessions DESC, opens DESC LIMIT 25`
     ).bind(sinceDay).all()
   ]);
 
@@ -278,6 +291,7 @@ async function queryStats(env, days) {
     features: features.results || [],
     countries: countries.results || [],
     versions: versions.results || [],
+    devices: devices.results || [],
     daily: daily.results || []
   };
 }
@@ -329,7 +343,7 @@ function renderDashboardHtml(stats) {
 <div class="wrap">
   <header>
     <div>
-      <div class="tag">VickymianBox · Telemetría 100% Anónima (Cloudflare D1)</div>
+      <div class="tag">VickymianBox · Estadísticas de uso (Cloudflare D1)</div>
       <h1>Panel de Uso y Descargas</h1>
       <div class="sub">Últimos ${stats.days} días (desde ${esc(stats.sinceDay)}) · Sin IP ni identificadores personales</div>
     </div>
@@ -411,6 +425,16 @@ function renderDashboardHtml(stats) {
         <thead><tr><th>Plataforma</th><th>Versión</th><th class="num">Sesiones</th></tr></thead>
         <tbody>
           ${rowsOrEmpty(stats.versions, 3, r => `<tr><td>${esc(r.platform)}</td><td>v${esc(r.app_version)}</td><td class="num">${r.sessions}</td></tr>`)}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>Dispositivos</h2>
+      <table>
+        <thead><tr><th>Fabricante</th><th>Modelo</th><th class="num">Sesiones</th><th class="num">Aperturas</th></tr></thead>
+        <tbody>
+          ${rowsOrEmpty(stats.devices, 4, r => `<tr><td>${esc(r.manufacturer)}</td><td>${esc(r.model)}</td><td class="num">${r.sessions}</td><td class="num">${r.opens}</td></tr>`)}
         </tbody>
       </table>
     </div>

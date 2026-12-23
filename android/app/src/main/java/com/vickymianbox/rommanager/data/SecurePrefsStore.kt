@@ -157,7 +157,8 @@ class SecurePrefsStore(context: Context) {
 
     fun getPs2Emulator(): Ps2Emulator = Ps2Emulator.fromPreference(
         prefs.getString(KEY_PS2_EMULATOR, null),
-        prefs.getBoolean(KEY_PS2_EXTERNAL_EMULATOR, false)
+        prefs.getBoolean(KEY_PS2_EXTERNAL_EMULATOR, false),
+        android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P
     )
 
     fun savePs2Emulator(emulator: Ps2Emulator) {

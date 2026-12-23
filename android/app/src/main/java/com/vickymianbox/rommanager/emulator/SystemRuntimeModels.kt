@@ -102,9 +102,13 @@ enum class Ps2Emulator(val label: String) {
     }
 
     companion object {
-        fun fromPreference(value: String?, legacyExternal: Boolean): Ps2Emulator =
+        fun fromPreference(value: String?, legacyExternal: Boolean, supportsArmsx2: Boolean): Ps2Emulator =
             if (value == null) {
-                if (legacyExternal) NETHERSX2 else LRPS2
+                when {
+                    legacyExternal -> NETHERSX2
+                    supportsArmsx2 -> ARMSX2_LIBRETRO
+                    else -> LRPS2
+                }
             } else {
                 entries.firstOrNull { it.name == value }
                     ?: throw IllegalStateException("Emulador PS2 desconocido: $value")

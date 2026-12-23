@@ -55,7 +55,9 @@ class VickymianBoxApplication : Application() {
         prefsStore = SecurePrefsStore(this)
         analyticsClient = AnalyticsClient(
             appVersion = BuildConfig.VERSION_NAME,
-            isEnabledProvider = { prefsStore.isAnalyticsEnabled() }
+            isEnabledProvider = { prefsStore.isAnalyticsEnabled() },
+            deviceManufacturer = Build.MANUFACTURER.orEmpty(),
+            deviceModel = Build.MODEL.orEmpty()
         )
 
         // El proceso aislado `:player` no carga catálogos, portadas ni libtorrent4j para dejar

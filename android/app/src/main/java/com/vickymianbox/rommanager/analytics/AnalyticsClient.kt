@@ -24,11 +24,13 @@ data class AnalyticsEventPayload(
     val core: String = "",
     val detail: String = "",
     val durationSec: Int = 0,
-    val sessionToken: String = ""
+    val sessionToken: String = "",
+    val deviceManufacturer: String = "",
+    val deviceModel: String = ""
 )
 
 /**
- * Cliente de telemetría 100% anónima y respetuosa con la privacidad (compatible con Google Play Protect):
+ * Cliente de telemetría con datos minimizados (compatible con Google Play Protect):
  * - Cero SDKs de terceros y cero permisos nuevos (solo HTTPS con OkHttp).
  * - Cero PII: nunca lee ANDROID_ID, IMEI, MAC, cuentas ni datos personales.
  * - Usa un token de sesión efímero en memoria que se descarta al cerrar la app.
@@ -37,6 +39,8 @@ data class AnalyticsEventPayload(
 class AnalyticsClient(
     private val appVersion: String,
     private val isEnabledProvider: () -> Boolean,
+    private val deviceManufacturer: String = "",
+    private val deviceModel: String = "",
     private val endpointUrl: String = DEFAULT_ENDPOINT_URL,
     private val httpClient: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(5, TimeUnit.SECONDS)
@@ -90,7 +94,9 @@ class AnalyticsClient(
             core = core.trim().lowercase().replace(Regex("[^a-z0-9_.-]"), "").take(48),
             detail = detail.replace(Regex("[\\u0000-\\u001F]"), " ").trim().take(80),
             durationSec = durationSec.coerceIn(0, 86400),
-            sessionToken = sessionToken
+            sessionToken = sessionToken,
+            deviceManufacturer = if (cleanEvent == EVENT_APP_OPEN) cleanDeviceField(deviceManufacturer) else "",
+            deviceModel = if (cleanEvent == EVENT_APP_OPEN) cleanDeviceField(deviceModel) else ""
         )
     }
 
@@ -109,6 +115,9 @@ class AnalyticsClient(
     }
 
     companion object {
+        private fun cleanDeviceField(value: String): String =
+            value.replace(Regex("[\\u0000-\\u001F\\u007F]"), " ").trim().take(64)
+
         const val DEFAULT_ENDPOINT_URL = "https://vickymianbox-analytics.vickymianbox.workers.dev/v1/events"
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 

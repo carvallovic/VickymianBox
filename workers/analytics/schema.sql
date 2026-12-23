@@ -14,7 +14,9 @@ CREATE TABLE IF NOT EXISTS events (
   detail TEXT NOT NULL DEFAULT '',
   duration_sec INTEGER NOT NULL DEFAULT 0,
   country TEXT NOT NULL DEFAULT '',
-  session_token TEXT NOT NULL DEFAULT ''
+  session_token TEXT NOT NULL DEFAULT '',
+  device_manufacturer TEXT NOT NULL DEFAULT '',
+  device_model TEXT NOT NULL DEFAULT ''
 );
 
 CREATE INDEX IF NOT EXISTS idx_events_day_event ON events(day, event);

@@ -230,7 +230,7 @@ data class MainUiState(
     val controllerRemapStatus: String = "",
     val analyticsEnabled: Boolean = true,
     val showExternalEmulators: Boolean = false,
-    val ps2Emulator: Ps2Emulator = Ps2Emulator.LRPS2,
+    val ps2Emulator: Ps2Emulator = Ps2Emulator.ARMSX2_LIBRETRO,
     val ps2ExternalEmulatorInstalled: InstalledStandaloneEmulator? = null,
     val switchEmulatorInstalled: InstalledStandaloneEmulator? = null,
     val switchAutoConfigured: Boolean = false,

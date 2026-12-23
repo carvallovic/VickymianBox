@@ -1,0 +1,2 @@
+ALTER TABLE events ADD COLUMN device_manufacturer TEXT NOT NULL DEFAULT '';
+ALTER TABLE events ADD COLUMN device_model TEXT NOT NULL DEFAULT '';

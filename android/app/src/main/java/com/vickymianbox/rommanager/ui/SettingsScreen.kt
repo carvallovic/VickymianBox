@@ -279,7 +279,7 @@ fun SettingsScreen(
                 Ps2Emulator.LRPS2 -> "LRPS2 funciona dentro de VickymianBox. También puedes elegir un emulador externo."
                 Ps2Emulator.NETHERSX2 -> "Instala y abre NetherSX2; completa su asistente con tu BIOS y configura el mando en Ajustes de mandos → Puerto 1."
                 Ps2Emulator.ARMSX2 -> "Instala y abre ARMSX2. En su asistente importa tu BIOS desde «BIOS PS2 - VickymianBox», autoriza la carpeta y elige una carpeta de juegos. Si no aparece ninguna BIOS, impórtala primero en el Gestor de BIOS. Comprueba el mando en ARMSX2; sus partidas y controles son independientes de LRPS2."
-                Ps2Emulator.ARMSX2_LIBRETRO -> "Versión experimental integrada. Usa la BIOS PS2 del Gestor de BIOS y OpenGL; requiere Android 9 o superior. Sus partidas son independientes de los demás emuladores."
+                Ps2Emulator.ARMSX2_LIBRETRO -> "Emulador integrado predeterminado. Usa la BIOS PS2 del Gestor de BIOS y OpenGL; requiere Android 9 o superior. Puedes elegir e instalar NetherSX2 opcionalmente. Las partidas son independientes entre emuladores."
             },
             primaryLabel = "Elegir emulador",
             onPrimary = { showPs2EmulatorDialog = true },
@@ -383,14 +383,14 @@ fun SettingsScreen(
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Estadísticas anónimas de uso", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     Text(
-                        if (state.analyticsEnabled) "Activadas (100% anónimas por HTTPS)" else "Desactivadas",
+                        if (state.analyticsEnabled) "Activadas (envío por HTTPS)" else "Desactivadas",
                         color = if (state.analyticsEnabled) NeonEmerald else TextSecondary,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "Envía solo conteos anónimos de juegos descargados, consolas y funciones usadas para mejorar la app. No recopila datos personales, IP ni identificadores del dispositivo.",
+                        "Envía estadísticas de uso y, al abrir la app, el fabricante y modelo del dispositivo. No recopila IP ni identificadores persistentes del dispositivo.",
                         color = TextSecondary,
                         fontSize = 12.sp
                     )

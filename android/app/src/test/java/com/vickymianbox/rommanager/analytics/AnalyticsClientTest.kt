@@ -8,6 +8,22 @@ import org.junit.Test
 
 class AnalyticsClientTest {
     @Test
+    fun includesSanitizedDeviceOnlyOnAppOpen() {
+        val client = AnalyticsClient(
+            appVersion = "1.0",
+            isEnabledProvider = { true },
+            deviceManufacturer = " AYN\u0000 ",
+            deviceModel = " Odin\u007f" + "x".repeat(80)
+        )
+        val open = client.buildSanitizedPayload(AnalyticsClient.EVENT_APP_OPEN)!!
+        assertEquals("AYN", open.deviceManufacturer)
+        assertEquals(("Odin " + "x".repeat(80)).take(64), open.deviceModel)
+        val other = client.buildSanitizedPayload(AnalyticsClient.EVENT_GAME_PLAY_START)!!
+        assertEquals("", other.deviceManufacturer)
+        assertEquals("", other.deviceModel)
+    }
+
+    @Test
     fun sanitizesPayloadAndRejectsUnknownEvents() {
         val client = AnalyticsClient(
             appVersion = "0.2.2",

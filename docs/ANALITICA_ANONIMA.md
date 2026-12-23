@@ -6,11 +6,12 @@ Documentación técnica en español del sistema de telemetría anónima de uso i
 
 ## 1. Principios de privacidad y compatibilidad con Google Play Protect
 
-El sistema fue diseñado desde cero (sin SDKs externos) para medir qué consolas, juegos y funciones se utilizan más **sin comprometer la privacidad del usuario ni generar alertas de seguridad**:
+El sistema se diseñó sin SDKs externos para medir el uso de consolas, juegos y funciones, minimizando los datos recopilados:
 
 - **Cero SDKs de terceros:** no incluye Firebase, Google Analytics, Mixpanel ni librerías de rastreo o publicidad.
 - **Cero permisos nuevos en Android:** únicamente realiza peticiones `POST` por **HTTPS** usando el cliente `OkHttp` ya existente en la app.
-- **Cero datos personales (PII):** nunca lee ni transmite cuentas, correos, nombres de usuario, `ANDROID_ID`, IMEI, Advertising ID, dirección MAC, rutas locales del teléfono ni direcciones IP.
+- **Datos minimizados:** nunca lee ni transmite cuentas, correos, nombres de usuario, `ANDROID_ID`, IMEI, Advertising ID, dirección MAC ni rutas locales del teléfono; el Worker no guarda la dirección IP.
+- **Modelo de dispositivo:** Android envía el fabricante y modelo informados por el sistema al abrir la app. No son identificadores persistentes, pero combinados con país, fecha y eventos podrían contribuir a identificar indirectamente a alguien, especialmente en grupos pequeños.
 - **Sesión efímera en memoria:** `AnalyticsClient` genera un `sessionToken` aleatorio de 12 caracteres al iniciar el proceso y lo descarta al cerrar la app (no se persiste en disco ni se usa para rastrear usuarios entre días).
 - **Lista blanca estricta:** tanto el cliente Android como el Worker de Cloudflare rechazan cualquier evento fuera del conjunto permitido y sanean/recortan longitudes antes de guardar.
 - **Control total del usuario (opt-out):** en *Ajustes → Estadísticas anónimas de uso*, el usuario puede desactivar el envío de telemetría en cualquier momento (`SecurePrefsStore.saveAnalyticsEnabled(false)`).
@@ -42,7 +43,7 @@ Panel web privado (/dashboard?token=...) y API JSON (/v1/stats?days=30&token=...
 
 | Evento | Cuándo se envía | Campos principales |
 | --- | --- | --- |
-| `app_open` | Al iniciar la aplicación | `platform`, `appVersion`, `sessionToken` |
+| `app_open` | Al iniciar la aplicación | `platform`, `appVersion`, `sessionToken`, `deviceManufacturer`, `deviceModel` (Android) |
 | `console_open` | Al abrir el catálogo de una consola | `consoleId` |
 | `download_start` | Al iniciar una descarga (HTTP o BitTorrent) | `consoleId`, `gameName`, `detail` (`http`/`torrent`) |
 | `download_complete` | Al finalizar una descarga correctamente | `consoleId`, `gameName`, `detail` |
@@ -63,7 +64,9 @@ Base pública del servicio: `https://vickymianbox-analytics.vickymianbox.workers
 - `GET /health`: verificación pública de estado (`{"ok":true,"service":"vickymianbox-analytics"}`).
 - `POST /v1/events`: ingesta de un evento individual o lote (`{ "events": [...] }`, máximo 20 eventos y 16 KB por petición).
 - `GET /v1/stats?days=30&token=<DASHBOARD_TOKEN>`: devuelve estadísticas agregadas en JSON (también acepta cabecera `Authorization: Bearer <DASHBOARD_TOKEN>`).
-- `GET /dashboard?days=30&token=<DASHBOARD_TOKEN>`: panel web HTML oscuro con resumen de sesiones, top de juegos descargados y jugados, actividad por consola, tiempos de juego, versiones activas y distribución por país.
+- `GET /dashboard?days=30&token=<DASHBOARD_TOKEN>`: panel web HTML oscuro con resumen de sesiones, top de juegos descargados y jugados, actividad por consola, tiempos de juego, versiones activas y distribución por país y dispositivo.
+
+El panel y `/v1/stats` agrupan las aperturas por fabricante y modelo, contando sesiones y aperturas en el período. Los eventos anteriores o de clientes que no informan esos campos aparecen como «No informado»; no se pueden reconstruir retroactivamente.
 
 > [!IMPORTANT]
 > El secreto `DASHBOARD_TOKEN` **nunca** se guarda en Git ni en el APK. Vive únicamente como secreto encriptado en Cloudflare Workers y en la copia local ignorada por Git `build-data/analytics-dashboard.json`.
@@ -86,8 +89,11 @@ Base pública del servicio: `https://vickymianbox-analytics.vickymianbox.workers
 ```powershell
 Set-Location workers\analytics
 
-# Aplicar cambios de esquema a D1 remoto
+# Para una base nueva, crear el esquema completo:
 npx wrangler d1 execute vickymianbox-analytics --remote --file=schema.sql
+
+# Para la base existente creada antes de agregar dispositivos, aplicar UNA vez:
+npx wrangler d1 execute vickymianbox-analytics --remote --file=migrations/0001_add_device.sql
 
 # Rotar el token privado del dashboard
 npx wrangler secret put DASHBOARD_TOKEN
@@ -95,3 +101,5 @@ npx wrangler secret put DASHBOARD_TOKEN
 # Redesplegar el Worker tras cambios
 npx wrangler deploy
 ```
+
+En una base existente, aplica la migración antes de desplegar el Worker; los clientes anteriores siguen funcionando y los nuevos campos quedan vacíos. No ejecutes la migración sobre una base nueva creada con el `schema.sql` actual. El modelo comenzará a aparecer cuando los dispositivos actualicen la app y envíen una apertura con estadísticas habilitadas.

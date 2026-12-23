@@ -111,6 +111,14 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
         viewModel.confirmDownloadWithFolder(uri)
     }
 
+    private val switchEmulatorFolderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            runCatching { contentResolver.takePersistableUriPermission(uri, flags) }
+        }
+        viewModel.onSwitchEmulatorFolderPicked(uri)
+    }
+
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ -> }
 
@@ -130,6 +138,7 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
                     onPickLocalRomsFolder = { localRomsFolderPicker.launch(null) },
                     onPickBiosFile = { biosFilePicker.launch(arrayOf("*/*")) },
                     onPickFolderForDownload = { initialUri -> downloadFolderPicker.launch(initialUri) },
+                    onPickSwitchEmulatorFolder = { initialUri -> switchEmulatorFolderPicker.launch(initialUri) },
                     onOpenDownloadFolder = ::openDownloadFolder,
                     onLaunchLibretroPlayer = ::launchLibretroPlayer,
                     onOpenExternalUrl = ::openExternalBrowserUrl,

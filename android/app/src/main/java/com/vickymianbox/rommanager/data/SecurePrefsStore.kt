@@ -163,6 +163,26 @@ class SecurePrefsStore(context: Context) {
         prefs.edit().putString(KEY_CONTROLLER_MAPPING, json.encodeToString(config)).apply()
     }
 
+    fun getSwitchAutoConfigTreeUri(): String? = prefs.getString(KEY_SWITCH_AUTO_CONFIG_URI, null)
+
+    fun saveSwitchAutoConfigTreeUri(uri: String?) {
+        if (uri.isNullOrBlank()) {
+            prefs.edit().remove(KEY_SWITCH_AUTO_CONFIG_URI).apply()
+        } else {
+            prefs.edit().putString(KEY_SWITCH_AUTO_CONFIG_URI, uri).apply()
+        }
+    }
+
+    fun getSwitchAutoConfiguredPackage(): String? = prefs.getString(KEY_SWITCH_AUTO_CONFIG_PKG, null)
+
+    fun saveSwitchAutoConfiguredPackage(packageName: String?) {
+        if (packageName.isNullOrBlank()) {
+            prefs.edit().remove(KEY_SWITCH_AUTO_CONFIG_PKG).apply()
+        } else {
+            prefs.edit().putString(KEY_SWITCH_AUTO_CONFIG_PKG, packageName).apply()
+        }
+    }
+
     companion object {
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val KEY_ALIAS = "vickymianbox_master_aes_key"
@@ -176,5 +196,7 @@ class SecurePrefsStore(context: Context) {
         private const val KEY_ANALYTICS_ENABLED = "analytics_enabled"
         private const val KEY_SHOW_EXTERNAL_EMULATORS = "show_external_emulators"
         private const val KEY_CONTROLLER_MAPPING = "controller_mapping_json"
+        private const val KEY_SWITCH_AUTO_CONFIG_URI = "switch_auto_config_uri"
+        private const val KEY_SWITCH_AUTO_CONFIG_PKG = "switch_auto_config_pkg"
     }
 }

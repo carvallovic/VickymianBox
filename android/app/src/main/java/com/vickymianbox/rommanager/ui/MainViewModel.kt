@@ -36,6 +36,7 @@ import com.vickymianbox.rommanager.emulator.RomLaunchPlan
 import com.vickymianbox.rommanager.emulator.RomPreparationStage
 import com.vickymianbox.rommanager.emulator.StandaloneEmulatorLauncher
 import com.vickymianbox.rommanager.emulator.StandaloneLaunchResult
+import com.vickymianbox.rommanager.emulator.SwitchAutoConfigurator
 import com.vickymianbox.rommanager.update.AndroidArtifact
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -129,6 +130,18 @@ data class LaunchUiState(
     val crashDiagnostic: String = ""
 )
 
+data class SwitchAutoSetupUiState(
+    val visible: Boolean = false,
+    val running: Boolean = false,
+    val emulatorName: String = "Eden",
+    val packageName: String = "",
+    val stepTitle: String = "",
+    val detail: String = "",
+    val progressFraction: Float? = null,
+    val error: String = "",
+    val hasPendingGameLaunch: Boolean = false
+)
+
 data class PendingBiosImport(
     val consoleFolder: String,
     val requirement: BiosRequirement
@@ -184,6 +197,8 @@ data class MainUiState(
     val analyticsEnabled: Boolean = true,
     val showExternalEmulators: Boolean = false,
     val switchEmulatorInstalled: InstalledStandaloneEmulator? = null,
+    val switchAutoConfigured: Boolean = false,
+    val switchAutoSetup: SwitchAutoSetupUiState = SwitchAutoSetupUiState(),
     val settingsBusy: Boolean = false,
     val update: UpdateUiState = UpdateUiState()
 )
@@ -225,7 +240,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _pickFolderForDownload = MutableSharedFlow<Uri?>(extraBufferCapacity = 2)
     val pickFolderForDownload: SharedFlow<Uri?> = _pickFolderForDownload.asSharedFlow()
 
+    private val _pickSwitchEmulatorFolder = MutableSharedFlow<Uri>(extraBufferCapacity = 2)
+    val pickSwitchEmulatorFolder: SharedFlow<Uri> = _pickSwitchEmulatorFolder.asSharedFlow()
+
     private var pendingDownloadGame: GameEntry? = null
+    private var pendingSwitchLaunchPlan: RomLaunchPlan? = null
+    private var awaitingSwitchInstallReturn: Boolean = false
 
     private val autoCoverSemaphore = Semaphore(4)
     private val attemptedAutoCoverIds = Collections.synchronizedSet(mutableSetOf<String>())
@@ -352,7 +372,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 controllerMapping = prefs.getControllerMappingConfig(),
                 analyticsEnabled = prefs.isAnalyticsEnabled(),
                 showExternalEmulators = includeExternal,
-                switchEmulatorInstalled = detectSwitchEmulator()
+                switchEmulatorInstalled = detectSwitchEmulator(),
+                switchAutoConfigured = isSwitchConfiguredForInstalled(detectSwitchEmulator())
             )
         }
     }
@@ -362,13 +383,53 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return StandaloneEmulatorLauncher.detectInstalledEmulator(app, spec)
     }
 
+    private fun isSwitchConfiguredForInstalled(installed: InstalledStandaloneEmulator?): Boolean {
+        if (installed == null) return false
+        return prefs.getSwitchAutoConfiguredPackage() == installed.packageName
+    }
+
     fun refreshStandaloneEmulators() {
-        _uiState.update { it.copy(switchEmulatorInstalled = detectSwitchEmulator()) }
+        val prevInstalled = _uiState.value.switchEmulatorInstalled
+        val installed = detectSwitchEmulator()
+        val configured = isSwitchConfiguredForInstalled(installed)
+        _uiState.update {
+            it.copy(
+                switchEmulatorInstalled = installed,
+                switchAutoConfigured = configured
+            )
+        }
+
+        // Si el usuario acaba de volver tras instalar Eden y aún no está configurado, ofrecer la
+        // auto-configuración en 1 toque automáticamente.
+        if (installed != null &&
+            !configured &&
+            SwitchAutoConfigurator.supportsAutomaticProvisioning(installed.packageName) &&
+            (awaitingSwitchInstallReturn || prevInstalled == null && _uiState.value.launchState.standaloneMissingApp?.consoleId == "switch")
+        ) {
+            awaitingSwitchInstallReturn = false
+            _uiState.update {
+                it.copy(
+                    launchState = LaunchUiState(),
+                    switchAutoSetup = SwitchAutoSetupUiState(
+                        visible = true,
+                        running = false,
+                        emulatorName = installed.displayName,
+                        packageName = installed.packageName,
+                        hasPendingGameLaunch = pendingSwitchLaunchPlan != null
+                    )
+                )
+            }
+        }
     }
 
     fun openInstalledSwitchEmulator() {
         val installed = detectSwitchEmulator()
-        _uiState.update { it.copy(switchEmulatorInstalled = installed) }
+        _uiState.update {
+            it.copy(
+                switchEmulatorInstalled = installed,
+                switchAutoConfigured = isSwitchConfiguredForInstalled(installed)
+            )
+        }
         if (installed == null) {
             _messages.tryEmit("No se detectó ningún emulador de Switch instalado todavía.")
             return
@@ -381,15 +442,174 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun openSwitchEmulatorDownload(onOpenUrl: (String) -> Unit) {
         val spec = runtimeRegistry.resolve("switch")?.spec?.android ?: return
+        awaitingSwitchInstallReturn = true
         viewModelScope.launch {
             val (bestUrl, isFromR2) = StandaloneEmulatorLauncher.resolveBestInstallUrl(spec)
             if (isFromR2) {
-                _messages.tryEmit("Descargando Eden desde tu servidor R2…")
+                _messages.tryEmit("Descargando Eden APK desde tu R2… Al terminar vuelve a VickymianBox.")
             }
             if (bestUrl.isNotBlank()) {
                 onOpenUrl(bestUrl)
             }
         }
+    }
+
+    fun startSwitchAutoSetupDialog(forceReconfigure: Boolean = false) {
+        val installed = detectSwitchEmulator()
+        if (installed == null) {
+            _messages.tryEmit("Primero instala Eden desde Ajustes → Nintendo Switch.")
+            return
+        }
+        if (!SwitchAutoConfigurator.supportsAutomaticProvisioning(installed.packageName)) {
+            _messages.tryEmit("${installed.displayName} no expone DocumentProvider automático; ábrelo directamente.")
+            return
+        }
+        // Si ya tenemos permiso persistente sobre la carpeta de Eden y el usuario pidió re-configurar, ejecutar directo
+        val savedUri = prefs.getSwitchAutoConfigTreeUri()?.let { runCatching { Uri.parse(it) }.getOrNull() }
+        if (forceReconfigure && savedUri != null && SwitchAutoConfigurator.isMatchingEmulatorTreeUri(savedUri, installed.packageName)) {
+            runSwitchAutoProvisioning(savedUri, installed)
+            return
+        }
+        _uiState.update {
+            it.copy(
+                switchAutoSetup = SwitchAutoSetupUiState(
+                    visible = true,
+                    running = false,
+                    emulatorName = installed.displayName,
+                    packageName = installed.packageName,
+                    hasPendingGameLaunch = pendingSwitchLaunchPlan != null
+                )
+            )
+        }
+    }
+
+    fun requestSwitchEmulatorFolderPermission() {
+        val installed = detectSwitchEmulator() ?: return
+        val savedUri = prefs.getSwitchAutoConfigTreeUri()?.let { runCatching { Uri.parse(it) }.getOrNull() }
+        if (savedUri != null && SwitchAutoConfigurator.isMatchingEmulatorTreeUri(savedUri, installed.packageName)) {
+            val stillValid = runCatching {
+                val doc = DocumentFile.fromTreeUri(app, savedUri)
+                doc != null && doc.exists() && doc.canWrite()
+            }.getOrDefault(false)
+            if (stillValid) {
+                runSwitchAutoProvisioning(savedUri, installed)
+                return
+            }
+        }
+        val initialUri = SwitchAutoConfigurator.buildInitialTreeUri(installed.packageName)
+        _pickSwitchEmulatorFolder.tryEmit(initialUri)
+    }
+
+    fun onSwitchEmulatorFolderPicked(uri: Uri?) {
+        val installed = detectSwitchEmulator() ?: return
+        if (uri == null) {
+            _uiState.update {
+                it.copy(
+                    switchAutoSetup = it.switchAutoSetup.copy(
+                        running = false,
+                        error = "No se otorgó permiso a la carpeta de ${installed.displayName}. Pulsa «Autorizar y configurar» y luego «USAR ESTA CARPETA»."
+                    )
+                )
+            }
+            return
+        }
+        if (!SwitchAutoConfigurator.isMatchingEmulatorTreeUri(uri, installed.packageName)) {
+            _uiState.update {
+                it.copy(
+                    switchAutoSetup = it.switchAutoSetup.copy(
+                        visible = true,
+                        running = false,
+                        error = "Elegiste otra carpeta. Abre el menú lateral izquierdo (☰), toca «${installed.displayName}» y luego pulsa «USAR ESTA CARPETA»."
+                    )
+                )
+            }
+            return
+        }
+        prefs.saveSwitchAutoConfigTreeUri(uri.toString())
+        runSwitchAutoProvisioning(uri, installed)
+    }
+
+    private fun runSwitchAutoProvisioning(treeUri: Uri, installed: InstalledStandaloneEmulator) {
+        if (_uiState.value.switchAutoSetup.running) return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    switchAutoSetup = SwitchAutoSetupUiState(
+                        visible = true,
+                        running = true,
+                        emulatorName = installed.displayName,
+                        packageName = installed.packageName,
+                        stepTitle = "Iniciando configuración automática de ${installed.displayName}…",
+                        progressFraction = 0.01f,
+                        hasPendingGameLaunch = pendingSwitchLaunchPlan != null
+                    )
+                )
+            }
+            try {
+                val summary = SwitchAutoConfigurator.configureEmulatorFromR2(
+                    context = app,
+                    treeUri = treeUri,
+                    biosRepository = biosRepo,
+                    tempCacheDir = storageLayout.cacheRootDir
+                ) { progress ->
+                    _uiState.update { state ->
+                        state.copy(
+                            switchAutoSetup = state.switchAutoSetup.copy(
+                                stepTitle = progress.stepTitle,
+                                detail = progress.detail,
+                                progressFraction = progress.progressFraction
+                            )
+                        )
+                    }
+                }
+                prefs.saveSwitchAutoConfiguredPackage(installed.packageName)
+                analytics.track(
+                    event = AnalyticsClient.EVENT_FEATURE_USED,
+                    consoleId = "switch",
+                    detail = "switch_auto_setup:${installed.displayName.lowercase()}"
+                )
+                val totalFw = summary.firmwareFilesInstalled + summary.firmwareFilesSkipped
+                _messages.tryEmit(
+                    "${installed.displayName} listo: ${summary.keysInstalled} claves, $totalFw archivos de Firmware 22.5.0 y Español configurados."
+                )
+                val pendingPlan = pendingSwitchLaunchPlan
+                pendingSwitchLaunchPlan = null
+                _uiState.update {
+                    it.copy(
+                        switchAutoConfigured = true,
+                        switchAutoSetup = SwitchAutoSetupUiState()
+                    )
+                }
+                if (pendingPlan != null) {
+                    launchStandalonePlanDirect(pendingPlan)
+                }
+            } catch (e: Exception) {
+                _uiState.update { state ->
+                    state.copy(
+                        switchAutoSetup = state.switchAutoSetup.copy(
+                            visible = true,
+                            running = false,
+                            error = e.message ?: "No se pudo completar la configuración automática de ${installed.displayName}."
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    fun skipSwitchAutoSetupAndLaunch() {
+        val pendingPlan = pendingSwitchLaunchPlan
+        pendingSwitchLaunchPlan = null
+        _uiState.update { it.copy(switchAutoSetup = SwitchAutoSetupUiState()) }
+        if (pendingPlan != null) {
+            viewModelScope.launch { launchStandalonePlanDirect(pendingPlan) }
+        }
+    }
+
+    fun dismissSwitchAutoSetup() {
+        if (_uiState.value.switchAutoSetup.running) return
+        pendingSwitchLaunchPlan = null
+        _uiState.update { it.copy(switchAutoSetup = SwitchAutoSetupUiState()) }
     }
 
     private fun resolveDownloadFolderLabel(uriString: String?): String {
@@ -907,45 +1127,45 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
 
                     AndroidEngineType.STANDALONE_INTENT -> {
-                        when (val res = StandaloneEmulatorLauncher.launch(app, plan)) {
-                            is StandaloneLaunchResult.Launched -> {
-                                _uiState.update { it.copy(launchState = LaunchUiState()) }
-                                analytics.track(
-                                    event = AnalyticsClient.EVENT_FEATURE_USED,
-                                    consoleId = entry.consoleId,
-                                    gameName = entry.title,
-                                    detail = "standalone_launch:${res.appName}"
-                                )
-                                _messages.tryEmit("Abriendo en ${res.appName}…")
-                            }
-                            is StandaloneLaunchResult.NotInstalled -> {
-                                _uiState.update { state ->
-                                    state.copy(
-                                        launchState = LaunchUiState(
-                                            active = true,
-                                            loading = false,
-                                            title = entry.title,
-                                            stageLabel = RomPreparationStage.READY.label,
-                                            plan = plan,
-                                            standaloneMissingApp = res
+                        // Para Nintendo Switch: si Eden ya está instalado pero aún no pasó por la
+                        // auto-configuración de keys + Firmware 22.5.0 + Español, ofrecerla en 1 toque
+                        // antes de lanzar el juego y abrir el juego automáticamente al terminar.
+                        if (runtime.canonicalId == "switch") {
+                            val installedSwitch = StandaloneEmulatorLauncher.detectInstalledEmulator(app, runtime.spec.android)
+                            if (installedSwitch != null &&
+                                SwitchAutoConfigurator.supportsAutomaticProvisioning(installedSwitch.packageName) &&
+                                !isSwitchConfiguredForInstalled(installedSwitch)
+                            ) {
+                                val savedUri = prefs.getSwitchAutoConfigTreeUri()?.let { runCatching { Uri.parse(it) }.getOrNull() }
+                                val alreadyProvisioned = savedUri != null &&
+                                    SwitchAutoConfigurator.isMatchingEmulatorTreeUri(savedUri, installedSwitch.packageName) &&
+                                    SwitchAutoConfigurator.verifyAlreadyProvisioned(app, savedUri)
+                                if (alreadyProvisioned) {
+                                    prefs.saveSwitchAutoConfiguredPackage(installedSwitch.packageName)
+                                    _uiState.update { it.copy(switchAutoConfigured = true) }
+                                } else {
+                                    pendingSwitchLaunchPlan = plan
+                                    _uiState.update {
+                                        it.copy(
+                                            launchState = LaunchUiState(),
+                                            switchEmulatorInstalled = installedSwitch,
+                                            switchAutoSetup = SwitchAutoSetupUiState(
+                                                visible = true,
+                                                running = false,
+                                                emulatorName = installedSwitch.displayName,
+                                                packageName = installedSwitch.packageName,
+                                                hasPendingGameLaunch = true
+                                            )
                                         )
-                                    )
+                                    }
+                                    return@launch
                                 }
-                            }
-                            is StandaloneLaunchResult.Failed -> {
-                                _uiState.update { state ->
-                                    state.copy(
-                                        launchState = LaunchUiState(
-                                            active = true,
-                                            loading = false,
-                                            title = entry.title,
-                                            plan = plan,
-                                            error = res.message
-                                        )
-                                    )
-                                }
+                            } else if (installedSwitch == null) {
+                                pendingSwitchLaunchPlan = plan
+                                awaitingSwitchInstallReturn = true
                             }
                         }
+                        launchStandalonePlanDirect(plan)
                     }
 
                     else -> {
@@ -970,6 +1190,49 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             loading = false,
                             title = entry.title,
                             error = e.message ?: "No se pudo preparar el ROM para ejecutar."
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    private suspend fun launchStandalonePlanDirect(plan: RomLaunchPlan) {
+        val entry = plan.entry
+        when (val res = StandaloneEmulatorLauncher.launch(app, plan)) {
+            is StandaloneLaunchResult.Launched -> {
+                _uiState.update { it.copy(launchState = LaunchUiState()) }
+                analytics.track(
+                    event = AnalyticsClient.EVENT_FEATURE_USED,
+                    consoleId = entry.consoleId,
+                    gameName = entry.title,
+                    detail = "standalone_launch:${res.appName}"
+                )
+                _messages.tryEmit("Abriendo en ${res.appName}…")
+            }
+            is StandaloneLaunchResult.NotInstalled -> {
+                _uiState.update { state ->
+                    state.copy(
+                        launchState = LaunchUiState(
+                            active = true,
+                            loading = false,
+                            title = entry.title,
+                            stageLabel = RomPreparationStage.READY.label,
+                            plan = plan,
+                            standaloneMissingApp = res
+                        )
+                    )
+                }
+            }
+            is StandaloneLaunchResult.Failed -> {
+                _uiState.update { state ->
+                    state.copy(
+                        launchState = LaunchUiState(
+                            active = true,
+                            loading = false,
+                            title = entry.title,
+                            plan = plan,
+                            error = res.message
                         )
                     )
                 }

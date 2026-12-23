@@ -37,6 +37,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
@@ -91,6 +92,7 @@ fun VickymianBoxApp(
     onPickLocalRomsFolder: () -> Unit,
     onPickBiosFile: () -> Unit,
     onPickFolderForDownload: (Uri?) -> Unit,
+    onPickSwitchEmulatorFolder: (Uri) -> Unit,
     onOpenDownloadFolder: (DownloadRecord) -> Unit,
     onLaunchLibretroPlayer: (RomLaunchPlan) -> Unit,
     onOpenExternalUrl: (String) -> Unit,
@@ -113,6 +115,12 @@ fun VickymianBoxApp(
     LaunchedEffect(Unit) {
         viewModel.pickFolderForDownload.collect { initialUri ->
             onPickFolderForDownload(initialUri)
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.pickSwitchEmulatorFolder.collect { initialUri ->
+            onPickSwitchEmulatorFolder(initialUri)
         }
     }
 
@@ -343,6 +351,7 @@ fun VickymianBoxApp(
                             onOpenBiosManager = viewModel::openBiosManager,
                             onOpenSwitchEmulator = viewModel::openInstalledSwitchEmulator,
                             onInstallSwitchEmulator = { viewModel.openSwitchEmulatorDownload(onOpenExternalUrl) },
+                            onAutoConfigureSwitch = { force -> viewModel.startSwitchAutoSetupDialog(forceReconfigure = force) },
                             onOpenControllerRemap = viewModel::openControllerRemap,
                             onResetAllControllerMappings = viewModel::resetAllControllerMappings,
                             onToggleShowExternalEmulators = viewModel::setShowExternalEmulators,
@@ -498,6 +507,15 @@ fun VickymianBoxApp(
             onSelectCandidate = viewModel::selectManualArtworkCandidate
         )
     }
+
+    if (state.switchAutoSetup.visible) {
+        SwitchAutoSetupDialog(
+            ui = state.switchAutoSetup,
+            onAuthorizeAndConfigure = viewModel::requestSwitchEmulatorFolderPermission,
+            onSkipAndLaunch = viewModel::skipSwitchAutoSetupAndLaunch,
+            onDismiss = viewModel::dismissSwitchAutoSetup
+        )
+    }
 }
 
 @Composable
@@ -574,9 +592,9 @@ private fun LaunchPreparationDialog(
                                     verticalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
                                     Text("Pasos rápidos (una sola vez):", color = NeonCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                    Text("1. Toca «Instalar ${missing.appName}»" + if (missing.isFromR2) " (descarga directa desde tu R2)." else " y baja el APK arm64.", color = TextPrimary, fontSize = 11.sp)
-                                    Text("2. Abre ${missing.appName} una vez para cargar prod.keys y Firmware de Switch (y elegir idioma Español).", color = TextPrimary, fontSize = 11.sp)
-                                    Text("3. Vuelve a VickymianBox y toca ▶ Jugar: abrirá tu .xci / .nsp directo sin copias extra.", color = TextPrimary, fontSize = 11.sp)
+                                    Text("1. Toca «Instalar ${missing.appName}»" + if (missing.isFromR2) " y autoriza la instalación (APK directo desde tu R2)." else " y autoriza la instalación del APK arm64.", color = TextPrimary, fontSize = 11.sp)
+                                    Text("2. Al volver a VickymianBox solo autoriza 1 permiso de carpeta: la app instalará automáticamente prod.keys, title.keys, Firmware 22.5.0 e idioma Español.", color = TextPrimary, fontSize = 11.sp)
+                                    Text("3. Tu juego abrirá automáticamente sin que tengas que configurar nada manual.", color = TextPrimary, fontSize = 11.sp)
                                 }
                             }
                         } else {
@@ -873,6 +891,112 @@ private fun BiosManagerDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = Color(0xFF041320))
             ) {
                 Text("Cerrar", fontWeight = FontWeight.Bold)
+            }
+        }
+    )
+}
+
+@Composable
+private fun SwitchAutoSetupDialog(
+    ui: SwitchAutoSetupUiState,
+    onAuthorizeAndConfigure: () -> Unit,
+    onSkipAndLaunch: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = { if (!ui.running) onDismiss() },
+        containerColor = BgCard,
+        title = {
+            Column {
+                Text("CONFIGURACIÓN AUTOMÁTICA · SWITCH", color = NeonMagenta, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    if (ui.running) "Configurando ${ui.emulatorName}…" else "Preparar ${ui.emulatorName} automáticamente",
+                    color = TextPrimary,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (ui.running) {
+                    Text(ui.stepTitle, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    if (ui.progressFraction != null) {
+                        LinearProgressIndicator(
+                            progress = { ui.progressFraction },
+                            modifier = Modifier.fillMaxWidth(),
+                            color = NeonEmerald,
+                            trackColor = BgCardElevated
+                        )
+                    } else {
+                        LinearProgressIndicator(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = NeonEmerald,
+                            trackColor = BgCardElevated
+                        )
+                    }
+                    if (ui.detail.isNotBlank()) {
+                        Text(ui.detail, color = NeonCyan, fontSize = 11.sp)
+                    }
+                    Text(
+                        "No cierres la app; al terminar todo quedará listo automáticamente.",
+                        color = TextSecondary,
+                        fontSize = 11.sp
+                    )
+                } else {
+                    Text(
+                        "VickymianBox instalará automáticamente dentro de ${ui.emulatorName} (sin pasos manuales):",
+                        color = TextPrimary,
+                        fontSize = 13.sp
+                    )
+                    Surface(
+                        color = BgCardElevated,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, BorderSubtle),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text("• Claves prod.keys y title.keys (desde R2)", color = NeonEmerald, fontSize = 12.sp)
+                            Text("• Firmware Nintendo Switch 22.5.0 completo (238 archivos)", color = NeonEmerald, fontSize = 12.sp)
+                            Text("• Idioma Español configurado por defecto", color = NeonEmerald, fontSize = 12.sp)
+                        }
+                    }
+                    Text(
+                        "Al tocar el botón se abrirá la carpeta de ${ui.emulatorName}: solo pulsa «USAR ESTA CARPETA» → «PERMITIR» (si aparece otra carpeta, abre el menú ☰ y toca «${ui.emulatorName}»).",
+                        color = TextSecondary,
+                        fontSize = 11.sp
+                    )
+                    if (ui.error.isNotBlank()) {
+                        Text(ui.error, color = ErrorCoral, fontSize = 12.sp)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (!ui.running) {
+                Button(
+                    onClick = onAuthorizeAndConfigure,
+                    colors = ButtonDefaults.buttonColors(containerColor = NeonEmerald, contentColor = Color(0xFF052418))
+                ) {
+                    Text("Autorizar y configurar", fontWeight = FontWeight.Bold)
+                }
+            }
+        },
+        dismissButton = {
+            if (!ui.running) {
+                Row {
+                    if (ui.hasPendingGameLaunch) {
+                        TextButton(onClick = onSkipAndLaunch) {
+                            Text("Abrir sin configurar", color = TextSecondary, fontSize = 12.sp)
+                        }
+                    }
+                    TextButton(onClick = onDismiss) {
+                        Text("Cancelar", color = TextSecondary)
+                    }
+                }
             }
         }
     )

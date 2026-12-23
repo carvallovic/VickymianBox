@@ -65,6 +65,7 @@ fun SettingsScreen(
     onOpenBiosManager: () -> Unit,
     onOpenSwitchEmulator: () -> Unit,
     onInstallSwitchEmulator: () -> Unit,
+    onAutoConfigureSwitch: (Boolean) -> Unit,
     onOpenControllerRemap: () -> Unit,
     onResetAllControllerMappings: () -> Unit,
     onToggleShowExternalEmulators: (Boolean) -> Unit,
@@ -173,23 +174,44 @@ fun SettingsScreen(
         )
 
         val switchEmu = state.switchEmulatorInstalled
+        val switchReady = switchEmu != null && state.switchAutoConfigured
         SettingsCard(
             title = "Nintendo Switch (Eden / Citron / Sudachi)",
-            subtitle = if (switchEmu != null) {
-                "Conectado: ${switchEmu.displayName} (${switchEmu.packageName}) · Listo para jugar"
-            } else {
-                "Falta instalar Eden (sin core Libretro en Android)"
+            subtitle = when {
+                switchReady -> "Listo: ${switchEmu!!.displayName} · Claves, Firmware 22.5.0 y Español instalados"
+                switchEmu != null -> "${switchEmu.displayName} instalado · Falta autorizar configuración automática"
+                else -> "Falta instalar Eden (APK directo desde tu R2)"
             },
-            subtitleColor = if (switchEmu != null) NeonEmerald else NeonMagenta,
-            description = if (switchEmu != null) {
-                "VickymianBox abre tus juegos .xci / .nsp directo en ${switchEmu.displayName} sin copiar archivos grandes (y descomprime .zip/.7z/.rar una sola vez). Abre ${switchEmu.displayName} si necesitas cargar prod.keys o Firmware."
-            } else {
-                "Nintendo Switch requiere una app nativa dedicada (recomendado: Eden). Instálala una vez, carga prod.keys + Firmware en Eden y luego ejecuta tus juegos directo desde VickymianBox."
+            subtitleColor = when {
+                switchReady -> NeonEmerald
+                switchEmu != null -> NeonCyan
+                else -> NeonMagenta
             },
-            primaryLabel = if (switchEmu != null) "Abrir ${switchEmu.displayName}" else "Instalar Eden (Switch)",
-            onPrimary = if (switchEmu != null) onOpenSwitchEmulator else onInstallSwitchEmulator,
-            secondaryLabel = "Keys y Firmware (R2)",
-            onSecondary = { showSwitchSetupDialog = true }
+            description = when {
+                switchReady -> "Todo listo: VickymianBox configuró automáticamente prod.keys, title.keys, Firmware 22.5.0 e idioma Español dentro de ${switchEmu!!.displayName}. Solo toca ▶ Jugar en cualquier título de Switch."
+                switchEmu != null -> "Toca «Configurar automáticamente» y autoriza 1 sola vez la carpeta de ${switchEmu.displayName}: VickymianBox instalará claves, Firmware 22.5.0 e idioma Español sin pasos manuales."
+                else -> "Instala Eden desde tu R2 en 1 toque; al volver, VickymianBox configurará automáticamente prod.keys, title.keys, Firmware 22.5.0 e idioma Español."
+            },
+            primaryLabel = when {
+                switchReady -> "Abrir ${switchEmu!!.displayName}"
+                switchEmu != null -> "Configurar automáticamente"
+                else -> "Instalar Eden (23,8 MB)"
+            },
+            onPrimary = when {
+                switchReady -> onOpenSwitchEmulator
+                switchEmu != null -> { { onAutoConfigureSwitch(false) } }
+                else -> onInstallSwitchEmulator
+            },
+            secondaryLabel = when {
+                switchReady -> "Re-configurar"
+                switchEmu != null -> "Abrir ${switchEmu.displayName}"
+                else -> "Archivos R2 manuales"
+            },
+            onSecondary = when {
+                switchReady -> { { onAutoConfigureSwitch(true) } }
+                switchEmu != null -> onOpenSwitchEmulator
+                else -> { { showSwitchSetupDialog = true } }
+            }
         )
 
         val totalBios = state.biosSummaries.sumOf { it.items.size }

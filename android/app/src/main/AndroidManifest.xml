@@ -32,6 +32,10 @@
         <package android:name="org.nyushu.nyushu_emu" />
         <package android:name="org.uzuy.uzuy_emu" />
         <package android:name="org.kenjinx.android" />
+        <package android:name="info.cemu.cemu" />
+        <package android:name="info.cemu.Cemu" />
+        <package android:name="info.cemu.cemu.debug" />
+        <package android:name="info.cemu.cemu.dev" />
     </queries>
 
     <application

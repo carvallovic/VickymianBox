@@ -989,20 +989,56 @@
     },
     "wiiu": {
       "name": "Nintendo Wii U",
-      "aliases": [],
+      "aliases": ["wii-u"],
       "storageFolder": "wiiu",
-      "extensions": [".wua", ".wux", ".wud", ".rpx"],
+      "extensions": [".wua", ".wux", ".wud", ".wuhb", ".rpx", ".iso", ".elf"],
       "extractArchives": true,
       "archiveExtensions": [".zip", ".7z", ".rar"],
       "android": {
-        "engine": "unsupported"
+        "engine": "standalone_intent",
+        "appName": "Cemu",
+        "visibleByDefault": true,
+        "packageNames": [
+          "info.cemu.cemu",
+          "info.cemu.Cemu",
+          "info.cemu.cemu.debug",
+          "info.cemu.cemu.dev"
+        ],
+        "activityClass": "info.cemu.cemu.emulation.EmulationActivity",
+        "installUrl": "https://github.com/SSimco/Cemu/releases",
+        "r2ApkUrl": "https://pub-e9749ef4f3cc4f61b25e73a026b3d9b5.r2.dev/emulators/cemu-android.apk"
       },
       "windows": {
         "engine": "standalone_exe",
         "emulatorId": "cemu",
         "appName": "Cemu"
       },
-      "bios": []
+      "bios": [
+        {
+          "filename": "keys.txt",
+          "required": false,
+          "md5": "9b60696402ca3524a707f3974370f74a",
+          "description": "Claves de descifrado de Nintendo Wii U (keys.txt) para Cemu"
+        },
+        {
+          "filename": "otp.bin",
+          "required": false,
+          "md5": "db7905dc5b67465d5563753a9af70934",
+          "description": "Archivo OTP de Nintendo Wii U (1 KB) para Cemu"
+        },
+        {
+          "filename": "seeprom.bin",
+          "required": false,
+          "md5": "3b6cd137d963bfc996d0b3dd38a5a130",
+          "description": "Archivo SEEPROM de Nintendo Wii U (512 B) para Cemu"
+        },
+        {
+          "filename": "shareddata.bin",
+          "required": false,
+          "md5": "6924e3c6a145f16d4383253048ea0f9c",
+          "description": "Datos compartidos de Nintendo Wii U (32 MB) para Cemu"
+        }
+      ]
     },
     "ps3": {
       "name": "PlayStation 3",

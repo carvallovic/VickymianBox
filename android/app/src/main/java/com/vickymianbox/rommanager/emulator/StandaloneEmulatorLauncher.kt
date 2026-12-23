@@ -120,9 +120,14 @@ object StandaloneEmulatorLauncher {
             pkg.startsWith("org.nyushu.") -> "Nyushu"
             pkg.startsWith("org.uzuy.") -> "Uzuy"
             pkg.startsWith("org.kenjinx.") -> "Kenji-NX"
+            pkg.startsWith("info.cemu.") -> "Cemu"
             pkg.startsWith("org.vita3k.") -> "Vita3K"
             else -> fallback.ifBlank { packageName }
         }
+    }
+
+    internal fun isCemuPackage(packageName: String): Boolean {
+        return packageName.lowercase().startsWith("info.cemu.")
     }
 
     internal fun isYuzuFamilyPackage(packageName: String): Boolean {
@@ -150,6 +155,9 @@ object StandaloneEmulatorLauncher {
             }
             pkg.startsWith("org.kenjinx.") -> {
                 ordered.add("org.kenjinx.android.MainActivity")
+            }
+            isCemuPackage(pkg) -> {
+                ordered.add("info.cemu.cemu.emulation.EmulationActivity")
             }
             isYuzuFamilyPackage(pkg) -> {
                 ordered.add("org.yuzu.yuzu_emu.activities.EmulationActivity")
@@ -210,9 +218,23 @@ object StandaloneEmulatorLauncher {
         val launchTargetStr = if (shareUri.scheme == "content") shareUri.toString() else romFile.absolutePath
         val activities = candidateActivityClasses(installedPackage, spec)
         val isSwitchYuzuFamily = isYuzuFamilyPackage(installedPackage)
+        val isCemu = isCemuPackage(installedPackage)
         val sharedClip = ClipData.newRawUri(effectiveFilename, shareUri)
 
         for (activityClass in activities) {
+            if (isCemu) {
+                // Cemu Android: EmulationActivity lee intent.extras["info.cemu.cemu.LaunchPath"] o intent.data
+                // con ACTION_VIEW + content:// URI que termina en .wua/.wux/.wud/.wuhb/.rpx/.iso/.elf
+                intents.add(
+                    Intent(Intent.ACTION_VIEW).apply {
+                        component = ComponentName(installedPackage, activityClass)
+                        setDataAndType(shareUri, "*/*")
+                        putExtra("info.cemu.cemu.LaunchPath", launchTargetStr)
+                        clipData = sharedClip
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                )
+            }
             if (isSwitchYuzuFamily) {
                 // 1. ACTION_VIEW con data URI directo + ClipData (asegura propagación de FLAG_GRANT_READ_URI_PERMISSION)
                 intents.add(

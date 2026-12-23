@@ -38,6 +38,7 @@ import com.vickymianbox.rommanager.emulator.RomStreamProvider
 import com.vickymianbox.rommanager.emulator.StandaloneEmulatorLauncher
 import com.vickymianbox.rommanager.emulator.StandaloneLaunchResult
 import com.vickymianbox.rommanager.emulator.SwitchAutoConfigurator
+import com.vickymianbox.rommanager.emulator.WiiUAutoConfigurator
 import com.vickymianbox.rommanager.update.AndroidArtifact
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -152,6 +153,27 @@ data class SwitchDiagnosticUiState(
     val report: String = ""
 )
 
+data class WiiUAutoSetupUiState(
+    val visible: Boolean = false,
+    val running: Boolean = false,
+    val awaitingRestart: Boolean = false,
+    val completedSummaryLines: List<String> = emptyList(),
+    val emulatorName: String = "Cemu",
+    val packageName: String = "",
+    val stepTitle: String = "",
+    val detail: String = "",
+    val progressFraction: Float? = null,
+    val error: String = "",
+    val hasPendingGameLaunch: Boolean = false
+)
+
+data class WiiUDiagnosticUiState(
+    val visible: Boolean = false,
+    val loading: Boolean = false,
+    val emulatorName: String = "Cemu",
+    val report: String = ""
+)
+
 data class PendingBiosImport(
     val consoleFolder: String,
     val requirement: BiosRequirement
@@ -210,6 +232,10 @@ data class MainUiState(
     val switchAutoConfigured: Boolean = false,
     val switchAutoSetup: SwitchAutoSetupUiState = SwitchAutoSetupUiState(),
     val switchDiagnostic: SwitchDiagnosticUiState = SwitchDiagnosticUiState(),
+    val wiiuEmulatorInstalled: InstalledStandaloneEmulator? = null,
+    val wiiuAutoConfigured: Boolean = false,
+    val wiiuAutoSetup: WiiUAutoSetupUiState = WiiUAutoSetupUiState(),
+    val wiiuDiagnostic: WiiUDiagnosticUiState = WiiUDiagnosticUiState(),
     val settingsBusy: Boolean = false,
     val update: UpdateUiState = UpdateUiState()
 )
@@ -254,10 +280,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _pickSwitchEmulatorFolder = MutableSharedFlow<Uri>(extraBufferCapacity = 2)
     val pickSwitchEmulatorFolder: SharedFlow<Uri> = _pickSwitchEmulatorFolder.asSharedFlow()
 
+    private val _pickWiiUEmulatorFolder = MutableSharedFlow<Uri>(extraBufferCapacity = 2)
+    val pickWiiUEmulatorFolder: SharedFlow<Uri> = _pickWiiUEmulatorFolder.asSharedFlow()
+
     private var pendingDownloadGame: GameEntry? = null
     private var pendingSwitchLaunchPlan: RomLaunchPlan? = null
     private var awaitingSwitchInstallReturn: Boolean = false
     private var awaitingSwitchRestartReturn: Boolean = false
+    private var pendingWiiULaunchPlan: RomLaunchPlan? = null
+    private var awaitingWiiUInstallReturn: Boolean = false
+    private var awaitingWiiURestartReturn: Boolean = false
 
     private val autoCoverSemaphore = Semaphore(4)
     private val attemptedAutoCoverIds = Collections.synchronizedSet(mutableSetOf<String>())
@@ -388,7 +420,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 analyticsEnabled = prefs.isAnalyticsEnabled(),
                 showExternalEmulators = includeExternal,
                 switchEmulatorInstalled = detectSwitchEmulator(),
-                switchAutoConfigured = isSwitchConfiguredForInstalled(detectSwitchEmulator())
+                switchAutoConfigured = isSwitchConfiguredForInstalled(detectSwitchEmulator()),
+                wiiuEmulatorInstalled = detectWiiUEmulator(),
+                wiiuAutoConfigured = isWiiUConfiguredForInstalled(detectWiiUEmulator())
             )
         }
     }
@@ -404,14 +438,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             prefs.getSwitchAutoConfiguredVersion() >= SwitchAutoConfigurator.CONFIG_SCHEMA_VERSION
     }
 
+    private fun detectWiiUEmulator(): InstalledStandaloneEmulator? {
+        val spec = runtimeRegistry.resolve("wiiu")?.spec?.android ?: return null
+        return StandaloneEmulatorLauncher.detectInstalledEmulator(app, spec)
+    }
+
+    private fun isWiiUConfiguredForInstalled(installed: InstalledStandaloneEmulator?): Boolean {
+        if (installed == null) return false
+        return prefs.getWiiUAutoConfiguredPackage() == installed.packageName &&
+            prefs.getWiiUAutoConfiguredVersion() >= WiiUAutoConfigurator.CONFIG_SCHEMA_VERSION
+    }
+
     fun refreshStandaloneEmulators() {
         val prevInstalled = _uiState.value.switchEmulatorInstalled
         val installed = detectSwitchEmulator()
         val configured = isSwitchConfiguredForInstalled(installed)
+        val prevWiiUInstalled = _uiState.value.wiiuEmulatorInstalled
+        val wiiuInstalled = detectWiiUEmulator()
+        val wiiuConfigured = isWiiUConfiguredForInstalled(wiiuInstalled)
         _uiState.update {
             it.copy(
                 switchEmulatorInstalled = installed,
-                switchAutoConfigured = configured
+                switchAutoConfigured = configured,
+                wiiuEmulatorInstalled = wiiuInstalled,
+                wiiuAutoConfigured = wiiuConfigured
             )
         }
 
@@ -434,6 +484,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
+        // Si el usuario acaba de volver tras pulsar «Forzar detención» en Cemu, lanzar el juego
+        // pendiente automáticamente en un proceso 100% limpio de Cemu.
+        if (awaitingWiiURestartReturn) {
+            awaitingWiiURestartReturn = false
+            val pendingPlan = pendingWiiULaunchPlan
+            pendingWiiULaunchPlan = null
+            _uiState.update { it.copy(wiiuAutoSetup = WiiUAutoSetupUiState()) }
+            if (pendingPlan != null) {
+                viewModelScope.launch { launchStandalonePlanDirect(pendingPlan) }
+            } else if (wiiuInstalled != null) {
+                _messages.tryEmit("${wiiuInstalled.displayName} reiniciado con claves Wii U, Turnip y controles listos.")
+            }
+            return
+        }
+
         // Verificar en segundo plano que la carpeta autorizada de Eden siga siendo la raíz
         // y conserve prod.keys + Firmware + driver Turnip (en Adreno) reales en disco.
         if (installed != null && configured && SwitchAutoConfigurator.supportsAutomaticProvisioning(installed.packageName)) {
@@ -444,6 +509,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     if (!reallyProvisioned) {
                         prefs.saveSwitchAutoConfiguredPackage(null)
                         _uiState.update { it.copy(switchAutoConfigured = false) }
+                    }
+                }
+            }
+        }
+
+        // Verificar en segundo plano que Cemu siga conservando keys.txt en su carpeta raíz
+        if (wiiuInstalled != null && wiiuConfigured && WiiUAutoConfigurator.supportsAutomaticProvisioning(wiiuInstalled.packageName)) {
+            val savedUri = prefs.getWiiUAutoConfigTreeUri()?.let { runCatching { Uri.parse(it) }.getOrNull() }
+            if (savedUri != null) {
+                viewModelScope.launch {
+                    val reallyProvisioned = WiiUAutoConfigurator.verifyAlreadyProvisioned(app, savedUri)
+                    if (!reallyProvisioned) {
+                        prefs.saveWiiUAutoConfiguredPackage(null)
+                        _uiState.update { it.copy(wiiuAutoConfigured = false) }
                     }
                 }
             }
@@ -466,6 +545,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         emulatorName = installed.displayName,
                         packageName = installed.packageName,
                         hasPendingGameLaunch = pendingSwitchLaunchPlan != null
+                    )
+                )
+            }
+        }
+
+        // Si el usuario acaba de volver tras instalar Cemu y aún no está configurado, ofrecer la
+        // auto-configuración en 1 toque automáticamente.
+        if (wiiuInstalled != null &&
+            !wiiuConfigured &&
+            WiiUAutoConfigurator.supportsAutomaticProvisioning(wiiuInstalled.packageName) &&
+            (awaitingWiiUInstallReturn || prevWiiUInstalled == null && _uiState.value.launchState.standaloneMissingApp?.consoleId == "wiiu")
+        ) {
+            awaitingWiiUInstallReturn = false
+            _uiState.update {
+                it.copy(
+                    launchState = LaunchUiState(),
+                    wiiuAutoSetup = WiiUAutoSetupUiState(
+                        visible = true,
+                        running = false,
+                        emulatorName = wiiuInstalled.displayName,
+                        packageName = wiiuInstalled.packageName,
+                        hasPendingGameLaunch = pendingWiiULaunchPlan != null
                     )
                 )
             }
@@ -758,6 +859,286 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (_uiState.value.switchAutoSetup.running) return
         pendingSwitchLaunchPlan = null
         _uiState.update { it.copy(switchAutoSetup = SwitchAutoSetupUiState()) }
+    }
+
+    fun openInstalledWiiUEmulator() {
+        val installed = detectWiiUEmulator()
+        _uiState.update {
+            it.copy(
+                wiiuEmulatorInstalled = installed,
+                wiiuAutoConfigured = isWiiUConfiguredForInstalled(installed)
+            )
+        }
+        if (installed == null) {
+            _messages.tryEmit("No se detectó Cemu instalado todavía.")
+            return
+        }
+        val opened = StandaloneEmulatorLauncher.openEmulatorApp(app, installed.packageName)
+        if (!opened) {
+            _messages.tryEmit("No se pudo abrir ${installed.displayName}.")
+        }
+    }
+
+    fun openWiiUEmulatorDownload(onOpenUrl: (String) -> Unit) {
+        val spec = runtimeRegistry.resolve("wiiu")?.spec?.android ?: return
+        awaitingWiiUInstallReturn = true
+        viewModelScope.launch {
+            val (bestUrl, isFromR2) = StandaloneEmulatorLauncher.resolveBestInstallUrl(spec)
+            if (isFromR2) {
+                _messages.tryEmit("Descargando Cemu APK desde tu R2… Al terminar vuelve a VickymianBox.")
+            }
+            if (bestUrl.isNotBlank()) {
+                onOpenUrl(bestUrl)
+            }
+        }
+    }
+
+    fun startWiiUAutoSetupDialog(forceReconfigure: Boolean = false) {
+        val installed = detectWiiUEmulator()
+        if (installed == null) {
+            _messages.tryEmit("Primero instala Cemu desde Ajustes → Nintendo Wii U.")
+            return
+        }
+        if (!WiiUAutoConfigurator.supportsAutomaticProvisioning(installed.packageName)) {
+            _messages.tryEmit("${installed.displayName} no expone DocumentProvider automático; ábrelo directamente.")
+            return
+        }
+        val savedUri = prefs.getWiiUAutoConfigTreeUri()?.let { runCatching { Uri.parse(it) }.getOrNull() }
+        if (forceReconfigure &&
+            savedUri != null &&
+            WiiUAutoConfigurator.isMatchingEmulatorTreeUri(savedUri, installed.packageName) &&
+            WiiUAutoConfigurator.isRootEmulatorTreeUri(savedUri)
+        ) {
+            runWiiUAutoProvisioning(savedUri, installed)
+            return
+        }
+        _uiState.update {
+            it.copy(
+                wiiuAutoSetup = WiiUAutoSetupUiState(
+                    visible = true,
+                    running = false,
+                    emulatorName = installed.displayName,
+                    packageName = installed.packageName,
+                    hasPendingGameLaunch = pendingWiiULaunchPlan != null
+                )
+            )
+        }
+    }
+
+    fun openWiiUDiagnostic() {
+        val installed = detectWiiUEmulator()
+        if (installed == null) {
+            _messages.tryEmit("No se detectó Cemu instalado.")
+            return
+        }
+        val savedUri = prefs.getWiiUAutoConfigTreeUri()?.let { runCatching { Uri.parse(it) }.getOrNull() }
+        _uiState.update {
+            it.copy(
+                wiiuDiagnostic = WiiUDiagnosticUiState(
+                    visible = true,
+                    loading = true,
+                    emulatorName = installed.displayName,
+                    report = "Leyendo carpeta y log de ${installed.displayName}…"
+                )
+            )
+        }
+        viewModelScope.launch {
+            val report = WiiUAutoConfigurator.collectCemuDiagnostic(
+                context = app,
+                treeUri = savedUri,
+                installedPackage = installed.packageName
+            )
+            _uiState.update {
+                it.copy(
+                    wiiuDiagnostic = it.wiiuDiagnostic.copy(
+                        loading = false,
+                        report = report
+                    )
+                )
+            }
+        }
+    }
+
+    fun dismissWiiUDiagnostic() {
+        _uiState.update { it.copy(wiiuDiagnostic = WiiUDiagnosticUiState()) }
+    }
+
+    fun requestWiiUEmulatorFolderPermission() {
+        val installed = detectWiiUEmulator() ?: return
+        val savedUri = prefs.getWiiUAutoConfigTreeUri()?.let { runCatching { Uri.parse(it) }.getOrNull() }
+        if (savedUri != null &&
+            WiiUAutoConfigurator.isMatchingEmulatorTreeUri(savedUri, installed.packageName) &&
+            WiiUAutoConfigurator.isRootEmulatorTreeUri(savedUri)
+        ) {
+            val stillValid = runCatching {
+                val doc = DocumentFile.fromTreeUri(app, savedUri)
+                doc != null && doc.exists() && doc.canWrite()
+            }.getOrDefault(false)
+            if (stillValid) {
+                runWiiUAutoProvisioning(savedUri, installed)
+                return
+            }
+        }
+        val initialUri = WiiUAutoConfigurator.buildInitialTreeUri(installed.packageName)
+        _pickWiiUEmulatorFolder.tryEmit(initialUri)
+    }
+
+    fun onWiiUEmulatorFolderPicked(uri: Uri?) {
+        val installed = detectWiiUEmulator() ?: return
+        if (uri == null) {
+            _uiState.update {
+                it.copy(
+                    wiiuAutoSetup = it.wiiuAutoSetup.copy(
+                        running = false,
+                        error = "No se otorgó permiso a la carpeta de ${installed.displayName}. Pulsa «Autorizar y configurar» y luego «USAR ESTA CARPETA»."
+                    )
+                )
+            }
+            return
+        }
+        if (!WiiUAutoConfigurator.isMatchingEmulatorTreeUri(uri, installed.packageName)) {
+            _uiState.update {
+                it.copy(
+                    wiiuAutoSetup = it.wiiuAutoSetup.copy(
+                        visible = true,
+                        running = false,
+                        error = "Elegiste otra carpeta. Abre el menú lateral izquierdo (☰), toca «${installed.displayName}» y luego pulsa «USAR ESTA CARPETA»."
+                    )
+                )
+            }
+            return
+        }
+        if (!WiiUAutoConfigurator.isRootEmulatorTreeUri(uri)) {
+            val sub = WiiUAutoConfigurator.extractTreeSubfolder(uri).orEmpty()
+            _uiState.update {
+                it.copy(
+                    wiiuAutoSetup = it.wiiuAutoSetup.copy(
+                        visible = true,
+                        running = false,
+                        error = "Entraste en una subcarpeta (${sub.ifBlank { "interna" }}). Retrocede a la carpeta raíz «${installed.displayName}» sin entrar en subcarpetas y pulsa «USAR ESTA CARPETA»."
+                    )
+                )
+            }
+            return
+        }
+        prefs.saveWiiUAutoConfigTreeUri(uri.toString())
+        runWiiUAutoProvisioning(uri, installed)
+    }
+
+    private fun runWiiUAutoProvisioning(treeUri: Uri, installed: InstalledStandaloneEmulator) {
+        if (_uiState.value.wiiuAutoSetup.running) return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    wiiuAutoSetup = WiiUAutoSetupUiState(
+                        visible = true,
+                        running = true,
+                        emulatorName = installed.displayName,
+                        packageName = installed.packageName,
+                        stepTitle = "Iniciando configuración automática de ${installed.displayName}…",
+                        progressFraction = 0.01f,
+                        hasPendingGameLaunch = pendingWiiULaunchPlan != null
+                    )
+                )
+            }
+            try {
+                val summary = WiiUAutoConfigurator.configureEmulatorFromR2(
+                    context = app,
+                    treeUri = treeUri,
+                    installedPackage = installed.packageName,
+                    biosRepository = biosRepo,
+                    tempCacheDir = storageLayout.cacheRootDir
+                ) { progress ->
+                    _uiState.update { state ->
+                        state.copy(
+                            wiiuAutoSetup = state.wiiuAutoSetup.copy(
+                                stepTitle = progress.stepTitle,
+                                detail = progress.detail,
+                                progressFraction = progress.progressFraction
+                            )
+                        )
+                    }
+                }
+                prefs.saveWiiUAutoConfiguredPackage(installed.packageName)
+                prefs.saveWiiUAutoConfiguredVersion(WiiUAutoConfigurator.CONFIG_SCHEMA_VERSION)
+                analytics.track(
+                    event = AnalyticsClient.EVENT_FEATURE_USED,
+                    consoleId = "wiiu",
+                    detail = "wiiu_auto_setup:${installed.displayName.lowercase()}"
+                )
+                val summaryLines = buildList {
+                    add("Claves Wii U (keys.txt)" + if (summary.otpInstalled && summary.seepromInstalled) " + otp.bin + seeprom.bin" else "")
+                    if (summary.sharedDataInstalled) add("Datos compartidos Wii U (shareddata.bin, 32 MB)")
+                    if (summary.turnipDriverInstalled) add("Driver GPU ${summary.turnipDriverName} activado")
+                    if (summary.positionalGamepadName.isNotBlank()) {
+                        add("Wii U GamePad posicional: ${summary.positionalGamepadName} (A=Der, B=Abajo, X=Arriba, Y=Izq)")
+                    }
+                    if (summary.spanishConfigured) add("Idioma Español + gráficos Vulkan")
+                }
+                _uiState.update {
+                    it.copy(
+                        wiiuAutoConfigured = true,
+                        wiiuAutoSetup = WiiUAutoSetupUiState(
+                            visible = true,
+                            running = false,
+                            awaitingRestart = true,
+                            completedSummaryLines = summaryLines,
+                            emulatorName = installed.displayName,
+                            packageName = installed.packageName,
+                            hasPendingGameLaunch = pendingWiiULaunchPlan != null
+                        )
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        wiiuAutoSetup = it.wiiuAutoSetup.copy(
+                            visible = true,
+                            running = false,
+                            error = e.message ?: "No se pudo completar la configuración automática de ${installed.displayName}."
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    fun openWiiUAppInfoToRestart() {
+        val pkg = _uiState.value.wiiuAutoSetup.packageName.ifBlank {
+            detectWiiUEmulator()?.packageName.orEmpty()
+        }
+        if (pkg.isBlank()) return
+        awaitingWiiURestartReturn = true
+        val opened = StandaloneEmulatorLauncher.openEmulatorAppInfo(app, pkg)
+        if (!opened) {
+            awaitingWiiURestartReturn = false
+            _messages.tryEmit("Cierra Cemu desde apps recientes y vuelve a tocar ▶ Jugar.")
+        }
+    }
+
+    fun finishWiiUSetupAndLaunchNow() {
+        awaitingWiiURestartReturn = false
+        val pendingPlan = pendingWiiULaunchPlan
+        pendingWiiULaunchPlan = null
+        _uiState.update { it.copy(wiiuAutoSetup = WiiUAutoSetupUiState()) }
+        if (pendingPlan != null) {
+            viewModelScope.launch { launchStandalonePlanDirect(pendingPlan) }
+        }
+    }
+
+    fun skipWiiUAutoSetupAndLaunch() {
+        val pendingPlan = pendingWiiULaunchPlan
+        pendingWiiULaunchPlan = null
+        _uiState.update { it.copy(wiiuAutoSetup = WiiUAutoSetupUiState()) }
+        if (pendingPlan != null) {
+            viewModelScope.launch { launchStandalonePlanDirect(pendingPlan) }
+        }
+    }
+
+    fun dismissWiiUAutoSetup() {
+        if (_uiState.value.wiiuAutoSetup.running) return
+        pendingWiiULaunchPlan = null
+        _uiState.update { it.copy(wiiuAutoSetup = WiiUAutoSetupUiState()) }
     }
 
     private fun resolveDownloadFolderLabel(uriString: String?): String {
@@ -1347,6 +1728,74 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             } else if (installedSwitch == null) {
                                 pendingSwitchLaunchPlan = plan
                                 awaitingSwitchInstallReturn = true
+                            }
+                        } else if (runtime.canonicalId == "wiiu") {
+                            val installedWiiU = StandaloneEmulatorLauncher.detectInstalledEmulator(app, runtime.spec.android)
+                            if (installedWiiU != null &&
+                                WiiUAutoConfigurator.supportsAutomaticProvisioning(installedWiiU.packageName) &&
+                                !isWiiUConfiguredForInstalled(installedWiiU)
+                            ) {
+                                val savedUri = prefs.getWiiUAutoConfigTreeUri()?.let { runCatching { Uri.parse(it) }.getOrNull() }
+                                val hasValidSavedRoot = savedUri != null &&
+                                    WiiUAutoConfigurator.isMatchingEmulatorTreeUri(savedUri, installedWiiU.packageName) &&
+                                    WiiUAutoConfigurator.isRootEmulatorTreeUri(savedUri)
+                                val alreadyProvisioned = hasValidSavedRoot &&
+                                    WiiUAutoConfigurator.verifyAlreadyProvisioned(app, savedUri!!)
+                                if (alreadyProvisioned) {
+                                    prefs.saveWiiUAutoConfiguredPackage(installedWiiU.packageName)
+                                    prefs.saveWiiUAutoConfiguredVersion(WiiUAutoConfigurator.CONFIG_SCHEMA_VERSION)
+                                    _uiState.update { it.copy(wiiuAutoConfigured = true) }
+                                } else if (hasValidSavedRoot) {
+                                    val canWriteSaved = runCatching {
+                                        val doc = DocumentFile.fromTreeUri(app, savedUri!!)
+                                        doc != null && doc.exists() && doc.canWrite()
+                                    }.getOrDefault(false)
+                                    if (canWriteSaved) {
+                                        pendingWiiULaunchPlan = plan
+                                        _uiState.update {
+                                            it.copy(
+                                                launchState = LaunchUiState(),
+                                                wiiuEmulatorInstalled = installedWiiU
+                                            )
+                                        }
+                                        runWiiUAutoProvisioning(savedUri!!, installedWiiU)
+                                        return@launch
+                                    }
+                                    pendingWiiULaunchPlan = plan
+                                    _uiState.update {
+                                        it.copy(
+                                            launchState = LaunchUiState(),
+                                            wiiuEmulatorInstalled = installedWiiU,
+                                            wiiuAutoSetup = WiiUAutoSetupUiState(
+                                                visible = true,
+                                                running = false,
+                                                emulatorName = installedWiiU.displayName,
+                                                packageName = installedWiiU.packageName,
+                                                hasPendingGameLaunch = true
+                                            )
+                                        )
+                                    }
+                                    return@launch
+                                } else {
+                                    pendingWiiULaunchPlan = plan
+                                    _uiState.update {
+                                        it.copy(
+                                            launchState = LaunchUiState(),
+                                            wiiuEmulatorInstalled = installedWiiU,
+                                            wiiuAutoSetup = WiiUAutoSetupUiState(
+                                                visible = true,
+                                                running = false,
+                                                emulatorName = installedWiiU.displayName,
+                                                packageName = installedWiiU.packageName,
+                                                hasPendingGameLaunch = true
+                                            )
+                                        )
+                                    }
+                                    return@launch
+                                }
+                            } else if (installedWiiU == null) {
+                                pendingWiiULaunchPlan = plan
+                                awaitingWiiUInstallReturn = true
                             }
                         }
                         launchStandalonePlanDirect(plan)

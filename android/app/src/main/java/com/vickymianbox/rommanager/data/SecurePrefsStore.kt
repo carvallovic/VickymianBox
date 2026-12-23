@@ -189,6 +189,32 @@ class SecurePrefsStore(context: Context) {
         prefs.edit().putInt(KEY_SWITCH_AUTO_CONFIG_VER, version).apply()
     }
 
+    fun getWiiUAutoConfigTreeUri(): String? = prefs.getString(KEY_WIIU_AUTO_CONFIG_URI, null)
+
+    fun saveWiiUAutoConfigTreeUri(uri: String?) {
+        if (uri.isNullOrBlank()) {
+            prefs.edit().remove(KEY_WIIU_AUTO_CONFIG_URI).apply()
+        } else {
+            prefs.edit().putString(KEY_WIIU_AUTO_CONFIG_URI, uri).apply()
+        }
+    }
+
+    fun getWiiUAutoConfiguredPackage(): String? = prefs.getString(KEY_WIIU_AUTO_CONFIG_PKG, null)
+
+    fun saveWiiUAutoConfiguredPackage(packageName: String?) {
+        if (packageName.isNullOrBlank()) {
+            prefs.edit().remove(KEY_WIIU_AUTO_CONFIG_PKG).remove(KEY_WIIU_AUTO_CONFIG_VER).apply()
+        } else {
+            prefs.edit().putString(KEY_WIIU_AUTO_CONFIG_PKG, packageName).apply()
+        }
+    }
+
+    fun getWiiUAutoConfiguredVersion(): Int = prefs.getInt(KEY_WIIU_AUTO_CONFIG_VER, 0)
+
+    fun saveWiiUAutoConfiguredVersion(version: Int) {
+        prefs.edit().putInt(KEY_WIIU_AUTO_CONFIG_VER, version).apply()
+    }
+
     companion object {
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val KEY_ALIAS = "vickymianbox_master_aes_key"
@@ -205,5 +231,8 @@ class SecurePrefsStore(context: Context) {
         private const val KEY_SWITCH_AUTO_CONFIG_URI = "switch_auto_config_uri"
         private const val KEY_SWITCH_AUTO_CONFIG_PKG = "switch_auto_config_pkg"
         private const val KEY_SWITCH_AUTO_CONFIG_VER = "switch_auto_config_ver"
+        private const val KEY_WIIU_AUTO_CONFIG_URI = "wiiu_auto_config_uri"
+        private const val KEY_WIIU_AUTO_CONFIG_PKG = "wiiu_auto_config_pkg"
+        private const val KEY_WIIU_AUTO_CONFIG_VER = "wiiu_auto_config_ver"
     }
 }

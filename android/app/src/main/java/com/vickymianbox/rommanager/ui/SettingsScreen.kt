@@ -67,6 +67,10 @@ fun SettingsScreen(
     onInstallSwitchEmulator: () -> Unit,
     onAutoConfigureSwitch: (Boolean) -> Unit,
     onOpenSwitchDiagnostic: () -> Unit,
+    onOpenWiiUEmulator: () -> Unit,
+    onInstallWiiUEmulator: () -> Unit,
+    onAutoConfigureWiiU: (Boolean) -> Unit,
+    onOpenWiiUDiagnostic: () -> Unit,
     onOpenControllerRemap: () -> Unit,
     onResetAllControllerMappings: () -> Unit,
     onToggleShowExternalEmulators: (Boolean) -> Unit,
@@ -84,6 +88,7 @@ fun SettingsScreen(
     var showScreenScraperDialog by remember { mutableStateOf(false) }
     var showTgdbDialog by remember { mutableStateOf(false) }
     var showSwitchSetupDialog by remember { mutableStateOf(false) }
+    var showWiiUSetupDialog by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -217,6 +222,49 @@ fun SettingsScreen(
             onTertiary = if (switchEmu != null) onOpenSwitchDiagnostic else null
         )
 
+        val wiiuEmu = state.wiiuEmulatorInstalled
+        val wiiuReady = wiiuEmu != null && state.wiiuAutoConfigured
+        SettingsCard(
+            title = "Nintendo Wii U (Cemu)",
+            subtitle = when {
+                wiiuReady -> "Listo: ${wiiuEmu!!.displayName} · keys.txt, Turnip, controles posicionales y Español"
+                wiiuEmu != null -> "${wiiuEmu.displayName} instalado · Falta completar configuración automática"
+                else -> "Falta instalar Cemu (APK directo desde tu R2)"
+            },
+            subtitleColor = when {
+                wiiuReady -> NeonEmerald
+                wiiuEmu != null -> NeonCyan
+                else -> NeonMagenta
+            },
+            description = when {
+                wiiuReady -> "Todo listo: VickymianBox instaló keys.txt, otp.bin, seeprom.bin, shareddata.bin, driver GPU Mesa Turnip (en Adreno/Snapdragon), perfil posicional Wii U GamePad e idioma Español dentro de ${wiiuEmu!!.displayName}. Solo toca ▶ Jugar en Mis juegos."
+                wiiuEmu != null -> "Toca «Configurar automáticamente» y autoriza 1 sola vez la carpeta raíz de ${wiiuEmu.displayName}: VickymianBox instalará keys.txt, otp.bin, seeprom.bin, shareddata.bin, Mesa Turnip (en Adreno), controles posicionales e idioma Español sin pasos manuales."
+                else -> "Instala Cemu desde tu R2 en 1 toque; al volver, VickymianBox configurará automáticamente keys.txt, otp.bin, seeprom.bin, shareddata.bin, Mesa Turnip, controles posicionales e idioma Español."
+            },
+            primaryLabel = when {
+                wiiuReady -> "Abrir ${wiiuEmu!!.displayName}"
+                wiiuEmu != null -> "Configurar automáticamente"
+                else -> "Instalar Cemu (31,6 MB)"
+            },
+            onPrimary = when {
+                wiiuReady -> onOpenWiiUEmulator
+                wiiuEmu != null -> { { onAutoConfigureWiiU(false) } }
+                else -> onInstallWiiUEmulator
+            },
+            secondaryLabel = when {
+                wiiuReady -> "Re-configurar"
+                wiiuEmu != null -> "Abrir ${wiiuEmu.displayName}"
+                else -> "Archivos R2 manuales"
+            },
+            onSecondary = when {
+                wiiuReady -> { { onAutoConfigureWiiU(true) } }
+                wiiuEmu != null -> onOpenWiiUEmulator
+                else -> { { showWiiUSetupDialog = true } }
+            },
+            tertiaryLabel = if (wiiuEmu != null) "Diagnóstico / Log" else null,
+            onTertiary = if (wiiuEmu != null) onOpenWiiUDiagnostic else null
+        )
+
         val totalBios = state.biosSummaries.sumOf { it.items.size }
         val readyBios = state.biosSummaries.sumOf { summary -> summary.items.count { it.isReady } }
         val requiredMissing = state.biosSummaries.sumOf { summary -> summary.items.count { it.requirement.required && !it.isReady } }
@@ -266,14 +314,14 @@ fun SettingsScreen(
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Consolas externas adicionales", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     Text(
-                        if (state.showExternalEmulators) "Visible: PS Vita (Vita3K)" else "Oculta: PS Vita (Switch y consolas integradas siempre activas)",
+                        if (state.showExternalEmulators) "Visible: PS Vita (Vita3K)" else "Oculta: PS Vita (Switch, Wii U y consolas integradas siempre activas)",
                         color = if (state.showExternalEmulators) NeonCyan else NeonEmerald,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "Todas las consolas integradas (PS2, GameCube, Wii, 3DS, Saturn, 32X, Dreamcast, PSP, N64, NDS, PS1, Arcade y 2D) y Nintendo Switch ya están visibles. Activa esto solo si también usas Vita3K.",
+                        "Todas las consolas integradas (PS2, GameCube, Wii, 3DS, Saturn, 32X, Dreamcast, PSP, N64, NDS, PS1, Arcade y 2D), Nintendo Switch y Nintendo Wii U ya están visibles. Activa esto solo si también usas Vita3K.",
                         color = TextSecondary,
                         fontSize = 12.sp
                     )
@@ -467,6 +515,70 @@ fun SettingsScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showSwitchSetupDialog = false }) {
+                    Text("Cerrar", color = TextSecondary)
+                }
+            }
+        )
+    }
+
+    if (showWiiUSetupDialog) {
+        AlertDialog(
+            onDismissRequest = { showWiiUSetupDialog = false },
+            containerColor = BgCard,
+            title = {
+                Column {
+                    Text("NINTENDO WII U · CLOUDFLARE R2", color = NeonMagenta, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text("Archivos de configuración Wii U", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Descarga estos archivos directo a tu Android si prefieres instalar Cemu o las claves manualmente:",
+                        color = TextSecondary,
+                        fontSize = 12.sp
+                    )
+                    Button(
+                        onClick = onInstallWiiUEmulator,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = NeonEmerald, contentColor = Color(0xFF052418))
+                    ) {
+                        Text("1. Descargar Cemu APK (31,6 MB)", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    }
+                    OutlinedButton(
+                        onClick = { onOpenExternalUrl("https://pub-e9749ef4f3cc4f61b25e73a026b3d9b5.r2.dev/bios/Wii%20U/keys.txt") },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("2. Descargar keys.txt (439 KB)", color = NeonCyan, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                    }
+                    OutlinedButton(
+                        onClick = { onOpenExternalUrl("https://pub-e9749ef4f3cc4f61b25e73a026b3d9b5.r2.dev/bios/Wii%20U/otp.bin") },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("3. Descargar otp.bin (1 KB)", color = TextPrimary, fontSize = 12.sp)
+                    }
+                    OutlinedButton(
+                        onClick = { onOpenExternalUrl("https://pub-e9749ef4f3cc4f61b25e73a026b3d9b5.r2.dev/bios/Wii%20U/seeprom.bin") },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("4. Descargar seeprom.bin (512 B)", color = TextPrimary, fontSize = 12.sp)
+                    }
+                    OutlinedButton(
+                        onClick = { onOpenExternalUrl("https://pub-e9749ef4f3cc4f61b25e73a026b3d9b5.r2.dev/bios/Wii%20U/shareddata.bin") },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("5. Descargar shareddata.bin (32 MB)", color = NeonCyan, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                    }
+                    OutlinedButton(
+                        onClick = { onOpenExternalUrl("https://pub-e9749ef4f3cc4f61b25e73a026b3d9b5.r2.dev/bios/switch/turnip_driver.zip") },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("6. Descargar Mesa Turnip v26.0.0-R8 (3,3 MB)", color = NeonEmerald, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showWiiUSetupDialog = false }) {
                     Text("Cerrar", color = TextSecondary)
                 }
             }

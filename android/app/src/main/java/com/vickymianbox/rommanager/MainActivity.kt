@@ -119,6 +119,14 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
         viewModel.onSwitchEmulatorFolderPicked(uri)
     }
 
+    private val wiiuEmulatorFolderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            runCatching { contentResolver.takePersistableUriPermission(uri, flags) }
+        }
+        viewModel.onWiiUEmulatorFolderPicked(uri)
+    }
+
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ -> }
 
@@ -139,6 +147,7 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
                     onPickBiosFile = { biosFilePicker.launch(arrayOf("*/*")) },
                     onPickFolderForDownload = { initialUri -> downloadFolderPicker.launch(initialUri) },
                     onPickSwitchEmulatorFolder = { initialUri -> switchEmulatorFolderPicker.launch(initialUri) },
+                    onPickWiiUEmulatorFolder = { initialUri -> wiiuEmulatorFolderPicker.launch(initialUri) },
                     onOpenDownloadFolder = ::openDownloadFolder,
                     onLaunchLibretroPlayer = ::launchLibretroPlayer,
                     onOpenExternalUrl = ::openExternalBrowserUrl,

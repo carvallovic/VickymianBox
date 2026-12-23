@@ -93,7 +93,7 @@ class SystemRuntimeRegistryTest {
     fun resolvesStandaloneAndroidEmulatorsAndArchiveExtractionRules() {
         val registry = loadRealRegistry()
 
-        for (id in listOf("psvita", "switch")) {
+        for (id in listOf("psvita", "switch", "wiiu")) {
             val resolved = registry.resolve(id)
             assertNotNull("Debe resolver sistema standalone $id", resolved)
             assertEquals(AndroidEngineType.STANDALONE_INTENT, resolved!!.engineType)
@@ -123,8 +123,8 @@ class SystemRuntimeRegistryTest {
     fun filtersAndroidSupportedConsolesCorrectly() {
         val registry = loadRealRegistry()
 
-        // Por defecto (includeExternal = false): todas las consolas integradas + Nintendo Switch (visibleByDefault)
-        for (id in listOf("nes", "snes", "gba", "n64", "nds", "3ds", "psx", "ps2", "gamecube", "wii", "psp", "saturn", "sega32x", "dreamcast", "fbneo", "mame", "switch")) {
+        // Por defecto (includeExternal = false): todas las consolas integradas + Nintendo Switch y Nintendo Wii U (visibleByDefault)
+        for (id in listOf("nes", "snes", "gba", "n64", "nds", "3ds", "psx", "ps2", "gamecube", "wii", "wiiu", "psp", "saturn", "sega32x", "dreamcast", "fbneo", "mame", "switch")) {
             assertTrue("$id debe ser visible en Android por defecto", registry.isSupportedOnAndroid(id))
         }
 
@@ -143,8 +143,22 @@ class SystemRuntimeRegistryTest {
         assertTrue(sw.shouldExtractArchive("Mario.rar"))
         assertFalse(sw.shouldExtractArchive("Mario.xci"))
 
+        // Verificar configuración completa de Nintendo Wii U (Cemu + R2 APK + keys.txt/otp/seeprom/shareddata)
+        val wiiu = registry.resolve("wiiu")!!
+        assertTrue(wiiu.spec.android.visibleByDefault)
+        assertEquals(AndroidEngineType.STANDALONE_INTENT, wiiu.engineType)
+        assertTrue(wiiu.spec.android.packageNames.contains("info.cemu.cemu"))
+        assertEquals("info.cemu.cemu.emulation.EmulationActivity", wiiu.spec.android.activityClass)
+        assertTrue(wiiu.spec.android.r2ApkUrl.startsWith("https://"))
+        assertTrue(wiiu.spec.bios.any { it.filename == "keys.txt" })
+        assertTrue(wiiu.spec.bios.any { it.filename == "otp.bin" })
+        assertTrue(wiiu.spec.bios.any { it.filename == "seeprom.bin" })
+        assertTrue(wiiu.spec.bios.any { it.filename == "shareddata.bin" })
+        assertFalse(wiiu.shouldExtractArchive("Bayonetta 2.wua"))
+        assertTrue(wiiu.shouldExtractArchive("Game.zip"))
+
         // Exclusivos de PC / sin motor Android siempre ocultos
-        for (id in listOf("wiiu", "ps3", "ps4", "xbox", "xbox360", "model2", "model3", "c64", "amiga500", "unknown")) {
+        for (id in listOf("ps3", "ps4", "xbox", "xbox360", "model2", "model3", "c64", "amiga500", "unknown")) {
             assertFalse("$id debe ocultarse en Android", registry.isSupportedOnAndroid(id, includeExternal = true))
         }
     }

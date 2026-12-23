@@ -32,6 +32,17 @@ class StandaloneEmulatorLauncherTest {
 
         val kenjiActivities = StandaloneEmulatorLauncher.candidateActivityClasses("org.kenjinx.android", switchSpec)
         assertEquals("org.kenjinx.android.MainActivity", kenjiActivities.first())
+
+        val cemuSpec = AndroidRuntimeSpec(
+            engine = "standalone_intent",
+            appName = "Cemu",
+            activityClass = "info.cemu.cemu.emulation.EmulationActivity"
+        )
+        assertEquals("Cemu", StandaloneEmulatorLauncher.friendlyEmulatorName("info.cemu.cemu"))
+        assertTrue(StandaloneEmulatorLauncher.isCemuPackage("info.cemu.cemu"))
+        assertFalse(StandaloneEmulatorLauncher.isCemuPackage("dev.eden.eden_emulator"))
+        val cemuActivities = StandaloneEmulatorLauncher.candidateActivityClasses("info.cemu.cemu", cemuSpec)
+        assertEquals("info.cemu.cemu.emulation.EmulationActivity", cemuActivities.first())
     }
 
     @Test

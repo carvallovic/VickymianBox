@@ -93,6 +93,7 @@ fun VickymianBoxApp(
     onPickBiosFile: () -> Unit,
     onPickFolderForDownload: (Uri?) -> Unit,
     onPickSwitchEmulatorFolder: (Uri) -> Unit,
+    onPickWiiUEmulatorFolder: (Uri) -> Unit,
     onOpenDownloadFolder: (DownloadRecord) -> Unit,
     onLaunchLibretroPlayer: (RomLaunchPlan) -> Unit,
     onOpenExternalUrl: (String) -> Unit,
@@ -121,6 +122,12 @@ fun VickymianBoxApp(
     LaunchedEffect(Unit) {
         viewModel.pickSwitchEmulatorFolder.collect { initialUri ->
             onPickSwitchEmulatorFolder(initialUri)
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.pickWiiUEmulatorFolder.collect { initialUri ->
+            onPickWiiUEmulatorFolder(initialUri)
         }
     }
 
@@ -353,6 +360,10 @@ fun VickymianBoxApp(
                             onInstallSwitchEmulator = { viewModel.openSwitchEmulatorDownload(onOpenExternalUrl) },
                             onAutoConfigureSwitch = { force -> viewModel.startSwitchAutoSetupDialog(forceReconfigure = force) },
                             onOpenSwitchDiagnostic = viewModel::openSwitchDiagnostic,
+                            onOpenWiiUEmulator = viewModel::openInstalledWiiUEmulator,
+                            onInstallWiiUEmulator = { viewModel.openWiiUEmulatorDownload(onOpenExternalUrl) },
+                            onAutoConfigureWiiU = { force -> viewModel.startWiiUAutoSetupDialog(forceReconfigure = force) },
+                            onOpenWiiUDiagnostic = viewModel::openWiiUDiagnostic,
                             onOpenControllerRemap = viewModel::openControllerRemap,
                             onResetAllControllerMappings = viewModel::resetAllControllerMappings,
                             onToggleShowExternalEmulators = viewModel::setShowExternalEmulators,
@@ -530,6 +541,28 @@ fun VickymianBoxApp(
             onDismiss = viewModel::dismissSwitchDiagnostic
         )
     }
+
+    if (state.wiiuAutoSetup.visible) {
+        WiiUAutoSetupDialog(
+            ui = state.wiiuAutoSetup,
+            onAuthorizeAndConfigure = viewModel::requestWiiUEmulatorFolderPermission,
+            onRestartEmulatorAppInfo = viewModel::openWiiUAppInfoToRestart,
+            onLaunchNowAfterSetup = viewModel::finishWiiUSetupAndLaunchNow,
+            onSkipAndLaunch = viewModel::skipWiiUAutoSetupAndLaunch,
+            onDismiss = viewModel::dismissWiiUAutoSetup
+        )
+    }
+
+    if (state.wiiuDiagnostic.visible) {
+        WiiUDiagnosticDialog(
+            ui = state.wiiuDiagnostic,
+            onReconfigure = {
+                viewModel.dismissWiiUDiagnostic()
+                viewModel.startWiiUAutoSetupDialog(forceReconfigure = true)
+            },
+            onDismiss = viewModel::dismissWiiUDiagnostic
+        )
+    }
 }
 
 @Composable
@@ -609,6 +642,29 @@ private fun LaunchPreparationDialog(
                                     Text("1. Toca «Instalar ${missing.appName}»" + if (missing.isFromR2) " y autoriza la instalación (APK directo desde tu R2)." else " y autoriza la instalación del APK arm64.", color = TextPrimary, fontSize = 11.sp)
                                     Text("2. Al volver a VickymianBox solo autoriza 1 permiso de carpeta: la app instalará automáticamente prod.keys, title.keys, Firmware 22.5.0 e idioma Español.", color = TextPrimary, fontSize = 11.sp)
                                     Text("3. Tu juego abrirá automáticamente sin que tengas que configurar nada manual.", color = TextPrimary, fontSize = 11.sp)
+                                }
+                            }
+                        } else if (missing.consoleId == "wiiu") {
+                            Text(
+                                text = "Nintendo Wii U requiere el emulador nativo ${missing.appName} instalado una sola vez en Android.",
+                                color = TextPrimary,
+                                fontSize = 13.sp
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Surface(
+                                color = BgCardElevated,
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, BorderSubtle),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Text("Pasos rápidos (una sola vez):", color = NeonCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    Text("1. Toca «Instalar ${missing.appName}»" + if (missing.isFromR2) " y autoriza la instalación (APK directo desde tu R2)." else " y autoriza la instalación del APK arm64.", color = TextPrimary, fontSize = 11.sp)
+                                    Text("2. Al volver a VickymianBox solo autoriza 1 permiso de carpeta: la app instalará automáticamente keys.txt, otp.bin, seeprom.bin, shareddata.bin, driver Mesa Turnip, controles posicionales e idioma Español.", color = TextPrimary, fontSize = 11.sp)
+                                    Text("3. Tu juego (.wua/.wux/.wud) abrirá automáticamente sin configuración manual.", color = TextPrimary, fontSize = 11.sp)
                                 }
                             }
                         } else {
@@ -1081,6 +1137,243 @@ private fun SwitchAutoSetupDialog(
                                 Text("• Driver GPU Mesa Turnip v26.0.0-R8 en dispositivos Adreno/Snapdragon", color = NeonEmerald, fontSize = 12.sp)
                                 Text("• Mapeo posicional Nintendo Switch del mando físico (A=Der, B=Abajo, X=Arriba, Y=Izq)", color = NeonEmerald, fontSize = 12.sp)
                                 Text("• Carpeta de ROMs de VickymianBox + idioma Español", color = NeonEmerald, fontSize = 12.sp)
+                            }
+                        }
+                        Text(
+                            "Al tocar el botón se abrirá la carpeta de ${ui.emulatorName}: solo pulsa «USAR ESTA CARPETA» → «PERMITIR» (si aparece otra carpeta, abre el menú ☰ y toca «${ui.emulatorName}»).",
+                            color = TextSecondary,
+                            fontSize = 11.sp
+                        )
+                        if (ui.error.isNotBlank()) {
+                            Text(ui.error, color = ErrorCoral, fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            when {
+                ui.running -> Unit
+                ui.awaitingRestart -> {
+                    Button(
+                        onClick = onRestartEmulatorAppInfo,
+                        colors = ButtonDefaults.buttonColors(containerColor = NeonEmerald, contentColor = Color(0xFF052418))
+                    ) {
+                        Text("Reiniciar ${ui.emulatorName}", fontWeight = FontWeight.Bold)
+                    }
+                }
+                else -> {
+                    Button(
+                        onClick = onAuthorizeAndConfigure,
+                        colors = ButtonDefaults.buttonColors(containerColor = NeonEmerald, contentColor = Color(0xFF052418))
+                    ) {
+                        Text("Autorizar y configurar", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        },
+        dismissButton = {
+            if (!ui.running) {
+                Row {
+                    if (ui.awaitingRestart) {
+                        TextButton(onClick = onLaunchNowAfterSetup) {
+                            Text(
+                                if (ui.hasPendingGameLaunch) "Jugar ya" else "Listo",
+                                color = NeonCyan,
+                                fontSize = 12.sp
+                            )
+                        }
+                    } else {
+                        if (ui.hasPendingGameLaunch) {
+                            TextButton(onClick = onSkipAndLaunch) {
+                                Text("Abrir sin configurar", color = TextSecondary, fontSize = 12.sp)
+                            }
+                        }
+                        TextButton(onClick = onDismiss) {
+                            Text("Cancelar", color = TextSecondary)
+                        }
+                    }
+                }
+            }
+        }
+    )
+}
+
+@Composable
+private fun WiiUDiagnosticDialog(
+    ui: WiiUDiagnosticUiState,
+    onReconfigure: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = BgCard,
+        title = {
+            Column {
+                Text("DIAGNÓSTICO · NINTENDO WII U", color = NeonCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text("Estado y log de ${ui.emulatorName}", color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(320.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (ui.loading) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        CircularProgressIndicator(color = NeonCyan)
+                        Text(ui.report, color = TextPrimary, fontSize = 12.sp)
+                    }
+                } else {
+                    Surface(
+                        color = BgCardElevated,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, BorderSubtle),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = ui.report,
+                            color = TextPrimary,
+                            fontSize = 10.sp,
+                            lineHeight = 14.sp,
+                            fontFamily = FontFamily.Monospace,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                    cm?.setPrimaryClip(ClipData.newPlainText("Diagnóstico Cemu", ui.report))
+                    Toast.makeText(context, "Diagnóstico copiado al portapapeles", Toast.LENGTH_SHORT).show()
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = Color(0xFF041320))
+            ) {
+                Text("Copiar", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = onReconfigure) {
+                    Text("Re-configurar", color = NeonEmerald)
+                }
+                TextButton(onClick = onDismiss) {
+                    Text("Cerrar", color = TextSecondary)
+                }
+            }
+        }
+    )
+}
+
+@Composable
+private fun WiiUAutoSetupDialog(
+    ui: WiiUAutoSetupUiState,
+    onAuthorizeAndConfigure: () -> Unit,
+    onRestartEmulatorAppInfo: () -> Unit,
+    onLaunchNowAfterSetup: () -> Unit,
+    onSkipAndLaunch: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = { if (!ui.running) onDismiss() },
+        containerColor = BgCard,
+        title = {
+            Column {
+                Text("CONFIGURACIÓN AUTOMÁTICA · WII U", color = NeonMagenta, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    when {
+                        ui.running -> "Configurando ${ui.emulatorName}…"
+                        ui.awaitingRestart -> "¡${ui.emulatorName} configurado!"
+                        else -> "Preparar ${ui.emulatorName} automáticamente"
+                    },
+                    color = TextPrimary,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                when {
+                    ui.running -> {
+                        Text(ui.stepTitle, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        if (ui.progressFraction != null) {
+                            LinearProgressIndicator(
+                                progress = { ui.progressFraction },
+                                modifier = Modifier.fillMaxWidth(),
+                                color = NeonEmerald,
+                                trackColor = BgCardElevated
+                            )
+                        } else {
+                            LinearProgressIndicator(
+                                modifier = Modifier.fillMaxWidth(),
+                                color = NeonEmerald,
+                                trackColor = BgCardElevated
+                            )
+                        }
+                        if (ui.detail.isNotBlank()) {
+                            Text(ui.detail, color = NeonCyan, fontSize = 11.sp)
+                        }
+                        Text(
+                            "No cierres la app; al terminar todo quedará listo automáticamente.",
+                            color = TextSecondary,
+                            fontSize = 11.sp
+                        )
+                    }
+
+                    ui.awaitingRestart -> {
+                        Surface(
+                            color = BgCardElevated,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, NeonEmerald.copy(alpha = 0.5f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                ui.completedSummaryLines.forEach { line ->
+                                    Text("✓ $line", color = NeonEmerald, fontSize = 12.sp)
+                                }
+                            }
+                        }
+                        Text(
+                            "Último paso (1 sola vez): toca «Reiniciar ${ui.emulatorName}», pulsa «Forzar detención» y vuelve atrás. Al regresar, ${if (ui.hasPendingGameLaunch) "tu juego arrancará automáticamente con keys.txt, Turnip y controles posicionales activos." else "${ui.emulatorName} cargará keys.txt, Turnip y tus controles desde cero."}",
+                            color = TextPrimary,
+                            fontSize = 12.sp
+                        )
+                    }
+
+                    else -> {
+                        Text(
+                            "VickymianBox instalará automáticamente dentro de ${ui.emulatorName} (sin pasos manuales):",
+                            color = TextPrimary,
+                            fontSize = 13.sp
+                        )
+                        Surface(
+                            color = BgCardElevated,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, BorderSubtle),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text("• Claves Wii U (keys.txt), otp.bin, seeprom.bin y shareddata.bin", color = NeonEmerald, fontSize = 12.sp)
+                                Text("• Driver GPU Mesa Turnip v26.0.0-R8 en dispositivos Adreno/Snapdragon", color = NeonEmerald, fontSize = 12.sp)
+                                Text("• Mapeo posicional Wii U GamePad del mando físico (A=Der, B=Abajo, X=Arriba, Y=Izq)", color = NeonEmerald, fontSize = 12.sp)
+                                Text("• Idioma Español + gráficos Vulkan con compilación asíncrona", color = NeonEmerald, fontSize = 12.sp)
                             }
                         }
                         Text(

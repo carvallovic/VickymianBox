@@ -74,10 +74,31 @@ class CoreResolutionConfigTest {
         val citraProfile = CoreResolutionRegistry.profileForCore("libcitra_libretro_android.so")!!
         val citraVars = PlayerActivity.defaultCoreVariables(
             coreLibrary = "libcitra_libretro_android.so",
-            resolutionPreset = citraProfile.resolvePreset("4x")
+            resolutionPreset = citraProfile.resolvePreset("6x")
         ).associate { it.key to it.value }
-        assertEquals("4x", citraVars["citra_resolution_factor"])
+        assertEquals("6x", citraVars["citra_resolution_factor"])
         assertEquals("Spanish", citraVars["citra_language"])
+
+        val ps2Vars3x = PlayerActivity.defaultCoreVariables(
+            coreLibrary = "libpcsx2_libretro_android.so",
+            resolutionPreset = ps2Profile.resolvePreset("3x")
+        ).associate { it.key to it.value }
+        assertEquals("3x", ps2Vars3x["pcsx2_upscale_multiplier"])
+
+        val pspProfile = CoreResolutionRegistry.profileForCore("libppsspp_libretro_android.so")!!
+        val psp2kVars = PlayerActivity.defaultCoreVariables(
+            coreLibrary = "libppsspp_libretro_android.so",
+            resolutionPreset = pspProfile.resolvePreset("6x")
+        ).associate { it.key to it.value }
+        assertEquals("2880x1632", psp2kVars["ppsspp_internal_resolution"])
+
+        val n64Profile = CoreResolutionRegistry.profileForCore("libmupen64plus_next_gles3_libretro_android.so")!!
+        val n642kVars = PlayerActivity.defaultCoreVariables(
+            coreLibrary = "libmupen64plus_next_gles3_libretro_android.so",
+            resolutionPreset = n64Profile.resolvePreset("2k")
+        ).associate { it.key to it.value }
+        assertEquals("1920x1440", n642kVars["mupen64plus-43screensize"])
+        assertEquals("2560x1440", n642kVars["mupen64plus-169screensize"])
     }
 
     @Test

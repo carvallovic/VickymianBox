@@ -98,8 +98,8 @@ object CoreResolutionRegistry {
                 )
             ),
             ResolutionPreset(
-                id = "2x",
-                label = "2x",
+                id = "720p",
+                label = "720p",
                 detail = "960×720 (HD)",
                 variables = listOf(
                     "mupen64plus-43screensize" to "960x720",
@@ -107,8 +107,17 @@ object CoreResolutionRegistry {
                 )
             ),
             ResolutionPreset(
-                id = "3x",
-                label = "3x",
+                id = "960p",
+                label = "960p",
+                detail = "1280×960 (2x)",
+                variables = listOf(
+                    "mupen64plus-43screensize" to "1280x960",
+                    "mupen64plus-169screensize" to "1366x768"
+                )
+            ),
+            ResolutionPreset(
+                id = "1080p",
+                label = "1080p",
                 detail = "1440×1080 (Full HD)",
                 variables = listOf(
                     "mupen64plus-43screensize" to "1440x1080",
@@ -116,9 +125,18 @@ object CoreResolutionRegistry {
                 )
             ),
             ResolutionPreset(
-                id = "4x",
-                label = "4x",
-                detail = "1920×1440 (2K)",
+                id = "1200p",
+                label = "1200p",
+                detail = "1600×1200 (UXGA)",
+                variables = listOf(
+                    "mupen64plus-43screensize" to "1600x1200",
+                    "mupen64plus-169screensize" to "1920x1080"
+                )
+            ),
+            ResolutionPreset(
+                id = "2k",
+                label = "2K",
+                detail = "1920×1440 / 2560×1440 (2K)",
                 variables = listOf(
                     "mupen64plus-43screensize" to "1920x1440",
                     "mupen64plus-169screensize" to "2560x1440"
@@ -156,6 +174,12 @@ object CoreResolutionRegistry {
                 label = "1080p",
                 detail = "Full HD 1080p",
                 variables = listOf("yabasanshiro_resolution_mode" to "1080p")
+            ),
+            ResolutionPreset(
+                id = "2k",
+                label = "4x · 2K",
+                detail = "4x (~2K)",
+                variables = listOf("yabasanshiro_resolution_mode" to "4x")
             )
         )
     )
@@ -173,21 +197,33 @@ object CoreResolutionRegistry {
                 variables = listOf("reicast_internal_resolution" to "640x480")
             ),
             ResolutionPreset(
+                id = "720p",
+                label = "720p",
+                detail = "960×720 (HD)",
+                variables = listOf("reicast_internal_resolution" to "960x720")
+            ),
+            ResolutionPreset(
                 id = "2x",
                 label = "2x",
                 detail = "1280×960 (2x)",
                 variables = listOf("reicast_internal_resolution" to "1280x960")
             ),
             ResolutionPreset(
+                id = "1080p",
+                label = "1080p",
+                detail = "1440×1080 (Full HD)",
+                variables = listOf("reicast_internal_resolution" to "1440x1080")
+            ),
+            ResolutionPreset(
                 id = "3x",
-                label = "3x",
-                detail = "1920×1440 (3x)",
+                label = "3x · 2K",
+                detail = "1920×1440 (2K)",
                 variables = listOf("reicast_internal_resolution" to "1920x1440")
             ),
             ResolutionPreset(
                 id = "4x",
-                label = "4x",
-                detail = "2560×1920 (4x)",
+                label = "4x · 2K+",
+                detail = "2560×1920 (2K+)",
                 variables = listOf("reicast_internal_resolution" to "2560x1920")
             )
         )
@@ -214,20 +250,26 @@ object CoreResolutionRegistry {
             ResolutionPreset(
                 id = "3x",
                 label = "3x",
-                detail = "1440×816 (3x)",
+                detail = "1440×816 (720p+)",
                 variables = listOf("ppsspp_internal_resolution" to "1440x816")
             ),
             ResolutionPreset(
                 id = "4x",
-                label = "4x",
+                label = "4x · 1080p",
                 detail = "1920×1088 (1080p)",
                 variables = listOf("ppsspp_internal_resolution" to "1920x1088")
             ),
             ResolutionPreset(
                 id = "5x",
                 label = "5x",
-                detail = "2400×1360 (5x)",
+                detail = "2400×1360 (1360p)",
                 variables = listOf("ppsspp_internal_resolution" to "2400x1360")
+            ),
+            ResolutionPreset(
+                id = "6x",
+                label = "6x · 2K",
+                detail = "2880×1632 (2K+)",
+                variables = listOf("ppsspp_internal_resolution" to "2880x1632")
             )
         )
     )
@@ -252,7 +294,7 @@ object CoreResolutionRegistry {
             ),
             ResolutionPreset(
                 id = "3x",
-                label = "3x",
+                label = "3x · 720p",
                 detail = "3x (720p)",
                 variables = listOf("citra_resolution_factor" to "3x")
             ),
@@ -261,6 +303,18 @@ object CoreResolutionRegistry {
                 label = "4x",
                 detail = "4x (960p)",
                 variables = listOf("citra_resolution_factor" to "4x")
+            ),
+            ResolutionPreset(
+                id = "5x",
+                label = "5x · 1080p",
+                detail = "5x (1200p)",
+                variables = listOf("citra_resolution_factor" to "5x")
+            ),
+            ResolutionPreset(
+                id = "6x",
+                label = "6x · 2K",
+                detail = "6x (1440p · 2K)",
+                variables = listOf("citra_resolution_factor" to "6x")
             )
         )
     )
@@ -279,14 +333,20 @@ object CoreResolutionRegistry {
             ),
             ResolutionPreset(
                 id = "2x",
-                label = "2x",
+                label = "2x · 720p",
                 detail = "2x (720p)",
                 variables = listOf("pcsx2_upscale_multiplier" to "2x")
             ),
             ResolutionPreset(
+                id = "3x",
+                label = "3x · 1080p",
+                detail = "3x (1080p)",
+                variables = listOf("pcsx2_upscale_multiplier" to "3x")
+            ),
+            ResolutionPreset(
                 id = "4x",
-                label = "4x",
-                detail = "4x (1440p)",
+                label = "4x · 2K",
+                detail = "4x (1440p · 2K)",
                 variables = listOf("pcsx2_upscale_multiplier" to "4x")
             )
         )
@@ -299,9 +359,9 @@ object CoreResolutionRegistry {
         defaultPresetId = "1x",
         presets = listOf(
             ResolutionPreset("1x", "1x", "Nativa", listOf("play_res_multi" to "1x")),
-            ResolutionPreset("2x", "2x", "2x", listOf("play_res_multi" to "2x")),
-            ResolutionPreset("3x", "3x", "3x", listOf("play_res_multi" to "3x")),
-            ResolutionPreset("4x", "4x", "4x", listOf("play_res_multi" to "4x"))
+            ResolutionPreset("2x", "2x · 720p", "2x (720p)", listOf("play_res_multi" to "2x")),
+            ResolutionPreset("3x", "3x · 1080p", "3x (1080p)", listOf("play_res_multi" to "3x")),
+            ResolutionPreset("4x", "4x · 2K", "4x (2K)", listOf("play_res_multi" to "4x"))
         )
     )
 
@@ -319,21 +379,27 @@ object CoreResolutionRegistry {
             ),
             ResolutionPreset(
                 id = "2x",
-                label = "2x",
-                detail = "2x (720p)",
+                label = "2x · 720p",
+                detail = "2x (1280×1056 · 720p)",
                 variables = listOf("dolphin_efb_scale" to "2")
             ),
             ResolutionPreset(
                 id = "3x",
-                label = "3x",
-                detail = "3x (1080p)",
+                label = "3x · 1080p",
+                detail = "3x (1920×1584 · 1080p)",
                 variables = listOf("dolphin_efb_scale" to "3")
             ),
             ResolutionPreset(
                 id = "4x",
-                label = "4x",
-                detail = "4x (1440p)",
+                label = "4x · 2K",
+                detail = "4x (2560×2112 · 2K)",
                 variables = listOf("dolphin_efb_scale" to "4")
+            ),
+            ResolutionPreset(
+                id = "5x",
+                label = "5x · 2K+",
+                detail = "5x (3200×2640 · 2K+)",
+                variables = listOf("dolphin_efb_scale" to "5")
             )
         )
     )

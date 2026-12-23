@@ -2659,25 +2659,35 @@ private fun InGameQuickMenu(
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        resolutionProfile.presets.forEach { preset ->
-                            val selected = selectedResolutionPreset.id == preset.id
-                            OutlinedButton(
-                                onClick = { onSelectResolutionPreset(preset) },
-                                modifier = Modifier.weight(1f),
-                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
-                                border = BorderStroke(1.dp, if (selected) NeonEmerald else BorderSubtle)
+                    val resolutionRows = if (resolutionProfile.presets.size > 4) {
+                        resolutionProfile.presets.chunked(3)
+                    } else {
+                        listOf(resolutionProfile.presets)
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        resolutionRows.forEach { rowPresets ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Text(
-                                    text = preset.label,
-                                    color = if (selected) NeonEmerald else TextSecondary,
-                                    fontSize = 12.sp,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                                    maxLines = 1
-                                )
+                                rowPresets.forEach { preset ->
+                                    val selected = selectedResolutionPreset.id == preset.id
+                                    OutlinedButton(
+                                        onClick = { onSelectResolutionPreset(preset) },
+                                        modifier = Modifier.weight(1f),
+                                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+                                        border = BorderStroke(1.dp, if (selected) NeonEmerald else BorderSubtle)
+                                    ) {
+                                        Text(
+                                            text = preset.label,
+                                            color = if (selected) NeonEmerald else TextSecondary,
+                                            fontSize = 11.sp,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

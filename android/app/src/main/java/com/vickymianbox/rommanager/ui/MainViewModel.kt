@@ -30,6 +30,7 @@ import com.vickymianbox.rommanager.emulator.InstalledStandaloneEmulator
 import com.vickymianbox.rommanager.emulator.LocalLibraryIndex
 import com.vickymianbox.rommanager.emulator.LocalLibraryRepository
 import com.vickymianbox.rommanager.emulator.LocalRomEntry
+import com.vickymianbox.rommanager.emulator.Ps2Emulator
 import com.vickymianbox.rommanager.emulator.ResolvedSystemRuntime
 import com.vickymianbox.rommanager.emulator.RetroButton
 import com.vickymianbox.rommanager.emulator.RomLaunchPlan
@@ -228,7 +229,7 @@ data class MainUiState(
     val controllerRemapStatus: String = "",
     val analyticsEnabled: Boolean = true,
     val showExternalEmulators: Boolean = false,
-    val ps2ExternalEmulatorEnabled: Boolean = false,
+    val ps2Emulator: Ps2Emulator = Ps2Emulator.LRPS2,
     val ps2ExternalEmulatorInstalled: InstalledStandaloneEmulator? = null,
     val switchEmulatorInstalled: InstalledStandaloneEmulator? = null,
     val switchAutoConfigured: Boolean = false,
@@ -424,7 +425,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 controllerMapping = prefs.getControllerMappingConfig(),
                 analyticsEnabled = prefs.isAnalyticsEnabled(),
                 showExternalEmulators = includeExternal,
-                ps2ExternalEmulatorEnabled = prefs.isPs2ExternalEmulatorEnabled(),
+                ps2Emulator = prefs.getPs2Emulator(),
                 ps2ExternalEmulatorInstalled = detectPs2ExternalEmulator(),
                 switchEmulatorInstalled = detectSwitchEmulator(),
                 switchAutoConfigured = isSwitchConfiguredForInstalled(detectSwitchEmulator()),
@@ -440,28 +441,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun detectPs2ExternalEmulator(): InstalledStandaloneEmulator? {
-        val spec = runtimeRegistry.resolve("ps2")?.withAndroidAlternative()?.spec?.android ?: return null
+        val emulator = prefs.getPs2Emulator()
+        if (emulator == Ps2Emulator.LRPS2) return null
+        val base = runtimeRegistry.resolve("ps2") ?: return null
+        val spec = emulator.resolve(base)?.spec?.android ?: return null
         return StandaloneEmulatorLauncher.detectInstalledEmulator(app, spec)
     }
 
-    fun setPs2ExternalEmulatorEnabled(enabled: Boolean) {
-        prefs.savePs2ExternalEmulatorEnabled(enabled)
-        _uiState.update { it.copy(ps2ExternalEmulatorEnabled = enabled) }
+    fun setPs2Emulator(emulator: Ps2Emulator) {
+        prefs.savePs2Emulator(emulator)
+        val installed = detectPs2ExternalEmulator()
+        _uiState.update { it.copy(ps2Emulator = emulator, ps2ExternalEmulatorInstalled = installed) }
     }
 
     fun openInstalledPs2ExternalEmulator() {
         val installed = detectPs2ExternalEmulator()
         if (installed == null || !StandaloneEmulatorLauncher.openEmulatorApp(app, installed.packageName)) {
-            _messages.tryEmit("No se pudo abrir NetherSX2. Comprueba que esté instalado.")
+            _messages.tryEmit("No se pudo abrir ${prefs.getPs2Emulator().label}. Comprueba que esté instalado.")
         }
     }
 
-    fun openPs2ExternalEmulatorDownload(onOpenUrl: (String) -> Unit) {
-        val url = runtimeRegistry.resolve("ps2")?.withAndroidAlternative()?.spec?.android?.r2ApkUrl
-        if (url.isNullOrBlank() || !url.startsWith("https://")) {
-            _messages.tryEmit("No hay una descarga R2 válida configurada para NetherSX2.")
+    fun openPs2ExternalEmulatorDownload(onOpenUrl: (String, String) -> Unit) {
+        val emulator = prefs.getPs2Emulator()
+        val spec = runtimeRegistry.resolve("ps2")?.let { emulator.resolve(it) }?.spec?.android
+        val url = spec?.r2ApkUrl
+        if (emulator == Ps2Emulator.LRPS2 || url.isNullOrBlank() || !url.startsWith("https://")) {
+            _messages.tryEmit("No hay una descarga R2 válida configurada para ${emulator.label}.")
         } else {
-            onOpenUrl(url)
+            onOpenUrl(url, spec.appName)
         }
     }
 
@@ -1610,9 +1617,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             try {
                 val baseRuntime = runtimeRegistry.resolve(entry.consoleId)
-                val selectedRuntime = if (baseRuntime?.canonicalId == "ps2" && prefs.isPs2ExternalEmulatorEnabled()) {
-                    baseRuntime.withAndroidAlternative()
-                        ?: error("No está configurado el emulador externo de PS2.")
+                val selectedRuntime = if (baseRuntime?.canonicalId == "ps2") {
+                    prefs.getPs2Emulator().resolve(baseRuntime)
+                        ?: error("No está configurado el emulador seleccionado de PS2.")
                 } else {
                     baseRuntime
                 }

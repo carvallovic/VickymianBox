@@ -12,6 +12,7 @@
     <queries>
         <!-- Emuladores standalone Android (PS2, GC/Wii, 3DS, Vita, Switch) -->
         <package android:name="xyz.aethersx2.android" />
+        <package android:name="com.armsx2" />
         <package android:name="org.dolphinemu.dolphinemu" />
         <package android:name="org.dolphinemu.dolphinemu.debug" />
         <package android:name="io.github.lime3ds.android" />
@@ -84,6 +85,17 @@
             android:authorities="${applicationId}.romstream"
             android:exported="false"
             android:grantUriPermissions="true" />
+
+        <provider
+            android:name=".emulator.Ps2BiosDocumentsProvider"
+            android:authorities="${applicationId}.ps2bios"
+            android:exported="true"
+            android:grantUriPermissions="true"
+            android:permission="android.permission.MANAGE_DOCUMENTS">
+            <intent-filter>
+                <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
+            </intent-filter>
+        </provider>
 
         <service
             android:name=".download.DownloadForegroundService"

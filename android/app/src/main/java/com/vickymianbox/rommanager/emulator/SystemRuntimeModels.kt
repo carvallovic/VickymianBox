@@ -2,6 +2,8 @@ package com.vickymianbox.rommanager.emulator
 
 import kotlinx.serialization.Serializable
 
+const val ARMSX2_SOURCE_URL = "https://github.com/ARMSX2/ARMSX2/tree/3.0.5"
+
 @Serializable
 data class StorageDirConfig(
     val romsDir: String = "roms",
@@ -53,6 +55,7 @@ data class SystemRuntimeSpec(
     val archiveExtensions: List<String> = listOf(".zip", ".7z", ".rar"),
     val android: AndroidRuntimeSpec = AndroidRuntimeSpec(),
     val androidAlternative: AndroidRuntimeSpec? = null,
+    val androidAlternatives: Map<String, AndroidRuntimeSpec> = emptyMap(),
     val windows: WindowsRuntimeSpec = WindowsRuntimeSpec(),
     val bios: List<BiosRequirement> = emptyList()
 )
@@ -70,6 +73,28 @@ enum class AndroidEngineType {
     UNSUPPORTED
 }
 
+enum class Ps2Emulator(val label: String) {
+    LRPS2("LRPS2 integrado"),
+    NETHERSX2("NetherSX2"),
+    ARMSX2("ARMSX2");
+
+    fun resolve(runtime: ResolvedSystemRuntime): ResolvedSystemRuntime? = when (this) {
+        LRPS2 -> runtime
+        NETHERSX2 -> runtime.withAndroidAlternative()
+        ARMSX2 -> runtime.withAndroidAlternative("armsx2")
+    }
+
+    companion object {
+        fun fromPreference(value: String?, legacyExternal: Boolean): Ps2Emulator =
+            if (value == null) {
+                if (legacyExternal) NETHERSX2 else LRPS2
+            } else {
+                entries.firstOrNull { it.name == value }
+                    ?: throw IllegalStateException("Emulador PS2 desconocido: $value")
+            }
+    }
+}
+
 data class ResolvedSystemRuntime(
     val canonicalId: String,
     val spec: SystemRuntimeSpec
@@ -78,6 +103,11 @@ data class ResolvedSystemRuntime(
         val alternative = spec.androidAlternative ?: return null
         val resolved = copy(spec = spec.copy(android = alternative))
         return resolved.takeIf { it.isExternalOnAndroid }
+    }
+
+    fun withAndroidAlternative(id: String): ResolvedSystemRuntime? {
+        val alternative = spec.androidAlternatives[id] ?: return null
+        return copy(spec = spec.copy(android = alternative)).takeIf { it.isExternalOnAndroid }
     }
 
     val name: String

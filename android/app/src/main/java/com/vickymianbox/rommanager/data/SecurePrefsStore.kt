@@ -5,6 +5,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import com.vickymianbox.rommanager.emulator.ControllerMappingConfig
 import com.vickymianbox.rommanager.emulator.PlayerVideoSettings
+import com.vickymianbox.rommanager.emulator.Ps2Emulator
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.security.KeyStore
@@ -154,10 +155,13 @@ class SecurePrefsStore(context: Context) {
         prefs.edit().putBoolean(KEY_SHOW_EXTERNAL_EMULATORS, enabled).apply()
     }
 
-    fun isPs2ExternalEmulatorEnabled(): Boolean = prefs.getBoolean(KEY_PS2_EXTERNAL_EMULATOR, false)
+    fun getPs2Emulator(): Ps2Emulator = Ps2Emulator.fromPreference(
+        prefs.getString(KEY_PS2_EMULATOR, null),
+        prefs.getBoolean(KEY_PS2_EXTERNAL_EMULATOR, false)
+    )
 
-    fun savePs2ExternalEmulatorEnabled(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_PS2_EXTERNAL_EMULATOR, enabled).apply()
+    fun savePs2Emulator(emulator: Ps2Emulator) {
+        prefs.edit().putString(KEY_PS2_EMULATOR, emulator.name).apply()
     }
 
     fun getControllerMappingConfig(): ControllerMappingConfig {
@@ -245,6 +249,7 @@ class SecurePrefsStore(context: Context) {
         private const val KEY_ANALYTICS_ENABLED = "analytics_enabled"
         private const val KEY_SHOW_EXTERNAL_EMULATORS = "show_external_emulators"
         private const val KEY_PS2_EXTERNAL_EMULATOR = "ps2_external_emulator"
+        private const val KEY_PS2_EMULATOR = "ps2_emulator"
         private const val KEY_CONTROLLER_MAPPING = "controller_mapping_json"
         private const val KEY_PLAYER_VIDEO_SETTINGS = "player_video_settings_json"
         private const val KEY_SWITCH_AUTO_CONFIG_URI = "switch_auto_config_uri"

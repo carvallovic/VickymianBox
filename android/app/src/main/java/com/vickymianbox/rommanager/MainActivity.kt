@@ -292,26 +292,30 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
         }
     }
 
-    private fun downloadPs2Apk(url: String) {
+    private fun downloadPs2Apk(url: String, appName: String) {
+        if (appName !in setOf("NetherSX2", "ARMSX2")) {
+            Toast.makeText(this, "Emulador PS2 desconocido: $appName", Toast.LENGTH_LONG).show()
+            return
+        }
         val uri = Uri.parse(url)
         if (uri.scheme != "https" || uri.host.isNullOrBlank()) {
-            Toast.makeText(this, "La dirección de descarga de NetherSX2 no es válida.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "La dirección de descarga de $appName no es válida.", Toast.LENGTH_LONG).show()
             return
         }
         runCatching {
             val request = DownloadManager.Request(uri)
-                .setTitle("NetherSX2")
+                .setTitle(appName)
                 .setDescription("Toca la descarga terminada para instalar")
                 .setMimeType("application/vnd.android.package-archive")
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                 .setDestinationInExternalFilesDir(
-                    this, Environment.DIRECTORY_DOWNLOADS, "NetherSX2-${System.currentTimeMillis()}.apk"
+                    this, Environment.DIRECTORY_DOWNLOADS, "$appName-${System.currentTimeMillis()}.apk"
                 )
             (getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
         }.onSuccess {
-            Toast.makeText(this, "Descargando NetherSX2. Al finalizar, toca la notificación para instalar.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Descargando $appName. Al finalizar, toca la notificación para instalar.", Toast.LENGTH_LONG).show()
         }.onFailure { err ->
-            Toast.makeText(this, "No se pudo iniciar la descarga de NetherSX2: ${err.message}", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "No se pudo iniciar la descarga de $appName: ${err.message}", Toast.LENGTH_LONG).show()
         }
     }
 

@@ -41,6 +41,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vickymianbox.rommanager.BuildConfig
 import com.vickymianbox.rommanager.data.ScreenScraperCredentials
+import com.vickymianbox.rommanager.emulator.ARMSX2_SOURCE_URL
+import com.vickymianbox.rommanager.emulator.Ps2Emulator
 import com.vickymianbox.rommanager.ui.theme.BgCard
 import com.vickymianbox.rommanager.ui.theme.BgDeep
 import com.vickymianbox.rommanager.ui.theme.BorderSubtle
@@ -71,7 +73,7 @@ fun SettingsScreen(
     onInstallWiiUEmulator: () -> Unit,
     onAutoConfigureWiiU: (Boolean) -> Unit,
     onOpenWiiUDiagnostic: () -> Unit,
-    onSetPs2ExternalEmulator: (Boolean) -> Unit,
+    onSetPs2Emulator: (Ps2Emulator) -> Unit,
     onOpenPs2ExternalEmulator: () -> Unit,
     onInstallPs2ExternalEmulator: () -> Unit,
     onOpenControllerRemap: () -> Unit,
@@ -92,6 +94,7 @@ fun SettingsScreen(
     var showTgdbDialog by remember { mutableStateOf(false) }
     var showSwitchSetupDialog by remember { mutableStateOf(false) }
     var showWiiUSetupDialog by remember { mutableStateOf(false) }
+    var showPs2EmulatorDialog by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -270,12 +273,22 @@ fun SettingsScreen(
 
         SettingsCard(
             title = "PlayStation 2",
-            subtitle = if (state.ps2ExternalEmulatorEnabled) "Seleccionado: NetherSX2 externo" else "Seleccionado: LRPS2 integrado",
-            description = "NetherSX2 es opcional y requiere configuración propia. Tras instalarlo, ábrelo y completa el asistente con tu BIOS de PS2. En Ajustes de mandos → Puerto 1 usa Mapeo automático y comprueba las posiciones: cruz abajo, círculo derecha, cuadrado izquierda y triángulo arriba. Ajusta manualmente si es necesario. Las partidas y controles de LRPS2 no se transfieren automáticamente.",
-            primaryLabel = if (state.ps2ExternalEmulatorEnabled) "Usar LRPS2 integrado" else "Usar NetherSX2 externo",
-            onPrimary = { onSetPs2ExternalEmulator(!state.ps2ExternalEmulatorEnabled) },
-            secondaryLabel = if (state.ps2ExternalEmulatorInstalled != null) "Abrir emulador externo" else "Descargar NetherSX2",
-            onSecondary = if (state.ps2ExternalEmulatorInstalled != null) onOpenPs2ExternalEmulator else onInstallPs2ExternalEmulator
+            subtitle = "Seleccionado: ${state.ps2Emulator.label}",
+            description = when (state.ps2Emulator) {
+                Ps2Emulator.LRPS2 -> "LRPS2 funciona dentro de VickymianBox. También puedes elegir un emulador externo."
+                Ps2Emulator.NETHERSX2 -> "Instala y abre NetherSX2; completa su asistente con tu BIOS y configura el mando en Ajustes de mandos → Puerto 1."
+                Ps2Emulator.ARMSX2 -> "Instala y abre ARMSX2. En su asistente importa tu BIOS desde «BIOS PS2 - VickymianBox», autoriza la carpeta y elige una carpeta de juegos. Si no aparece ninguna BIOS, impórtala primero en el Gestor de BIOS. Comprueba el mando en ARMSX2; sus partidas y controles son independientes de LRPS2."
+            },
+            primaryLabel = "Elegir emulador",
+            onPrimary = { showPs2EmulatorDialog = true },
+            secondaryLabel = when {
+                state.ps2Emulator == Ps2Emulator.LRPS2 -> null
+                state.ps2ExternalEmulatorInstalled != null -> "Abrir ${state.ps2Emulator.label}"
+                else -> "Descargar ${state.ps2Emulator.label}"
+            },
+            onSecondary = if (state.ps2ExternalEmulatorInstalled != null) onOpenPs2ExternalEmulator else onInstallPs2ExternalEmulator,
+            tertiaryLabel = if (state.ps2Emulator == Ps2Emulator.ARMSX2) "Fuente y licencia ARMSX2" else null,
+            onTertiary = if (state.ps2Emulator == Ps2Emulator.ARMSX2) { { onOpenExternalUrl(ARMSX2_SOURCE_URL) } } else null
         )
 
         val totalBios = state.biosSummaries.sumOf { it.items.size }
@@ -472,6 +485,28 @@ fun SettingsScreen(
             onSave = { key ->
                 onSaveTheGamesDbKey(key)
                 showTgdbDialog = false
+            }
+        )
+    }
+
+    if (showPs2EmulatorDialog) {
+        AlertDialog(
+            onDismissRequest = { showPs2EmulatorDialog = false },
+            title = { Text("Emulador de PlayStation 2") },
+            text = {
+                Column {
+                    Ps2Emulator.entries.forEach { emulator ->
+                        TextButton(onClick = {
+                            onSetPs2Emulator(emulator)
+                            showPs2EmulatorDialog = false
+                        }) {
+                            Text(emulator.label + if (emulator == state.ps2Emulator) " ✓" else "")
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showPs2EmulatorDialog = false }) { Text("Cancelar") }
             }
         )
     }

@@ -744,6 +744,16 @@
         "installUrl": "https://github.com/Trixarian/NetherSX2-patch/releases/download/2.1/NetherSX2-v2.1-4248.apk",
         "r2ApkUrl": "https://pub-e9749ef4f3cc4f61b25e73a026b3d9b5.r2.dev/emulators/NetherSX2-v2.1-4248.apk"
       },
+      "androidAlternatives": {
+        "armsx2": {
+          "engine": "standalone_intent",
+          "appName": "ARMSX2",
+          "packageNames": ["com.armsx2"],
+          "activityClass": "com.armsx2.BootSplashActivity",
+          "installUrl": "https://github.com/ARMSX2/ARMSX2/releases/tag/3.0.5",
+          "r2ApkUrl": "https://pub-e9749ef4f3cc4f61b25e73a026b3d9b5.r2.dev/emulators/ARMSX2-3.0.5-legacy-armv8.0-sdk26.apk"
+        }
+      },
       "windows": {
         "engine": "standalone_exe",
         "emulatorId": "pcsx2",

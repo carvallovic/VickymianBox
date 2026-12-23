@@ -139,6 +139,28 @@ class SystemRuntimeRegistryTest {
     }
 
     @Test
+    fun ps2SelectionPreservesLegacyPreferenceAndResolvesAllEmulators() {
+        val ps2 = loadRealRegistry().resolve("ps2")!!
+        assertEquals(Ps2Emulator.LRPS2, Ps2Emulator.fromPreference(null, false))
+        assertEquals(Ps2Emulator.NETHERSX2, Ps2Emulator.fromPreference(null, true))
+        assertEquals(Ps2Emulator.ARMSX2, Ps2Emulator.fromPreference("ARMSX2", true))
+        assertEquals("pcsx2", Ps2Emulator.LRPS2.resolve(ps2)!!.spec.android.core)
+        assertEquals(listOf("xyz.aethersx2.android"), Ps2Emulator.NETHERSX2.resolve(ps2)!!.spec.android.packageNames)
+        val armsx2 = Ps2Emulator.ARMSX2.resolve(ps2)!!
+        assertEquals(AndroidEngineType.STANDALONE_INTENT, armsx2.engineType)
+        assertEquals(listOf("com.armsx2"), armsx2.spec.android.packageNames)
+        assertEquals("com.armsx2.BootSplashActivity", armsx2.spec.android.activityClass)
+        assertTrue(armsx2.spec.android.r2ApkUrl.endsWith("/emulators/ARMSX2-3.0.5-legacy-armv8.0-sdk26.apk"))
+        assertEquals(ps2.spec.bios, armsx2.spec.bios)
+        assertEquals(ps2.spec.extensions, armsx2.spec.extensions)
+    }
+
+    @Test(expected = IllegalStateException::class)
+    fun ps2SelectionRejectsUnknownPersistedValue() {
+        Ps2Emulator.fromPreference("unknown", false)
+    }
+
+    @Test
     fun filtersAndroidSupportedConsolesCorrectly() {
         val registry = loadRealRegistry()
 

@@ -240,7 +240,7 @@ object StandaloneEmulatorLauncher {
                     }
                 )
             }
-            if (isSwitchYuzuFamily) {
+            if (isSwitchYuzuFamily || installedPackage == "com.armsx2") {
                 // 1. ACTION_VIEW con data URI directo + ClipData (asegura propagación de FLAG_GRANT_READ_URI_PERMISSION)
                 intents.add(
                     Intent(Intent.ACTION_VIEW).apply {
@@ -251,7 +251,7 @@ object StandaloneEmulatorLauncher {
                     }
                 )
                 // 2. Fallback NFC TECH_DISCOVERED usado por ES-DE / Daijishō para forks Yuzu/Sudachi/Eden
-                intents.add(
+                if (isSwitchYuzuFamily) intents.add(
                     Intent(ACTION_NFC_TECH_DISCOVERED).apply {
                         component = ComponentName(installedPackage, activityClass)
                         data = shareUri
@@ -296,7 +296,7 @@ object StandaloneEmulatorLauncher {
         )
 
         // 5. Último recurso: abrir la app del emulador directamente
-        if (!installedPackage.startsWith("xyz.aethersx2.")) {
+        if (!installedPackage.startsWith("xyz.aethersx2.") && installedPackage != "com.armsx2") {
             context.packageManager.getLaunchIntentForPackage(installedPackage)?.let { fallbackLaunch ->
                 fallbackLaunch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 intents.add(fallbackLaunch)
@@ -315,7 +315,7 @@ object StandaloneEmulatorLauncher {
         if (installedPkg == null) {
             val (bestUrl, isFromR2) = if (runtime.canonicalId == "ps2") {
                 if (!spec.r2ApkUrl.startsWith("https://")) {
-                    return StandaloneLaunchResult.Failed("No hay una descarga R2 válida configurada para NetherSX2.")
+                    return StandaloneLaunchResult.Failed("No hay una descarga R2 válida configurada para $appName.")
                 }
                 spec.r2ApkUrl to true
             } else {

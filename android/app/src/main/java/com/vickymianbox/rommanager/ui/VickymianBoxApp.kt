@@ -68,6 +68,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vickymianbox.rommanager.BuildConfig
 import com.vickymianbox.rommanager.data.DownloadRecord
 import com.vickymianbox.rommanager.emulator.AndroidEngineType
+import com.vickymianbox.rommanager.emulator.ARMSX2_SOURCE_URL
 import com.vickymianbox.rommanager.emulator.BiosRequirement
 import com.vickymianbox.rommanager.emulator.ConsoleBiosSummary
 import com.vickymianbox.rommanager.emulator.ControllerMappingHelper
@@ -97,7 +98,7 @@ fun VickymianBoxApp(
     onOpenDownloadFolder: (DownloadRecord) -> Unit,
     onLaunchLibretroPlayer: (RomLaunchPlan) -> Unit,
     onLaunchCemu: (RomLaunchPlan) -> Unit,
-    onDownloadPs2Apk: (String) -> Unit,
+    onDownloadPs2Apk: (String, String) -> Unit,
     onOpenExternalUrl: (String) -> Unit,
     onOpenUpdateUrl: (String) -> Unit
 ) {
@@ -372,7 +373,7 @@ fun VickymianBoxApp(
                             onInstallWiiUEmulator = { viewModel.openWiiUEmulatorDownload(onOpenExternalUrl) },
                             onAutoConfigureWiiU = { force -> viewModel.startWiiUAutoSetupDialog(forceReconfigure = force) },
                             onOpenWiiUDiagnostic = viewModel::openWiiUDiagnostic,
-                            onSetPs2ExternalEmulator = viewModel::setPs2ExternalEmulatorEnabled,
+                            onSetPs2Emulator = viewModel::setPs2Emulator,
                             onOpenPs2ExternalEmulator = viewModel::openInstalledPs2ExternalEmulator,
                             onInstallPs2ExternalEmulator = { viewModel.openPs2ExternalEmulatorDownload(onDownloadPs2Apk) },
                             onOpenControllerRemap = viewModel::openControllerRemap,
@@ -584,7 +585,7 @@ private fun LaunchPreparationDialog(
     onOpenBiosManager: () -> Unit,
     onForcePlayLibretro: () -> Unit,
     onOpenInstallUrl: (String) -> Unit,
-    onDownloadPs2Apk: (String) -> Unit
+    onDownloadPs2Apk: (String, String) -> Unit
 ) {
     AlertDialog(
         onDismissRequest = { if (!launch.loading) onDismiss() },
@@ -682,10 +683,15 @@ private fun LaunchPreparationDialog(
                             }
                         } else if (missing.consoleId == "ps2") {
                             Text(
-                                text = "Descarga NetherSX2 y toca la notificación al terminar para instalarlo. Ábrelo y completa su asistente con tu BIOS de PS2. En Ajustes de mandos → Puerto 1 usa Mapeo automático y verifica cruz abajo, círculo derecha, cuadrado izquierda y triángulo arriba. Después vuelve y pulsa ▶ Jugar.",
+                                text = if (missing.appName == "ARMSX2") "Descarga ARMSX2 e instálalo desde la notificación. Ábrelo y completa su asistente: importa tu BIOS desde «BIOS PS2 - VickymianBox» y elige una carpeta de juegos. Luego vuelve y pulsa ▶ Jugar. Comprueba el mando en ARMSX2." else "Descarga NetherSX2 e instálalo desde la notificación. Completa su asistente con tu BIOS y configura el mando en Ajustes de mandos → Puerto 1. Luego vuelve y pulsa ▶ Jugar.",
                                 color = TextPrimary,
                                 fontSize = 13.sp
                             )
+                            if (missing.appName == "ARMSX2") {
+                                TextButton(onClick = { onOpenInstallUrl(ARMSX2_SOURCE_URL) }) {
+                                    Text("Código fuente y licencia de ARMSX2")
+                                }
+                            }
                         } else {
                             Text(
                                 text = "Esta consola requiere el emulador dedicado ${missing.appName} instalado en Android.",
@@ -809,7 +815,7 @@ private fun LaunchPreparationDialog(
                             onClick = {
                                 onDismiss()
                                 if (missing.consoleId == "ps2") {
-                                    onDownloadPs2Apk(missing.installUrl)
+                                    onDownloadPs2Apk(missing.installUrl, missing.appName)
                                 } else {
                                     onOpenInstallUrl(missing.installUrl)
                                 }

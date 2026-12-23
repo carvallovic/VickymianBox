@@ -885,6 +885,71 @@ function patchFramebufferUvAndAspectRefresh() {
   }
 }
 
+function patchAspectRatioOverride() {
+  function patch(file, marker, transform) {
+    const filePath = path.join(moduleDir, "src", "main", ...file);
+    const source = fs.readFileSync(filePath, "utf8").replace(/\r\n/g, "\n");
+    if (source.includes(marker)) return;
+    const updated = transform(source);
+    fs.writeFileSync(filePath, updated, "utf8");
+  }
+
+  function replace(source, anchor, replacement, file) {
+    if (!source.includes(anchor)) throw new Error(`No se encontró el ancla de aspecto en ${file}.`);
+    return source.replace(anchor, replacement);
+  }
+
+  patch(["cpp", "libretrodroid.h"], "aspectRatioOverride", source => {
+    source = replace(source, "    void refreshAspectRatio();",
+      "    void setAspectRatioOverride(float ratio);\n    void refreshAspectRatio();", "libretrodroid.h");
+    return replace(source, "    float defaultAspectRatio = 1.0;",
+      "    float aspectRatioOverride = 0.0f;\n    float defaultAspectRatio = 1.0;", "libretrodroid.h");
+  });
+  patch(["cpp", "libretrodroid.cpp"], "VICKYMIAN_ASPECT_OVERRIDE", source => {
+    source = replace(source, "    rumble = nullptr;\n}", "    rumble = nullptr;\n    aspectRatioOverride = 0.0f;\n}", "libretrodroid.cpp");
+    source = replace(source, "float LibretroDroid::getAspectRatio() {\n",
+      "float LibretroDroid::getAspectRatio() {\n    // VICKYMIAN_ASPECT_OVERRIDE\n    if (aspectRatioOverride != 0.0f) return aspectRatioOverride;\n", "libretrodroid.cpp");
+    return replace(source, "void LibretroDroid::refreshAspectRatio() {",
+      `void LibretroDroid::setAspectRatioOverride(float ratio) {
+    aspectRatioOverride = ratio;
+    if (video) refreshAspectRatio();
+}
+
+void LibretroDroid::refreshAspectRatio() {`, "libretrodroid.cpp");
+  });
+  patch(["cpp", "videolayout.cpp"], "VICKYMIAN_ASPECT_FILL", source =>
+    replace(source, "    float contentAspect = aspectRatio;",
+      "    float contentAspect = aspectRatio < 0.0f ? screenAspect : aspectRatio; // VICKYMIAN_ASPECT_FILL", "videolayout.cpp"));
+  patch(["cpp", "libretrodroidjni.cpp"], "LibretroDroid_setAspectRatioOverride", source =>
+    replace(source, "JNIEXPORT void JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_refreshAspectRatio(",
+      `JNIEXPORT void JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_setAspectRatioOverride(
+    JNIEnv* env,
+    jclass obj,
+    jfloat ratio
+) {
+    LibretroDroid::getInstance().setAspectRatioOverride(ratio);
+}
+
+JNIEXPORT void JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_refreshAspectRatio(`, "libretrodroidjni.cpp"));
+  patch(["java", "com", "swordfish", "libretrodroid", "LibretroDroid.java"], "setAspectRatioOverride", source =>
+    replace(source, "    public static native void refreshAspectRatio();",
+      "    public static native void setAspectRatioOverride(float ratio);\n    public static native void refreshAspectRatio();", "LibretroDroid.java"));
+  patch(["java", "com", "swordfish", "libretrodroid", "GLRetroViewData.kt"], "aspectRatioOverride", source =>
+    replace(source, "    var viewportAlignment = ViewportAlignment.CENTER",
+      "    var aspectRatioOverride: Float = 0f\n    var viewportAlignment = ViewportAlignment.CENTER", "GLRetroViewData.kt"));
+  patch(["java", "com", "swordfish", "libretrodroid", "GLRetroView.kt"], "fun setAspectRatioOverride", source => {
+    source = replace(source, "        LibretroDroid.setRumbleEnabled(data.rumbleEventsEnabled)",
+      "        LibretroDroid.setAspectRatioOverride(data.aspectRatioOverride)\n        LibretroDroid.setRumbleEnabled(data.rumbleEventsEnabled)", "GLRetroView.kt");
+    return replace(source, "    fun sendKeyEvent(action: Int, keyCode: Int, port: Int = 0) {",
+      `    fun setAspectRatioOverride(ratio: Float) {
+        data.aspectRatioOverride = ratio
+        queueEvent { LibretroDroid.setAspectRatioOverride(ratio) }
+    }
+
+    fun sendKeyEvent(action: Int, keyCode: Int, port: Int = 0) {`, "GLRetroView.kt");
+  });
+}
+
 function main() {
   ensureUpstreamCloned();
   writeModuleGradleFile();
@@ -897,6 +962,7 @@ function main() {
   patchSharedContextRendererAndCore();
   patchInputBitmasksAndAnalogButtons();
   patchFramebufferUvAndAspectRefresh();
+  patchAspectRatioOverride();
   console.log(`LibretroDroid ${LIBRETRODROID_TAG} preparado y parcheado (GLES3 + HW shared context + UV sub-rect + joypad bitmasks) en ${moduleDir}`);
 }
 

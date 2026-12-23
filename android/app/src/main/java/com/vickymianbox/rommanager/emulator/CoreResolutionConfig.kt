@@ -5,7 +5,8 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class PlayerVideoSettings(
     val fpsMonitorEnabled: Boolean = false,
-    val resolutionByConsole: Map<String, String> = emptyMap()
+    val resolutionByConsole: Map<String, String> = emptyMap(),
+    val aspectRatioByConsole: Map<String, String> = emptyMap()
 ) {
     fun resolutionPresetIdFor(consoleId: String): String? {
         val key = consoleId.trim().lowercase()
@@ -22,6 +23,31 @@ data class PlayerVideoSettings(
         val next = resolutionByConsole.toMutableMap()
         next[key] = presetId
         return copy(resolutionByConsole = next)
+    }
+
+    fun aspectRatioFor(consoleId: String): AspectRatioOption {
+        val key = consoleId.trim().lowercase()
+        return AspectRatioOption.fromId(aspectRatioByConsole[key])
+    }
+
+    fun withConsoleAspectRatio(consoleId: String, option: AspectRatioOption): PlayerVideoSettings {
+        val key = consoleId.trim().lowercase()
+        if (key.isBlank()) return this
+        val next = aspectRatioByConsole.toMutableMap()
+        next[key] = option.id
+        return copy(aspectRatioByConsole = next)
+    }
+}
+
+enum class AspectRatioOption(val id: String, val label: String, val nativeRatio: Float) {
+    ORIGINAL("original", "Original", 0f),
+    FOUR_THREE("4:3", "4:3", 4f / 3f),
+    SIXTEEN_NINE("16:9", "16:9", 16f / 9f),
+    FULLSCREEN("fullscreen", "Pantalla", -1f);
+
+    companion object {
+        fun fromId(id: String?): AspectRatioOption =
+            entries.firstOrNull { it.id == id } ?: ORIGINAL
     }
 }
 

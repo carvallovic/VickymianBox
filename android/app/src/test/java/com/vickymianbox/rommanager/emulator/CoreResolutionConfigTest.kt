@@ -1,6 +1,8 @@
 package com.vickymianbox.rommanager.emulator
 
 import com.vickymianbox.rommanager.player.PlayerActivity
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -134,6 +136,25 @@ class CoreResolutionConfigTest {
         assertEquals("2x", updated.resolutionPresetIdFor("ps2"))
         assertEquals("3x", updated.resolutionPresetIdFor("GameCube"))
         assertNull(updated.resolutionPresetIdFor("wii"))
+    }
+
+    @Test
+    fun persistsAspectRatioPerConsoleWithoutChangingOtherVideoSettings() {
+        val original = Json.decodeFromString<PlayerVideoSettings>(
+            """{"fpsMonitorEnabled":true,"resolutionByConsole":{"ps2":"2x"}}"""
+        )
+        assertEquals(AspectRatioOption.ORIGINAL, original.aspectRatioFor("PS2"))
+        val updated = original.withConsoleAspectRatio(" PS2 ", AspectRatioOption.SIXTEEN_NINE)
+            .withConsoleAspectRatio("gamecube", AspectRatioOption.FOUR_THREE)
+            .withConsoleAspectRatio(" ", AspectRatioOption.FULLSCREEN)
+        val restored = Json.decodeFromString<PlayerVideoSettings>(Json.encodeToString(updated))
+        assertEquals(AspectRatioOption.SIXTEEN_NINE, restored.aspectRatioFor("ps2"))
+        assertEquals(AspectRatioOption.FOUR_THREE, restored.aspectRatioFor("GAMECUBE"))
+        assertEquals(AspectRatioOption.ORIGINAL, restored.aspectRatioFor("wii"))
+        assertEquals("2x", restored.resolutionPresetIdFor("ps2"))
+        assertTrue(restored.fpsMonitorEnabled)
+        assertEquals(2, restored.aspectRatioByConsole.size)
+        assertEquals(AspectRatioOption.ORIGINAL, AspectRatioOption.fromId("unknown"))
     }
 
     @Test

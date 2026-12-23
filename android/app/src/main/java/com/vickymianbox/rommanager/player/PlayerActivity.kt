@@ -102,6 +102,7 @@ import com.swordfish.libretrodroid.Variable
 import com.swordfish.libretrodroid.ViewportAlignment
 import com.vickymianbox.rommanager.VickymianBoxApplication
 import com.vickymianbox.rommanager.analytics.AnalyticsClient
+import com.vickymianbox.rommanager.emulator.AspectRatioOption
 import com.vickymianbox.rommanager.emulator.ConnectedGamepadInfo
 import com.vickymianbox.rommanager.emulator.ConsoleRemapScope
 import com.vickymianbox.rommanager.emulator.ControllerMappingConfig
@@ -234,6 +235,7 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
     private val fpsMeter = FpsMeter()
     private var resolutionProfile: CoreResolutionProfile? = null
     private var selectedResolutionPreset by mutableStateOf<ResolutionPreset?>(null)
+    private var selectedAspectRatio by mutableStateOf(AspectRatioOption.ORIGINAL)
     private var appliedStartupResolutionId: String = ""
     private var resolutionRestartPending by mutableStateOf(false)
     private var framesRenderedCount: Int = 0
@@ -304,6 +306,7 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
         fpsMonitorEnabled = videoSettings.fpsMonitorEnabled
         resolutionProfile = CoreResolutionRegistry.profileForCore(coreLibrary)
         selectedResolutionPreset = resolutionProfile?.resolvePreset(videoSettings.resolutionPresetIdFor(consoleId))
+        selectedAspectRatio = videoSettings.aspectRatioFor(consoleId)
         appliedStartupResolutionId = selectedResolutionPreset?.id.orEmpty()
 
         logSession(
@@ -406,6 +409,7 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                 saveRAMState = existingSrm
                 variables = defaultCoreVariables(coreLibrary, preferredBiosFilename, selectedResolutionPreset)
                 shader = ShaderConfig.Sharp
+                aspectRatioOverride = if (resolutionProfile != null) selectedAspectRatio.nativeRatio else 0f
                 viewportAlignment = ViewportAlignment.CENTER
                 // Cores 3D pesados (PS2, GameCube/Wii, Dreamcast, 3DS) entregan audio en ráfagas: el stream
                 // de baja latencia (~66 ms) se vacía y produce crepitaciones; usar búfer amplio estable.
@@ -540,6 +544,7 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                         videoFilter = videoFilter,
                         resolutionProfile = resolutionProfile,
                         selectedResolutionPreset = selectedResolutionPreset,
+                        selectedAspectRatio = selectedAspectRatio,
                         resolutionRestartPending = resolutionRestartPending,
                         showNdsLayoutOption = coreLibrary.contains("melonds", ignoreCase = true),
                         ndsScreenLayout = ndsScreenLayout,
@@ -585,6 +590,7 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                         onToggleFpsMonitor = ::toggleFpsMonitor,
                         onSelectVideoFilter = ::selectVideoFilter,
                         onSelectResolutionPreset = ::selectResolutionPreset,
+                        onSelectAspectRatio = ::selectAspectRatio,
                         onApplyResolutionRestart = ::relaunchWithUpdatedResolution,
                         onSelectNdsScreenLayout = ::selectNdsScreenLayout,
                         onSelectCitraScreenLayout = ::selectCitraScreenLayout,
@@ -1039,6 +1045,13 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
         videoSettings = next
         videoSettingsModified = true
         prefsStore()?.savePlayerVideoSettings(next)
+    }
+
+    private fun selectAspectRatio(option: AspectRatioOption) {
+        selectedAspectRatio = option
+        saveVideoSettings(videoSettings.withConsoleAspectRatio(consoleId, option))
+        retroView?.setAspectRatioOverride(option.nativeRatio)
+        showToast("Relación de aspecto: ${option.label}")
     }
 
     private fun relaunchWithUpdatedResolution() {
@@ -1581,6 +1594,7 @@ private fun PlayerOverlay(
     videoFilter: VideoFilterOption,
     resolutionProfile: CoreResolutionProfile?,
     selectedResolutionPreset: ResolutionPreset?,
+    selectedAspectRatio: AspectRatioOption,
     resolutionRestartPending: Boolean,
     showNdsLayoutOption: Boolean,
     ndsScreenLayout: NdsScreenLayout,
@@ -1610,6 +1624,7 @@ private fun PlayerOverlay(
     onToggleFpsMonitor: () -> Unit,
     onSelectVideoFilter: (VideoFilterOption) -> Unit,
     onSelectResolutionPreset: (ResolutionPreset) -> Unit,
+    onSelectAspectRatio: (AspectRatioOption) -> Unit,
     onApplyResolutionRestart: () -> Unit,
     onSelectNdsScreenLayout: (NdsScreenLayout) -> Unit,
     onSelectCitraScreenLayout: (CitraScreenLayout) -> Unit,
@@ -1880,6 +1895,7 @@ private fun PlayerOverlay(
                 videoFilter = videoFilter,
                 resolutionProfile = resolutionProfile,
                 selectedResolutionPreset = selectedResolutionPreset,
+                selectedAspectRatio = selectedAspectRatio,
                 resolutionRestartPending = resolutionRestartPending,
                 showNdsLayoutOption = showNdsLayoutOption,
                 ndsScreenLayout = ndsScreenLayout,
@@ -1900,6 +1916,7 @@ private fun PlayerOverlay(
                 onToggleFpsMonitor = onToggleFpsMonitor,
                 onSelectVideoFilter = onSelectVideoFilter,
                 onSelectResolutionPreset = onSelectResolutionPreset,
+                onSelectAspectRatio = onSelectAspectRatio,
                 onApplyResolutionRestart = onApplyResolutionRestart,
                 onSelectNdsScreenLayout = onSelectNdsScreenLayout,
                 onSelectCitraScreenLayout = onSelectCitraScreenLayout,
@@ -2448,6 +2465,7 @@ private fun InGameQuickMenu(
     videoFilter: VideoFilterOption,
     resolutionProfile: CoreResolutionProfile?,
     selectedResolutionPreset: ResolutionPreset?,
+    selectedAspectRatio: AspectRatioOption,
     resolutionRestartPending: Boolean,
     showNdsLayoutOption: Boolean,
     ndsScreenLayout: NdsScreenLayout,
@@ -2468,6 +2486,7 @@ private fun InGameQuickMenu(
     onToggleFpsMonitor: () -> Unit,
     onSelectVideoFilter: (VideoFilterOption) -> Unit,
     onSelectResolutionPreset: (ResolutionPreset) -> Unit,
+    onSelectAspectRatio: (AspectRatioOption) -> Unit,
     onApplyResolutionRestart: () -> Unit,
     onSelectNdsScreenLayout: (NdsScreenLayout) -> Unit,
     onSelectCitraScreenLayout: (CitraScreenLayout) -> Unit,
@@ -2792,6 +2811,40 @@ private fun InGameQuickMenu(
                             fontSize = 10.sp
                         )
                     }
+                    Text(
+                        text = "RELACIÓN DE ASPECTO",
+                        color = NeonCyan,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        AspectRatioOption.entries.forEach { option ->
+                            val selected = selectedAspectRatio == option
+                            OutlinedButton(
+                                onClick = { onSelectAspectRatio(option) },
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+                                border = BorderStroke(1.dp, if (selected) NeonEmerald else BorderSubtle)
+                            ) {
+                                Text(
+                                    text = option.label,
+                                    color = if (selected) NeonEmerald else TextSecondary,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        text = "Se aplica en vivo. Las opciones forzadas estiran la imagen; no amplían la vista del juego.",
+                        color = TextSecondary,
+                        fontSize = 10.sp
+                    )
                 }
                 if (physicalGamepadConnected) {
                     Text(

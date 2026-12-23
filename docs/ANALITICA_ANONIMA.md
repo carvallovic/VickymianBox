@@ -10,12 +10,13 @@ El sistema se diseñó sin SDKs externos para medir el uso de consolas, juegos y
 
 - **Cero SDKs de terceros:** no incluye Firebase, Google Analytics, Mixpanel ni librerías de rastreo o publicidad.
 - **Cero permisos nuevos en Android:** únicamente realiza peticiones `POST` por **HTTPS** usando el cliente `OkHttp` ya existente en la app.
-- **Datos minimizados:** nunca lee ni transmite cuentas, correos, nombres de usuario, `ANDROID_ID`, IMEI, Advertising ID, dirección MAC ni rutas locales del teléfono; el Worker no guarda la dirección IP.
+- **Datos minimizados:** los diagnósticos automáticos no incluyen rutas locales, mensajes de excepciones ni trazas completas; no se recopilan cuentas, `ANDROID_ID`, IMEI, Advertising ID o MAC, y el Worker no guarda la dirección IP. Los reportes manuales incluyen texto libre: se advierte al usuario que no incluya información personal ni contraseñas.
 - **Modelo de dispositivo:** Android envía el fabricante y modelo informados por el sistema al abrir la app. No son identificadores persistentes, pero combinados con país, fecha y eventos podrían contribuir a identificar indirectamente a alguien, especialmente en grupos pequeños.
 - **Sesión efímera en memoria:** `AnalyticsClient` genera un `sessionToken` aleatorio de 12 caracteres al iniciar el proceso y lo descarta al cerrar la app (no se persiste en disco ni se usa para rastrear usuarios entre días).
 - **Lista blanca estricta:** tanto el cliente Android como el Worker de Cloudflare rechazan cualquier evento fuera del conjunto permitido y sanean/recortan longitudes antes de guardar.
 - **Control total del usuario (opt-out):** en *Ajustes → Estadísticas anónimas de uso*, el usuario puede desactivar el envío de telemetría en cualquier momento (`SecurePrefsStore.saveAnalyticsEnabled(false)`).
 - **Envío no bloqueante (*fire-and-forget*):** si no hay conexión a internet o el endpoint no responde, los eventos se descartan silenciosamente sin afectar la experiencia ni mostrar errores.
+- **Reportes de errores:** los automáticos respetan el interruptor de estadísticas. El formulario manual requiere consola, juego y descripción, informa los datos enviados y se envía por decisión expresa aunque las estadísticas estén desactivadas. Cuando un cierre automático no tiene contexto de juego o consola, se registra «No disponible», sin inventar datos.
 
 ---
 
@@ -30,6 +31,7 @@ Cloudflare Worker (vickymianbox-analytics)
         ▼
 Cloudflare D1 (vickymianbox-analytics)
   ├── events         (registro de eventos anónimos + código de país ISO de Cloudflare)
+  ├── bug_reports    (reportes manuales y diagnósticos automáticos)
   ├── game_stats     (totales agregados por consola + juego: descargas, jugadas, segundos, cambios de core)
   └── daily_metrics  (conteos agregados por día, plataforma y evento)
         │
@@ -63,10 +65,14 @@ Base pública del servicio: `https://vickymianbox-analytics.vickymianbox.workers
 
 - `GET /health`: verificación pública de estado (`{"ok":true,"service":"vickymianbox-analytics"}`).
 - `POST /v1/events`: ingesta de un evento individual o lote (`{ "events": [...] }`, máximo 20 eventos y 16 KB por petición).
+- `POST /v1/bugs`: recibe un reporte con origen, versión, dispositivo, consola, juego y descripción obligatorios; el cuerpo no puede superar 16 KB.
 - `GET /v1/stats?days=30&token=<DASHBOARD_TOKEN>`: devuelve estadísticas agregadas en JSON (también acepta cabecera `Authorization: Bearer <DASHBOARD_TOKEN>`).
 - `GET /dashboard?days=30&token=<DASHBOARD_TOKEN>`: panel web HTML oscuro con resumen de sesiones, top de juegos descargados y jugados, actividad por consola, tiempos de juego, versiones activas y distribución por país y dispositivo.
+- `GET /dashboard/bugs?token=<DASHBOARD_TOKEN>`: página privada con los reportes y sus detalles, paginados de 100 en 100.
 
 El panel y `/v1/stats` agrupan las aperturas por fabricante y modelo, contando sesiones y aperturas en el período. Los eventos anteriores o de clientes que no informan esos campos aparecen como «No informado»; no se pueden reconstruir retroactivamente.
+
+Android informa automáticamente los errores fatales conocidos del reproductor y los cierres inesperados de su proceso cuando la app recibe el resultado. Para excepciones JVM no capturadas de la app principal, guarda una descripción mínima en almacenamiento privado y trata de enviarla al iniciar de nuevo; si falla, la conserva para un próximo inicio. No puede detectar todos los cierres nativos, terminaciones forzadas o fallos de emuladores externos. Los reportes automáticos del reproductor se envían en segundo plano y pueden perderse si el proceso termina o no hay conexión. El texto libre de un reporte manual puede contener datos personales aunque se solicite no incluirlos.
 
 > [!IMPORTANT]
 > El secreto `DASHBOARD_TOKEN` **nunca** se guarda en Git ni en el APK. Vive únicamente como secreto encriptado en Cloudflare Workers y en la copia local ignorada por Git `build-data/analytics-dashboard.json`.
@@ -81,6 +87,7 @@ El panel y `/v1/stats` agrupan las aperturas por fabricante y modelo, contando s
   - `workers/analytics/wrangler.jsonc`: configuración del Worker, enlace D1 `DB` y observabilidad habilitada.
 - **Cliente Android:**
   - `android/app/src/main/java/com/vickymianbox/rommanager/analytics/AnalyticsClient.kt`: cliente HTTPS `OkHttp`, lista blanca y saneamiento.
+  - `android/app/src/main/java/com/vickymianbox/rommanager/analytics/BugReportClient.kt`: envío de reportes y recuperación de excepciones JVM pendientes.
   - `android/app/src/test/java/com/vickymianbox/rommanager/analytics/AnalyticsClientTest.kt`: pruebas unitarias de saneamiento, rechazo de eventos no permitidos y exigencia de HTTPS.
   - `android/app/src/main/java/com/vickymianbox/rommanager/ui/screens/SettingsScreen.kt`: interruptor de privacidad *"Estadísticas anónimas de uso"*.
 
@@ -94,6 +101,9 @@ npx wrangler d1 execute vickymianbox-analytics --remote --file=schema.sql
 
 # Para la base existente creada antes de agregar dispositivos, aplicar UNA vez:
 npx wrangler d1 execute vickymianbox-analytics --remote --file=migrations/0001_add_device.sql
+
+# Para una base existente sin reportes:
+npx wrangler d1 execute vickymianbox-analytics --remote --file=migrations/0002_bug_reports.sql
 
 # Rotar el token privado del dashboard
 npx wrangler secret put DASHBOARD_TOKEN

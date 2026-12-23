@@ -383,6 +383,7 @@ fun VickymianBoxApp(
                             onResetAllControllerMappings = viewModel::resetAllControllerMappings,
                             onToggleShowExternalEmulators = viewModel::setShowExternalEmulators,
                             onToggleAnalytics = viewModel::setAnalyticsEnabled,
+                            onSubmitBugReport = viewModel::submitBugReport,
                             onSaveArchive = viewModel::saveArchiveAccount,
                             onClearArchive = viewModel::clearArchiveAccount,
                             onSaveScreenScraper = viewModel::saveScreenScraperAccount,

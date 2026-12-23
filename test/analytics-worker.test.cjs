@@ -22,11 +22,14 @@ test("migrates existing events and reports sanitized device models", { skip: !Da
   const db = new DatabaseSync(":memory:");
   try {
     db.exec(oldSchema);
+    db.exec("DROP TABLE bug_reports");
     const now = Date.now();
     const day = new Date(now).toISOString().slice(0, 10);
     db.prepare("INSERT INTO events (ts, day, event, platform, app_version, session_token) VALUES (?, ?, ?, ?, ?, ?)")
       .run(now, day, "app_open", "android", "old", "old-session");
     db.exec(fs.readFileSync(path.join(root, "migrations", "0001_add_device.sql"), "utf8"));
+    db.exec(fs.readFileSync(path.join(root, "migrations", "0002_bug_reports.sql"), "utf8"));
+    db.exec(fs.readFileSync(path.join(root, "migrations", "0002_bug_reports.sql"), "utf8"));
 
     const DB = {
       prepare(sql) {
@@ -79,6 +82,39 @@ test("migrates existing events and reports sanitized device models", { skip: !Da
     assert.match(html, /Dispositivos/);
     assert.match(html, /&lt;Odin&gt;/);
     assert.doesNotMatch(html, /<Odin>/);
+
+    const bug = {
+      source: "manual", platform: "android", appVersion: "1.0", deviceManufacturer: "AYN",
+      deviceModel: "<Odin>", console: "Nintendo DS", game: "Un juego", core: "",
+      description: "Se cerró <script>alert(1)</script>"
+    };
+    const sendBug = body => worker.fetch(new Request("https://example.test/v1/bugs", {
+      method: "POST", body: JSON.stringify(body)
+    }), env);
+    assert.equal((await sendBug({ ...bug, game: " " })).status, 400);
+    assert.equal((await sendBug({ ...bug, source: "other" })).status, 400);
+    assert.equal((await sendBug(bug)).status, 201);
+    assert.equal((await sendBug({ ...bug, source: "automatic", game: "No disponible" })).status, 201);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM bug_reports").get().n, 2);
+    assert.equal((await worker.fetch(new Request("https://example.test/dashboard/bugs"), env)).status, 401);
+    const bugsPage = await worker.fetch(new Request("https://example.test/dashboard/bugs?token=test-token"), env);
+    assert.equal(bugsPage.status, 200);
+    assert.equal(bugsPage.headers.get("cache-control"), "no-store");
+    const bugsHtml = await bugsPage.text();
+    assert.match(bugsHtml, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+    assert.doesNotMatch(bugsHtml, /<script>/);
+    assert.match(bugsHtml, /&lt;Odin&gt;/);
+    assert.match(html, /\/dashboard\/bugs\?token=test-token/);
+    const insertBug = db.prepare(`INSERT INTO bug_reports
+      (ts, source, platform, app_version, device_manufacturer, device_model, console, game, description)
+      VALUES (?, 'automatic', 'android', '1', 'A', 'B', 'DS', 'Juego', 'Error')`);
+    for (let i = 0; i < 100; i++) insertBug.run(now + i);
+    const firstPage = await (await worker.fetch(new Request("https://example.test/dashboard/bugs?token=test-token"), env)).text();
+    assert.match(firstPage, /before=3/);
+    assert.doesNotMatch(firstPage, /&lt;script&gt;/);
+    const nextPage = await (await worker.fetch(new Request("https://example.test/dashboard/bugs?token=test-token&before=3"), env)).text();
+    assert.match(nextPage, /&lt;script&gt;/);
+    assert.doesNotMatch(nextPage, /Ver reportes anteriores/);
   } finally {
     db.close();
   }

@@ -254,6 +254,7 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
     private var sessionStartedAtMs = 0L
     private var playEndTracked = false
     private var fatalError by mutableStateOf("")
+    private var fatalErrorReported = false
     private var statusToast by mutableStateOf("")
     private var activeSystemToast: Toast? = null
     private var saveSlots by mutableStateOf<List<SaveStateSlotInfo>>(emptyList())
@@ -349,9 +350,11 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
         val coreFile = File(applicationInfo.nativeLibraryDir, coreLibrary)
         if (!romFile.exists() || !romFile.isFile) {
             fatalError = "El archivo ROM no existe o no es accesible:\n$romPath"
+            reportFatalError("El archivo ROM no existe o no es accesible.")
             logSession("ERROR: ROM not found at $romPath")
         } else if (coreLibrary.isBlank() || !coreFile.exists()) {
             fatalError = "No se encontró el core nativo '$coreLibrary' en este APK (${applicationInfo.nativeLibraryDir}).\nEjecuta 'npm run fetch:cores' y recompila la APK."
+            reportFatalError("No se encontró el core nativo en la APK.")
             logSession("ERROR: Core library not found: ${coreFile.absolutePath}")
         } else {
             val existingSrm = saveManager.readSrmBytes()
@@ -516,6 +519,7 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                 view.getGLRetroErrors().collect { code ->
                     val desc = describeRetroError(code)
                     fatalError = desc
+                    reportFatalError("Error Libretro $code: $desc")
                     logSession("RETRO_ERROR code=$code message=$desc")
                     Log.e(TAG, "LibretroDroid error $code: $desc")
                 }
@@ -1217,6 +1221,14 @@ class PlayerActivity : ComponentActivity(), InputManager.InputDeviceListener {
                 }
             }
         }
+    }
+
+    private fun reportFatalError(description: String) {
+        if (fatalErrorReported) return
+        fatalErrorReported = true
+        (application as? VickymianBoxApplication)?.bugReportClient?.reportAutomatic(
+            console = consoleId, game = gameTitle, core = coreLibrary, description = description
+        )
     }
 
     private fun analyticsClient(): AnalyticsClient? {

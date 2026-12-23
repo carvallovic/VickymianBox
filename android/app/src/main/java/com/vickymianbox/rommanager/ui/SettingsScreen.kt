@@ -81,6 +81,7 @@ fun SettingsScreen(
     onResetAllControllerMappings: () -> Unit,
     onToggleShowExternalEmulators: (Boolean) -> Unit,
     onToggleAnalytics: (Boolean) -> Unit,
+    onSubmitBugReport: (String, String, String, (Boolean) -> Unit) -> Unit,
     onSaveArchive: (String, String, (Result<Unit>) -> Unit) -> Unit,
     onClearArchive: () -> Unit,
     onSaveScreenScraper: (ScreenScraperCredentials, (Result<Unit>) -> Unit) -> Unit,
@@ -96,6 +97,7 @@ fun SettingsScreen(
     var showSwitchSetupDialog by remember { mutableStateOf(false) }
     var showWiiUSetupDialog by remember { mutableStateOf(false) }
     var showPs2EmulatorDialog by remember { mutableStateOf(false) }
+    var showBugReportDialog by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -390,7 +392,7 @@ fun SettingsScreen(
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "Envía estadísticas de uso y, al abrir la app, el fabricante y modelo del dispositivo. No recopila IP ni identificadores persistentes del dispositivo.",
+                        "Envía estadísticas de uso y diagnósticos automáticos de errores, con dispositivo, consola y juego cuando estén disponibles. No recopila IP ni identificadores persistentes.",
                         color = TextSecondary,
                         fontSize = 12.sp
                     )
@@ -405,6 +407,14 @@ fun SettingsScreen(
                 )
             }
         }
+
+        SettingsCard(
+            title = "Reportar un problema",
+            subtitle = "Envío manual",
+            description = "Describe un error e indica la consola y el juego. El envío incluye el modelo del dispositivo y la versión de la app.",
+            primaryLabel = "Enviar reporte",
+            onPrimary = { showBugReportDialog = true }
+        )
 
         SettingsCard(
             title = "Archive.org",
@@ -450,6 +460,13 @@ fun SettingsScreen(
             text = "VickymianBox v${BuildConfig.VERSION_NAME} · Android",
             color = TextSecondary,
             fontSize = 11.sp
+        )
+    }
+
+    if (showBugReportDialog) {
+        BugReportDialog(
+            onDismiss = { showBugReportDialog = false },
+            onSubmit = onSubmitBugReport
         )
     }
 
@@ -643,6 +660,72 @@ fun SettingsScreen(
 private const val ARCHIVE_SIGNUP_URL = "https://archive.org/signup"
 private const val SCREENSCRAPER_SIGNUP_URL = "https://www.screenscraper.fr/membreinscription.php"
 private const val THEGAMESDB_SIGNUP_URL = "https://thegamesdb.net/register.php"
+
+@Composable
+private fun BugReportDialog(
+    onDismiss: () -> Unit,
+    onSubmit: (String, String, String, (Boolean) -> Unit) -> Unit
+) {
+    var console by remember { mutableStateOf("") }
+    var game by remember { mutableStateOf("") }
+    var description by remember { mutableStateOf("") }
+    var sending by remember { mutableStateOf(false) }
+    var sent by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = { if (!sending) onDismiss() },
+        title = { Text("Reportar un problema") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (sent) {
+                    Text("Reporte enviado. Gracias por ayudarnos a mejorar.")
+                } else {
+                    Text("Se enviarán el dispositivo, la versión y los datos escritos aquí, incluso si las estadísticas están desactivadas. No incluyas contraseñas ni datos personales.")
+                    OutlinedTextField(
+                        value = console, onValueChange = { console = it.take(64) },
+                        label = { Text("Consola (obligatorio)") }, singleLine = true,
+                        modifier = Modifier.fillMaxWidth(), enabled = !sending
+                    )
+                    OutlinedTextField(
+                        value = game, onValueChange = { game = it.take(120) },
+                        label = { Text("Juego (obligatorio)") }, singleLine = true,
+                        modifier = Modifier.fillMaxWidth(), enabled = !sending
+                    )
+                    OutlinedTextField(
+                        value = description, onValueChange = { description = it.take(2000) },
+                        label = { Text("Descripción (obligatorio)") },
+                        modifier = Modifier.fillMaxWidth(), enabled = !sending, minLines = 3
+                    )
+                    if (error) Text("No se pudo enviar. Comprueba tu conexión e inténtalo nuevamente.", color = ErrorCoral)
+                }
+            }
+        },
+        confirmButton = {
+            if (sent) {
+                TextButton(onClick = onDismiss) { Text("Cerrar") }
+            } else {
+                TextButton(
+                    enabled = !sending && console.isNotBlank() && game.isNotBlank() && description.isNotBlank(),
+                    onClick = {
+                        sending = true
+                        error = false
+                        onSubmit(console, game, description) { success ->
+                            sending = false
+                            sent = success
+                            error = !success
+                        }
+                    }
+                ) { Text(if (sending) "Enviando…" else "Enviar") }
+            }
+        },
+        dismissButton = {
+            if (!sent) TextButton(onClick = onDismiss, enabled = !sending) { Text("Cancelar") }
+        }
+    )
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

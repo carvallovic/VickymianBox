@@ -281,6 +281,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val messages: SharedFlow<String> = _messages.asSharedFlow()
 
+    fun submitBugReport(console: String, game: String, description: String, onComplete: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            onComplete(app.bugReportClient.sendManual(console, game, description))
+        }
+    }
+
     private val _pickFolderForDownload = MutableSharedFlow<Uri?>(extraBufferCapacity = 2)
     val pickFolderForDownload: SharedFlow<Uri?> = _pickFolderForDownload.asSharedFlow()
 

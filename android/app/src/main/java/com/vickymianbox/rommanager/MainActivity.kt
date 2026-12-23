@@ -69,6 +69,7 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
             val plan = activePlayerPlan
             val launchMs = activePlayerLaunchMs
             activePlayerPlan = null
+            (application as VickymianBoxApplication).reportContext = null
             if (!cleanExit && plan != null) {
                 val app = application as VickymianBoxApplication
                 val coreLib = plan.runtime?.spec?.android?.coreLibrary.orEmpty()
@@ -84,6 +85,15 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
                             launchTimeMs = launchMs
                         )
                     }
+                    val reason = report.lineSequence()
+                        .firstOrNull { it.startsWith("Motivo salida:") }
+                        ?: "Cierre inesperado del proceso del emulador"
+                    app.bugReportClient.reportAutomatic(
+                        console = plan.entry.consoleId,
+                        game = plan.entry.title,
+                        core = coreLib,
+                        description = "Cierre inesperado del emulador. $reason"
+                    )
                     viewModel.showPlayerCrashDialog(
                         title = plan.entry.title,
                         coreName = PlayerActivity.formatCoreDisplayName(coreLib),
@@ -270,6 +280,7 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
             videoSettingsJson = mappingJson.encodeToString(app.prefsStore.getPlayerVideoSettings())
         )
         activePlayerPlan = plan
+        app.reportContext = VickymianBoxApplication.ReportContext(plan.entry.consoleId, plan.entry.title, coreLib)
         activePlayerLaunchMs = System.currentTimeMillis()
         playerLauncher.launch(intent)
     }

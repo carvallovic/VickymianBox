@@ -182,6 +182,72 @@ async function handleIngest(request, env) {
   return Response.json({ ok: true, accepted: valid.length }, { status: 202 });
 }
 
+async function handleBugReport(request, env) {
+  const length = Number(request.headers.get("content-length") || "0");
+  if (length > MAX_BODY_BYTES) return Response.json({ ok: false, error: "Payload demasiado grande" }, { status: 413 });
+  let text;
+  try {
+    text = await request.text();
+  } catch {
+    return Response.json({ ok: false, error: "No se pudo leer el cuerpo" }, { status: 400 });
+  }
+  if (new TextEncoder().encode(text).length > MAX_BODY_BYTES) {
+    return Response.json({ ok: false, error: "Payload demasiado grande" }, { status: 413 });
+  }
+  let raw;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return Response.json({ ok: false, error: "JSON inválido" }, { status: 400 });
+  }
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return Response.json({ ok: false, error: "Reporte inválido" }, { status: 400 });
+  }
+  const source = cleanText(raw.source, 16);
+  const platform = cleanText(raw.platform, 16).toLowerCase();
+  const appVersion = cleanText(raw.appVersion, 24);
+  const manufacturer = cleanText(raw.deviceManufacturer, 64);
+  const model = cleanText(raw.deviceModel, 64);
+  const consoleName = cleanText(raw.console, 64);
+  const game = cleanText(raw.game, 120);
+  const core = cleanText(raw.core, 80);
+  const description = cleanText(raw.description, 2000);
+  if (!["automatic", "manual"].includes(source) || !ALLOWED_PLATFORMS.has(platform) ||
+      !appVersion || !manufacturer || !model || !consoleName || !game || !description) {
+    return Response.json({ ok: false, error: "Faltan campos obligatorios" }, { status: 400 });
+  }
+  await env.DB.prepare(
+    `INSERT INTO bug_reports (ts, source, platform, app_version, device_manufacturer, device_model, console, game, core, description)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).bind(Date.now(), source, platform, appVersion, manufacturer, model, consoleName, game, core, description).run();
+  return Response.json({ ok: true }, { status: 201 });
+}
+
+function renderBugReportsHtml(reports, token, hasMore) {
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]));
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>VickymianBox · Reportes</title>
+<style>
+body{background:#080b1b;color:#edf2ff;font:14px system-ui;margin:0;padding:20px}
+main{max-width:1180px;margin:auto} a{color:#2be4ff} h1{font-size:22px}
+article{background:#121735;border:1px solid #252f5d;border-radius:14px;padding:16px;margin:12px 0}
+dt{color:#98a4d4;font-size:12px} dd{margin:2px 0 10px;overflow-wrap:anywhere}
+.meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:4px 16px}
+</style></head><body><main>
+<a href="/dashboard?token=${encodeURIComponent(token)}">← Panel de uso</a>
+<h1>Reportes de errores</h1><p>Reportes ordenados por fecha de recepción.</p>
+${reports.length ? reports.map(r => `<article>
+<div class="meta"><div><dt>Fecha (UTC)</dt><dd>${esc(new Date(r.ts).toISOString())}</dd></div>
+<div><dt>Origen</dt><dd>${r.source === "manual" ? "Manual" : "Automático"}</dd></div>
+<div><dt>Versión / plataforma</dt><dd>${esc(r.app_version)} · ${esc(r.platform)}</dd></div>
+<div><dt>Dispositivo</dt><dd>${esc(r.device_manufacturer)} ${esc(r.device_model)}</dd></div>
+<div><dt>Consola</dt><dd>${esc(r.console)}</dd></div><div><dt>Juego</dt><dd>${esc(r.game)}</dd></div>
+<div><dt>Core</dt><dd>${esc(r.core || "No disponible")}</dd></div></div>
+<dt>Descripción</dt><dd>${esc(r.description)}</dd></article>`).join("") : "<p>Sin reportes todavía.</p>"}
+${hasMore ? `<a href="/dashboard/bugs?token=${encodeURIComponent(token)}&amp;before=${reports[reports.length - 1].id}">Ver reportes anteriores →</a>` : ""}
+</main></body></html>`;
+}
+
 async function queryStats(env, days) {
   const safeDays = cleanInt(days, 1, 365);
   const sinceMs = Date.now() - safeDays * 86400 * 1000;
@@ -346,6 +412,7 @@ function renderDashboardHtml(stats) {
       <div class="tag">VickymianBox · Estadísticas de uso (Cloudflare D1)</div>
       <h1>Panel de Uso y Descargas</h1>
       <div class="sub">Últimos ${stats.days} días (desde ${esc(stats.sinceDay)}) · Sin IP ni identificadores personales</div>
+      <p><a style="color:#2be4ff" href="/dashboard/bugs${esc(stats.dashboardQuery)}">Ver reportes de errores →</a></p>
     </div>
   </header>
 
@@ -466,6 +533,25 @@ export default {
       return handleIngest(request, env);
     }
 
+    if (url.pathname === "/v1/bugs" && request.method === "POST") {
+      return handleBugReport(request, env);
+    }
+
+    if (url.pathname === "/dashboard/bugs" && request.method === "GET") {
+      if (!isAuthorizedDashboard(request, env)) {
+        return new Response("Acceso restringido.", { status: 401 });
+      }
+      const before = cleanInt(url.searchParams.get("before") || Number.MAX_SAFE_INTEGER, 1, Number.MAX_SAFE_INTEGER);
+      const reports = await env.DB.prepare(
+        "SELECT id, ts, source, platform, app_version, device_manufacturer, device_model, console, game, core, description FROM bug_reports WHERE id < ? ORDER BY id DESC LIMIT 101"
+      ).bind(before).all();
+      const rows = reports.results || [];
+      const token = url.searchParams.get("token") || "";
+      return new Response(renderBugReportsHtml(rows.slice(0, 100), token, rows.length > 100), {
+        headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" }
+      });
+    }
+
     if (url.pathname === "/v1/stats" && request.method === "GET") {
       if (!isAuthorizedDashboard(request, env)) {
         return Response.json({ ok: false, error: "No autorizado" }, { status: 401 });
@@ -484,6 +570,7 @@ export default {
         });
       }
       const stats = await queryStats(env, url.searchParams.get("days") || "30");
+      stats.dashboardQuery = url.searchParams.has("token") ? `?token=${encodeURIComponent(url.searchParams.get("token"))}` : "";
       return new Response(renderDashboardHtml(stats), {
         headers: {
           "Content-Type": "text/html; charset=utf-8",

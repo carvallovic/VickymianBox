@@ -184,7 +184,9 @@ function renderConsoleMenu() {
   const matchingConsoles = consoles.filter(item => `${item.name} ${item.id}`.toLocaleLowerCase("es").includes(searchTerm));
   consoleMenuGrid.innerHTML = matchingConsoles.map(item => {
     const iconName = iconAliases[item.id] || item.id;
-    return `<button class="console-card" type="button" data-console="${escapeHtml(item.id)}">
+    const locked = isConsoleLocked(item.id);
+    return `<button class="console-card${locked ? " locked" : ""}" type="button" data-console="${escapeHtml(item.id)}">
+      ${locked ? '<span class="console-card-lock" role="img" aria-label="Bloqueada">🔒</span>' : ""}
       <span class="console-card-icon"><img data-console-icon src="consolas/${encodeURIComponent(iconName)}.webp" alt=""><span class="console-icon-fallback" hidden>▦</span></span>
       <span class="console-card-info"><strong>${escapeHtml(item.name)}</strong><small>${item.count.toLocaleString("es")} juegos</small></span>
       <span class="console-card-arrow" aria-hidden="true">›</span>
@@ -233,6 +235,10 @@ function showConsoleMenu() {
 async function openConsole(consoleId, { force = false } = {}) {
   const selectedConsole = consoles.find(item => item.id === consoleId);
   if (!selectedConsole) return;
+  if (isConsoleLocked(consoleId)) {
+    showPremiumDialog(selectedConsole.name);
+    return;
+  }
   const requestToken = ++consoleLoadToken;
   disconnectArtworkObserver();
   artworkLoadQueue.length = 0;
@@ -1294,6 +1300,11 @@ consoleMenuGrid.addEventListener("click", event => {
   if (button) openConsole(button.dataset.console);
 });
 consoleSearch.addEventListener("input", renderConsoleMenu);
+document.addEventListener("vickymianbox-access-changed", () => {
+  if (!consoles.length) return;
+  if (isConsoleLocked(activeConsole)) showConsoleMenu();
+  else renderConsoleMenu();
+});
 consoleMenuButton.addEventListener("click", showConsoleMenu);
 document.querySelector(".brand").addEventListener("click", event => {
   event.preventDefault();
@@ -1582,5 +1593,7 @@ document.addEventListener("keydown", event => {
   }
 });
 
-restoreDownloadQueue();
-loadCatalogs();
+document.addEventListener("vickymianbox-auth-ready", () => {
+  restoreDownloadQueue();
+  loadCatalogs();
+});

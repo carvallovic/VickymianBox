@@ -96,7 +96,7 @@ fun ControllerRemapOverlay(
                 .widthIn(max = 560.dp)
                 .heightIn(max = 720.dp)
                 .clickable(enabled = false) {},
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(24.dp),
             color = BgCard,
             border = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.5f))
         ) {

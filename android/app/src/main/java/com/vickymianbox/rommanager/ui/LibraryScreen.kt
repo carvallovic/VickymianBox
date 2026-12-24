@@ -40,7 +40,7 @@ import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.ImageSearch
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.AlertDialog
+import com.vickymianbox.rommanager.ui.theme.RetroAlertDialog as AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -1107,7 +1107,7 @@ private fun VersionPickerDialog(
                 .fillMaxWidth(0.95f)
                 .widthIn(max = 640.dp)
                 .heightIn(max = 580.dp),
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(24.dp),
             color = BgCard,
             border = BorderStroke(1.dp, BorderSubtle)
         ) {

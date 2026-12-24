@@ -48,7 +48,23 @@ test("migrates existing events and reports sanitized device models", { skip: !Da
     };
     const source = fs.readFileSync(path.join(root, "src", "index.js"));
     const worker = (await import(`data:text/javascript;base64,${source.toString("base64")}`)).default;
-    const env = { DB, DASHBOARD_TOKEN: "test-token" };
+    const env = {
+      DB, DASHBOARD_TOKEN: "test-token", ACCOUNTS_METRICS_TOKEN: "metrics-token",
+      ACCOUNTS_METRICS: { fetch: async (url, options) => {
+        assert.equal(options.headers.Authorization, "Bearer metrics-token");
+        if (!url.endsWith("/users")) return Response.json({ activeAccounts: 3, activeTrials: 2 });
+        const later = Date.now() + 86400000;
+        const account = { status: "vigente", createdAt: 0, expiresAt: later, deviceLimit: 1 };
+        return Response.json({
+          accounts: [
+            { ...account, email: "paid@example.invalid", free: false, devices: [{ label: "<Odin>", lastSeenAt: 0 }] },
+            { ...account, email: "free@example.invalid", free: true, devices: [] }
+          ],
+          trials: [{ id: "abcd1234", platform: "windows", status: "vigente", startedAt: 0, expiresAt: later }],
+          truncated: false
+        });
+      } }
+    };
     const event = {
       event: "app_open", platform: "android", appVersion: "1.0", sessionToken: "new-session",
       deviceManufacturer: " AYN\u0000 ", deviceModel: " <Odin>\u007f " + "x".repeat(80)
@@ -70,6 +86,8 @@ test("migrates existing events and reports sanitized device models", { skip: !Da
     }), env);
     const stats = await statsResponse.json();
     assert.equal(statsResponse.status, 200);
+    assert.equal(stats.summary.activeAccounts, 3);
+    assert.equal(stats.summary.activeTrials, 2);
     assert.equal(stats.devices.length, 2);
     const device = stats.devices.find(row => row.manufacturer === "AYN");
     assert.equal(device.model, stored[0].device_model);
@@ -80,6 +98,8 @@ test("migrates existing events and reports sanitized device models", { skip: !Da
     const dashboard = await worker.fetch(new Request("https://example.test/dashboard?token=test-token"), env);
     const html = await dashboard.text();
     assert.match(html, /Dispositivos/);
+    assert.match(html, /Cuentas vigentes/);
+    assert.match(html, /Dispositivos en prueba vigente/);
     assert.match(html, /&lt;Odin&gt;/);
     assert.doesNotMatch(html, /<Odin>/);
 
@@ -105,6 +125,21 @@ test("migrates existing events and reports sanitized device models", { skip: !Da
     assert.doesNotMatch(bugsHtml, /<script>/);
     assert.match(bugsHtml, /&lt;Odin&gt;/);
     assert.match(html, /\/dashboard\/bugs\?token=test-token/);
+
+    assert.equal((await worker.fetch(new Request("https://example.test/dashboard/users"), env)).status, 401);
+    const usersPage = async view => (await worker.fetch(
+      new Request(`https://example.test/dashboard/users?token=test-token&ver=${view}`), env
+    )).text();
+    const allUsers = await usersPage("todos");
+    assert.match(allUsers, /paid@example\.invalid[\s\S]*free@example\.invalid[\s\S]*abcd1234/);
+    assert.match(allUsers, /&lt;Odin&gt;/);
+    assert.doesNotMatch(allUsers, /<Odin>/);
+    const freeUsers = await usersPage("gratis");
+    assert.match(freeUsers, /free@example\.invalid[\s\S]*abcd1234/);
+    assert.doesNotMatch(freeUsers, /paid@example/);
+    const activeUsers = await usersPage("vigentes");
+    assert.match(activeUsers, /paid@example/);
+    assert.doesNotMatch(activeUsers, /free@example|abcd1234/);
     const insertBug = db.prepare(`INSERT INTO bug_reports
       (ts, source, platform, app_version, device_manufacturer, device_model, console, game, description)
       VALUES (?, 'automatic', 'android', '1', 'A', 'B', 'DS', 'Juego', 'Error')`);

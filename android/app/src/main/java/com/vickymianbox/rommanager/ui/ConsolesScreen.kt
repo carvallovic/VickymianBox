@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.VideogameAsset
@@ -37,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -282,6 +284,7 @@ fun ConsolesScreen(
                         ConsoleCard(
                             console = console,
                             compact = isLandscape,
+                            locked = console.id in state.lockedConsoles,
                             onClick = { onConsoleClick(console) }
                         )
                     }
@@ -292,7 +295,7 @@ fun ConsolesScreen(
 }
 
 @Composable
-private fun ConsoleCard(console: ConsoleSummary, compact: Boolean = false, onClick: () -> Unit) {
+private fun ConsoleCard(console: ConsoleSummary, compact: Boolean = false, locked: Boolean = false, onClick: () -> Unit) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -317,7 +320,8 @@ private fun ConsoleCard(console: ConsoleSummary, compact: Boolean = false, onCli
                     model = consoleIconAssetUri(console.id),
                     contentDescription = console.name,
                     modifier = Modifier
-                        .size(if (compact) 26.dp else 34.dp),
+                        .size(if (compact) 26.dp else 34.dp)
+                        .alpha(if (locked) 0.35f else 1f),
                     contentScale = ContentScale.Fit,
                     error = {
                         Icon(
@@ -346,7 +350,14 @@ private fun ConsoleCard(console: ConsoleSummary, compact: Boolean = false, onCli
                     maxLines = 1
                 )
             }
-            if (!compact) {
+            if (locked) {
+                Icon(
+                    Icons.Default.Lock,
+                    contentDescription = "Bloqueada en la prueba gratuita",
+                    tint = Color(0xFFFFBE3B),
+                    modifier = Modifier.size(if (compact) 16.dp else 20.dp)
+                )
+            } else if (!compact) {
                 Icon(
                     Icons.Default.ChevronRight,
                     contentDescription = null,

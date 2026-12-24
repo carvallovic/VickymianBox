@@ -18,6 +18,8 @@ El sistema se diseñó sin SDKs externos para medir el uso de consolas, juegos y
 - **Envío no bloqueante (*fire-and-forget*):** si no hay conexión a internet o el endpoint no responde, los eventos se descartan silenciosamente sin afectar la experiencia ni mostrar errores.
 - **Reportes de errores:** los automáticos respetan el interruptor de estadísticas. El formulario manual requiere consola, juego y descripción, informa los datos enviados y se envía por decisión expresa aunque las estadísticas estén desactivadas. Cuando un cierre automático no tiene contexto de juego o consola, se registra «No disponible», sin inventar datos.
 
+Estos principios corresponden a la telemetría de uso. El servicio separado de cuentas utiliza un identificador seudónimo persistente para mantener el vencimiento de la prueba gratuita incluso al reinstalar; consulta «Acceso y suscripciones» en el README. El interruptor de telemetría no desactiva ese control de acceso.
+
 ---
 
 ## 2. Arquitectura (Cloudflare Workers + D1)
@@ -69,8 +71,13 @@ Base pública del servicio: `https://vickymianbox-analytics.vickymianbox.workers
 - `GET /v1/stats?days=30&token=<DASHBOARD_TOKEN>`: devuelve estadísticas agregadas en JSON (también acepta cabecera `Authorization: Bearer <DASHBOARD_TOKEN>`).
 - `GET /dashboard?days=30&token=<DASHBOARD_TOKEN>`: panel web HTML oscuro con resumen de sesiones, top de juegos descargados y jugados, actividad por consola, tiempos de juego, versiones activas y distribución por país y dispositivo.
 - `GET /dashboard/bugs?token=<DASHBOARD_TOKEN>`: página privada con los reportes y sus detalles, paginados de 100 en 100.
+- `GET /dashboard/users?token=<DASHBOARD_TOKEN>&ver=todos|vigentes|gratis|vencidos`: pestaña privada de usuarios (ver abajo).
+
+La pestaña **Usuarios** no es analítica anónima: muestra datos personales del servicio de cuentas (correo, fechas de registro y vencimiento, nombre y último uso de cada dispositivo) y las pruebas sin registro (código seudónimo corto, plataforma y fechas), sin la cuenta propietaria. «Gratis» es una cuenta que solo tiene sus 3 días iniciales; «Vigente» es una a la que se añadieron días, porque no se registran pagos. Los datos se consultan al abrir la página y no se copian a la base de analítica. Muestra como máximo 500 cuentas, 2000 dispositivos y 500 pruebas. Quien tenga el enlace con `DASHBOARD_TOKEN` puede verlos: no lo compartas y cámbialo si se expone.
 
 El panel y `/v1/stats` agrupan las aperturas por fabricante y modelo, contando sesiones y aperturas en el período. Los eventos anteriores o de clientes que no informan esos campos aparecen como «No informado»; no se pueden reconstruir retroactivamente.
+
+El panel incluye además en su resumen dos conteos actuales obtenidos del servicio de cuentas mediante un enlace entre Workers protegido con `ACCOUNTS_METRICS_TOKEN`: cuentas vigentes no suspendidas, excluido el propietario, y dispositivos cuya prueba anónima sigue vigente. El resumen solo recibe los números agregados, no identificadores ni datos de cuenta; no dependen del interruptor de telemetría ni del período seleccionado. Pueden solaparse y no representan personas únicas. Si el servicio de cuentas falla, el panel informa un error en lugar de mostrar ceros.
 
 Android informa automáticamente los errores fatales conocidos del reproductor y los cierres inesperados de su proceso cuando la app recibe el resultado. Para excepciones JVM no capturadas de la app principal, guarda una descripción mínima en almacenamiento privado y trata de enviarla al iniciar de nuevo; si falla, la conserva para un próximo inicio. No puede detectar todos los cierres nativos, terminaciones forzadas o fallos de emuladores externos. Los reportes automáticos del reproductor se envían en segundo plano y pueden perderse si el proceso termina o no hay conexión. El texto libre de un reporte manual puede contener datos personales aunque se solicite no incluirlos.
 
@@ -85,6 +92,7 @@ Android informa automáticamente los errores fatales conocidos del reproductor y
   - `workers/analytics/schema.sql`: definición de tablas e índices D1 (`events`, `game_stats`, `daily_metrics`).
   - `workers/analytics/src/index.js`: Worker con validación, ingesta, consultas agregadas y panel HTML.
   - `workers/analytics/wrangler.jsonc`: configuración del Worker, enlace D1 `DB` y observabilidad habilitada.
+  - `workers/accounts/`: control de licencias y fuente separada de los conteos agregados.
 - **Cliente Android:**
   - `android/app/src/main/java/com/vickymianbox/rommanager/analytics/AnalyticsClient.kt`: cliente HTTPS `OkHttp`, lista blanca y saneamiento.
   - `android/app/src/main/java/com/vickymianbox/rommanager/analytics/BugReportClient.kt`: envío de reportes y recuperación de excepciones JVM pendientes.

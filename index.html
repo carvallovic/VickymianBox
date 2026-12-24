@@ -8,10 +8,44 @@
   <title>VickymianBox</title>
   <link rel="icon" href="assets/VickymianBox.ico" type="image/x-icon">
   <link rel="stylesheet" href="src/styles.css">
+  <script src="src/accounts-ui.js" defer></script>
   <script src="src/renderer.js" defer></script>
 </head>
 <body>
-  <div class="app">
+  <section id="accounts-screen" class="accounts-screen" aria-labelledby="accounts-title">
+    <div class="accounts-card">
+      <img class="accounts-logo" src="assets/LogoVickymianBox.png" alt="VickymianBox">
+      <h1 id="accounts-title">Tu biblioteca te espera</h1>
+      <p id="accounts-intro">Inicia sesión o crea una cuenta para continuar.</p>
+      <div id="accounts-remembered" hidden>
+        <p id="accounts-remembered-email"></p>
+        <button id="accounts-continue" type="button">Continuar</button>
+        <button id="accounts-change-user" type="button">Usar otra cuenta</button>
+        <button id="accounts-register-remembered" type="button">Crear cuenta</button>
+      </div>
+      <form id="accounts-form">
+        <label>Correo electrónico<input id="accounts-email" type="email" autocomplete="email" required></label>
+        <label>Contraseña<input id="accounts-password" type="password" autocomplete="current-password" required></label>
+        <label class="accounts-remember"><input id="accounts-remember" type="checkbox"> Recuérdame en este dispositivo</label>
+        <button type="submit">Iniciar sesión</button>
+        <button id="accounts-register" type="button">Crear cuenta</button>
+        <button id="accounts-reset" type="button">Recuperar contraseña</button>
+        <button id="accounts-verify" type="button" hidden>Ya verifiqué mi correo</button>
+        <button id="accounts-resend" type="button" hidden>Enviar correo de verificación</button>
+      </form>
+      <form id="accounts-registration-form" hidden>
+        <label>Nombre de usuario<input id="registration-name" type="text" autocomplete="nickname" maxlength="100" required></label>
+        <label>Correo electrónico<input id="registration-email" type="email" autocomplete="email" required></label>
+        <label id="registration-password-field">Contraseña<input id="registration-password" type="password" autocomplete="new-password" minlength="6" required></label>
+        <label id="registration-confirmation-field">Confirmar contraseña<input id="registration-confirmation" type="password" autocomplete="new-password" minlength="6" required></label>
+        <button id="registration-submit" type="submit">Crear cuenta</button>
+        <button id="registration-back" type="button">Volver al inicio de sesión</button>
+      </form>
+      <button id="accounts-trial" type="button">Prueba gratuita de 3 días</button>
+      <p id="accounts-message" role="status"></p>
+    </div>
+  </section>
+  <div class="app" id="app-shell" hidden>
     <aside class="sidebar">
       <a class="brand" href="#" aria-label="VickymianBox, inicio">
         <img class="brand-logo" src="assets/LogoVickymianBox.png" alt="VickymianBox">
@@ -40,6 +74,7 @@
           <button class="catalog-button" id="screenscraper-settings-button" type="button" title="Configurar ScreenScraper (2.ª opción automática)"><span aria-hidden="true">❖</span> ScreenScraper</button>
           <button class="catalog-button" id="artwork-settings-button" type="button" title="Configurar TheGamesDB"><span aria-hidden="true">✦</span> TheGamesDB</button>
           <button class="catalog-button" id="update-check-button" type="button" title="Buscar actualizaciones"><span aria-hidden="true">↑</span> Actualizar</button>
+          <button class="catalog-button" id="accounts-settings-button" type="button">Mi cuenta</button>
           <button class="catalog-button icon-button" id="reload-catalogs" title="Recargar catálogos" aria-label="Recargar catálogos">↻</button>
         </div>
       </header>
@@ -118,6 +153,57 @@
       </section>
     </main>
   </div>
+  <section id="accounts-welcome" class="accounts-screen" hidden aria-labelledby="accounts-welcome-title">
+    <div class="accounts-card accounts-welcome-card">
+      <img class="accounts-logo" src="assets/LogoVickymianBox.png" alt="VickymianBox">
+      <p class="accounts-welcome-badge">✦ ACCESO CONCEDIDO ✦</p>
+      <h1 id="accounts-welcome-title"></h1>
+      <p class="accounts-welcome-copy">Prepárate para vivir la mejor experiencia retro y moderna que tendrás. ¡Miles de mundos te están esperando!</p>
+      <p class="accounts-welcome-tagline">TU PRÓXIMA GRAN PARTIDA COMIENZA AQUÍ</p>
+      <button id="accounts-welcome-continue" type="button">¡VAMOS A JUGAR! →</button>
+    </div>
+  </section>
+  <section id="accounts-trial-welcome" class="accounts-screen" hidden aria-labelledby="accounts-trial-welcome-title">
+    <div class="accounts-card accounts-welcome-card accounts-trial-card">
+      <img class="accounts-logo" src="assets/LogoVickymianBox.png" alt="VickymianBox">
+      <p class="accounts-welcome-badge">✦ PRUEBA GRATUITA · 3 DÍAS ✦</p>
+      <h1 id="accounts-trial-welcome-title">¡Bienvenido a tu prueba gratuita!</h1>
+      <p class="accounts-welcome-copy">Disfruta de las consolas retro durante 3 días, sin registrarte.</p>
+      <p class="accounts-trial-locked">🔒 PS2, GameCube, Dreamcast y consolas superiores están bloqueadas.</p>
+      <p class="accounts-welcome-tagline">SOLO LAS CUENTAS REGISTRADAS DESBLOQUEAN TODO</p>
+      <button id="accounts-trial-welcome-continue" type="button">¡JUGAR RETRO! →</button>
+    </div>
+  </section>
+  <dialog id="premium-dialog" class="accounts-feedback-dialog" aria-labelledby="premium-title" aria-describedby="premium-message">
+    <div class="dialog-content">
+      <p class="premium-lock" aria-hidden="true">🔒</p>
+      <h3 id="premium-title">¡Hazte premium y desbloquea toda la diversión!</h3>
+      <p id="premium-message"></p>
+      <button id="premium-register" type="button">Crear cuenta o iniciar sesión</button>
+      <button class="catalog-button" id="premium-later" type="button">Seguir con la prueba</button>
+    </div>
+  </dialog>
+  <dialog id="registration-confirmation-dialog" class="accounts-feedback-dialog" aria-labelledby="registration-confirmation-title" aria-describedby="registration-confirmation-message">
+    <div class="dialog-content">
+      <h3 id="registration-confirmation-title">Confirma tu correo</h3>
+      <p id="registration-confirmation-message">Enviamos un correo de confirmación. Debes confirmar tu correo para poder usar la aplicación.</p>
+      <button class="catalog-button" id="registration-confirmation-close" type="button">Entendido</button>
+    </div>
+  </dialog>
+  <dialog id="accounts-error-dialog" class="accounts-feedback-dialog" aria-labelledby="accounts-error-title" aria-describedby="accounts-error-message">
+    <div class="dialog-content">
+      <h3 id="accounts-error-title">No se pudo iniciar sesión</h3>
+      <p id="accounts-error-message"></p>
+      <button id="accounts-error-close" type="button">Entendido</button>
+    </div>
+  </dialog>
+  <dialog id="startup-warnings-dialog" class="accounts-feedback-dialog" aria-labelledby="startup-warnings-title" aria-describedby="startup-warnings-message">
+    <div class="dialog-content">
+      <h3 id="startup-warnings-title">Avisos de inicio</h3>
+      <p id="startup-warnings-message" class="startup-warnings"></p>
+      <button id="startup-warnings-close" type="button">Entendido</button>
+    </div>
+  </dialog>
   <dialog id="game-dialog" aria-labelledby="dialog-title"></dialog>
   <dialog id="versions-dialog" aria-labelledby="versions-dialog-title">
     <div class="dialog-content">
@@ -151,6 +237,20 @@
       </div>
       <p class="artwork-search-status" id="artwork-search-status" role="status" aria-live="polite"></p>
       <div class="artwork-results" id="artwork-results"></div>
+    </div>
+  </dialog>
+  <dialog id="accounts-settings-dialog" aria-labelledby="accounts-settings-title">
+    <div class="dialog-content">
+      <div class="dialog-header">
+        <h3 id="accounts-settings-title">Mi cuenta</h3>
+        <button class="close-btn" id="accounts-settings-close" type="button" aria-label="Cerrar">×</button>
+      </div>
+      <p id="accounts-detail-name" class="artwork-settings-copy"></p>
+      <p id="accounts-detail-email" class="artwork-settings-copy"></p>
+      <p id="accounts-detail-device" class="artwork-settings-copy">Dispositivo: Windows</p>
+      <p id="accounts-detail-remember" class="artwork-settings-copy"></p>
+      <p id="accounts-detail-access" class="artwork-settings-copy"></p>
+      <button class="catalog-button" id="accounts-sign-out" type="button">Cerrar sesión</button>
     </div>
   </dialog>
   <dialog id="artwork-settings-dialog" aria-labelledby="artwork-settings-title">

@@ -682,9 +682,9 @@ footer {
 .clear-downloads:hover { border-color: var(--gold); color: var(--gold); }
 
 dialog {
-  border-color: #3b4b73;
-  border-radius: 17px;
-  background: linear-gradient(145deg, #151d36, #0d1327);
+  border-color: #263368;
+  border-radius: 24px;
+  background: #121936;
   box-shadow: 0 30px 100px #000c, 0 0 42px #28dfff12;
 }
 dialog::backdrop {
@@ -698,7 +698,9 @@ body:has(dialog[open]) .hero-art img {
 body:has(dialog[open])::after {
   display: none;
 }
-.dialog-head h3 { color: #f4f2ff; }
+.dialog-head h3, .dialog-header h3 { color: #f4f2ff; }
+.dialog-header { display: flex; justify-content: space-between; align-items: center; gap: 14px; }
+.dialog-header h3 { margin: 0; font-size: 20px; }
 .close-btn {
   border-color: #3a4b70;
   color: #c9d4f1;
@@ -802,4 +804,61 @@ body:has(dialog[open])::after {
     scroll-behavior: auto !important;
     transition-duration: .01ms !important;
   }
+}
+/* Account access screen */
+#app-shell[hidden], #accounts-screen[hidden], #accounts-welcome[hidden], #accounts-trial-welcome[hidden] { display: none; }
+.accounts-screen { min-height: 100vh; display: grid; place-items: center; padding: 24px; background: radial-gradient(ellipse at top, #1a2045, #080b1b 65%); }
+.accounts-card { width: min(440px, 100%); background: #121936; border: 1px solid #263368; border-radius: 24px; padding: 28px; color: #edf2ff; text-align: center; }
+.accounts-logo { display: block; width: min(230px, 100%); height: 140px; object-fit: contain; margin: 0 auto 12px; }
+.accounts-card h1 { margin: 0 0 10px; font-size: 24px; letter-spacing: 0; }
+.accounts-card p { color: #bac6ed; font-size: 13px; line-height: 1.5; }
+.accounts-card form, .accounts-card label { display: grid; gap: 8px; }
+.accounts-card form[hidden] { display: none; }
+.accounts-card label[hidden] { display: none; }
+.accounts-card form { text-align: left; }
+.accounts-card label { font-size: 13px; }
+.accounts-card input { padding: 10px; border: 1px solid #394579; border-radius: 8px; background: #080b1b; color: #fff; }
+.accounts-card input:focus-visible { outline: 2px solid var(--lime); outline-offset: 2px; }
+.accounts-card .accounts-remember { display: flex; align-items: center; gap: 8px; padding: 6px 0; }
+.accounts-remember input { accent-color: var(--lime); }
+.accounts-card button { padding: 10px; border: 1px solid #394579; border-radius: 8px; background: #1b254c; color: #fff; cursor: pointer; }
+.accounts-card button[type="submit"], #accounts-continue { background: var(--lime); border-color: var(--lime); color: #041320; font-weight: bold; }
+#accounts-trial { width: 100%; margin-top: 8px; border-color: var(--lime); color: var(--lime); font-weight: bold; }
+#accounts-remembered:not([hidden]) { display: grid; gap: 8px; }
+.accounts-card button[hidden] { display: none; }
+.accounts-card button:disabled { opacity: .5; cursor: wait; }
+.accounts-welcome-card { border-color: var(--lime); box-shadow: 0 0 45px #42e7ff26, inset 0 1px #ffffff12; }
+.accounts-welcome-card .accounts-welcome-badge, .accounts-welcome-card .accounts-welcome-tagline {
+  color: var(--lime); font-size: 11px; font-weight: 800; letter-spacing: 1.4px;
+}
+.accounts-welcome-card h1 { font-size: clamp(24px, 4vw, 32px); }
+.accounts-welcome-card .accounts-welcome-copy { margin: 18px 0; font-size: 15px; }
+.accounts-welcome-card #accounts-welcome-continue, .accounts-welcome-card #accounts-trial-welcome-continue {
+  width: 100%; margin-top: 12px; padding: 14px; background: var(--lime); border-color: var(--lime);
+  color: #041320; font-size: 14px; font-weight: 900; letter-spacing: .5px;
+}
+.accounts-trial-card { border-color: #ffbe3b; box-shadow: 0 0 45px #ffbe3b26; }
+.accounts-welcome-card .accounts-trial-locked { padding: 12px; border: 1px dashed #ffbe3b; border-radius: 10px; color: #ffbe3b; }
+.premium-lock { margin: 0; font-size: 34px; }
+#premium-register, #premium-later { display: block; width: 100%; margin-top: 10px; }
+.accounts-feedback-dialog #premium-later { background: transparent; color: #edf2ff; font-size: 13px; }
+.console-card.locked img { filter: grayscale(1); opacity: .45; }
+.console-card.locked .console-card-arrow { display: none; }
+.console-card-lock { position: absolute; top: 8px; right: 10px; z-index: 1; font-size: 18px; }
+.accounts-feedback-dialog {
+  width: min(440px, calc(100% - 48px));
+  text-align: center;
+}
+.accounts-feedback-dialog .dialog-content { padding: 28px; }
+.accounts-feedback-dialog h3 { margin: 0 0 12px; font-size: 22px; }
+.accounts-feedback-dialog p { color: #bac6ed; font-size: 14px; line-height: 1.6; }
+.accounts-feedback-dialog p.startup-warnings { text-align: left; white-space: pre-line; overflow-wrap: anywhere; }
+.accounts-feedback-dialog button {
+  padding: 10px 24px;
+  border: 1px solid var(--lime);
+  border-radius: 8px;
+  background: var(--lime);
+  color: #041320;
+  font-weight: bold;
+  cursor: pointer;
 }

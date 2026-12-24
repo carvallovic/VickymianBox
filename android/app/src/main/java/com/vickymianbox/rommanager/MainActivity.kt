@@ -19,12 +19,15 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
+import com.vickymianbox.rommanager.accounts.AccountsGate
+import com.vickymianbox.rommanager.accounts.AccountsGateState
 import com.vickymianbox.rommanager.data.DownloadRecord
 import com.vickymianbox.rommanager.emulator.ControllerMappingHelper
 import com.vickymianbox.rommanager.emulator.RomLaunchPlan
@@ -44,6 +47,7 @@ import kotlinx.serialization.json.Json
 
 class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
     private val viewModel: MainViewModel by viewModels()
+    private val accountsGateState: AccountsGateState by viewModels()
     private var inputManager: InputManager? = null
     private var lastCapturedGamepadKey: Int = 0
     private var activePlayerPlan: RomLaunchPlan? = null
@@ -150,9 +154,20 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ -> }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_LAUNCHER)) {
+            accountsGateState.lockForLauncher()
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        )
         requestNotificationPermissionIfNeeded()
 
         inputManager = getSystemService(Context.INPUT_SERVICE) as? InputManager
@@ -160,8 +175,12 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
 
         setContent {
             VickymianBoxTheme {
-                VickymianBoxApp(
+                AccountsGate(accountsGateState) { accountsClient, access, signOut ->
+                    VickymianBoxApp(
                     viewModel = viewModel,
+                    accountsClient = accountsClient,
+                    accountAccess = access,
+                    onSignOut = signOut,
                     onPickDownloadFolder = { folderPicker.launch(null) },
                     onPickLocalRomsFolder = { localRomsFolderPicker.launch(null) },
                     onPickBiosFile = { biosFilePicker.launch(arrayOf("*/*")) },
@@ -174,7 +193,8 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
                     onDownloadPs2Apk = ::downloadPs2Apk,
                     onOpenExternalUrl = ::openExternalBrowserUrl,
                     onOpenUpdateUrl = ::openUpdateUrlInBrowser
-                )
+                    )
+                }
             }
         }
     }

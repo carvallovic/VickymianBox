@@ -9,6 +9,9 @@
       "enabled": true
     }
   },
+  "services": [
+    { "binding": "ACCOUNTS_METRICS", "service": "vickymianbox-accounts" }
+  ],
   "d1_databases": [
     {
       "binding": "DB",

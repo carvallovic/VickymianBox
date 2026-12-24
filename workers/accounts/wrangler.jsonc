@@ -1,0 +1,27 @@
+{
+  "name": "vickymianbox-accounts",
+  "main": "src/index.mjs",
+  "compatibility_date": "2026-03-01",
+  "assets": {
+    "directory": "../../assets",
+    "binding": "ASSETS"
+  },
+  "vars": {
+    "FIREBASE_WEB_API_KEY": "AIzaSyAZEID-Gz_Urf7YCd8vc8ililhq8y2TUgk",
+    "CUSTOM_EMAIL_ENABLED": "true"
+  },
+  "ratelimits": [
+    {
+      "name": "TRIAL_RATE_LIMIT",
+      "namespace_id": "89144123",
+      "simple": { "limit": 30, "period": 60 }
+    }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "vickymianbox-accounts",
+      "database_id": "0b849bca-a1fc-487d-9862-780725797a3c"
+    }
+  ]
+}

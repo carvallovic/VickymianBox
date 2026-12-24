@@ -1,12 +1,12 @@
 {
   "name": "vickymianbox",
-  "version": "0.2.41",
+  "version": "1.0.0",
   "description": "VickymianBox — Biblioteca, descarga y ejecución de juegos con emuladores nativos para Windows y Android",
   "private": true,
   "main": "src/main.cjs",
   "scripts": {
     "start": "electron .",
-    "check": "node --check src/main.cjs && node --check src/preload.cjs && node --check src/renderer.js && node --check src/catalog-loader.cjs && node --check src/catalog-vault.cjs && node --check src/auto-updater.cjs && node --check src/emulator-runtime.cjs && node --check src/libretro-runner.cjs && node --check src/standalone-emulator-manager.cjs && node --check scripts/pack-catalogs.cjs && node --check scripts/build-android.cjs && node --check scripts/fetch-libretro-cores.cjs && node --check scripts/prepare-libretrodroid.cjs && node --check scripts/upload-covers-r2.cjs && node --check scripts/publish-update-r2.cjs && node --check scripts/publish-bios-r2.cjs && node --check src/download.cjs && node --check src/torrent-download.cjs && node --check src/download-manager.cjs && node --check src/user-data-migration.cjs && node --check src/archive-auth.cjs && node --check src/artwork-store.cjs && node --check src/game-groups.cjs",
+    "check": "node --check src/main.cjs && node --check src/preload.cjs && node --check src/renderer.js && node --check src/accounts.cjs && node --check src/accounts-ui.js && node --check workers/accounts/src/index.mjs && node --check workers/accounts/src/verification.mjs && node --check src/catalog-loader.cjs && node --check src/catalog-vault.cjs && node --check src/auto-updater.cjs && node --check src/emulator-runtime.cjs && node --check src/libretro-runner.cjs && node --check src/standalone-emulator-manager.cjs && node --check scripts/pack-catalogs.cjs && node --check scripts/build-android.cjs && node --check scripts/fetch-libretro-cores.cjs && node --check scripts/prepare-libretrodroid.cjs && node --check scripts/upload-covers-r2.cjs && node --check scripts/publish-update-r2.cjs && node --check scripts/publish-bios-r2.cjs && node --check src/download.cjs && node --check src/torrent-download.cjs && node --check src/download-manager.cjs && node --check src/user-data-migration.cjs && node --check src/archive-auth.cjs && node --check src/artwork-store.cjs && node --check src/game-groups.cjs",
     "test": "node --test",
     "build:catalogs": "node scripts/pack-catalogs.cjs",
     "fetch:cores": "node scripts/fetch-libretro-cores.cjs",
@@ -53,6 +53,7 @@
     "electron@39.8.10": true
   },
   "dependencies": {
+    "jose": "^6.1.3",
     "webtorrent": "^3.0.21"
   }
 }

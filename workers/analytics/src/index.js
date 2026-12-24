@@ -265,7 +265,8 @@ async function queryStats(env, days) {
     countries,
     daily,
     versions,
-    devices
+    devices,
+    accountMetricsResponse
   ] = await Promise.all([
     env.DB.prepare(
       `SELECT event, SUM(count) AS total FROM daily_metrics WHERE day >= ? GROUP BY event`
@@ -329,8 +330,17 @@ async function queryStats(env, days) {
               COUNT(*) AS opens
        FROM events WHERE day >= ? AND event = 'app_open'
        GROUP BY manufacturer, model ORDER BY sessions DESC, opens DESC LIMIT 25`
-    ).bind(sinceDay).all()
+    ).bind(sinceDay).all(),
+    env.ACCOUNTS_METRICS.fetch("https://accounts.internal/v1/internal/metrics", {
+      headers: { Authorization: `Bearer ${env.ACCOUNTS_METRICS_TOKEN}` }
+    })
   ]);
+  if (!accountMetricsResponse.ok) throw new Error("No se pudieron consultar las métricas de cuentas.");
+  const accountMetrics = await accountMetricsResponse.json();
+  if (!Number.isSafeInteger(accountMetrics.activeAccounts) || accountMetrics.activeAccounts < 0 ||
+      !Number.isSafeInteger(accountMetrics.activeTrials) || accountMetrics.activeTrials < 0) {
+    throw new Error("El servicio devolvió métricas de cuentas inválidas.");
+  }
 
   const totalsMap = {};
   for (const row of totals.results || []) {
@@ -347,7 +357,9 @@ async function queryStats(env, days) {
       downloadsCompleted: totalsMap.download_complete || 0,
       downloadsFailed: totalsMap.download_fail || 0,
       gamesPlayed: totalsMap.game_play_start || 0,
-      coreSwitches: totalsMap.core_switch || 0
+      coreSwitches: totalsMap.core_switch || 0,
+      activeAccounts: accountMetrics.activeAccounts,
+      activeTrials: accountMetrics.activeTrials
     },
     topDownloaded: topDownloaded.results || [],
     topPlayed: topPlayed.results || [],
@@ -360,6 +372,152 @@ async function queryStats(env, days) {
     devices: devices.results || [],
     daily: daily.results || []
   };
+}
+
+async function queryUsers(env) {
+  const response = await env.ACCOUNTS_METRICS.fetch("https://accounts.internal/v1/internal/users", {
+    headers: { Authorization: `Bearer ${env.ACCOUNTS_METRICS_TOKEN}` }
+  });
+  if (!response.ok) throw new Error("No se pudieron consultar los usuarios.");
+  const users = await response.json();
+  if (!Array.isArray(users.accounts) || !Array.isArray(users.trials)) {
+    throw new Error("El servicio devolvió una lista de usuarios inválida.");
+  }
+  return users;
+}
+
+const DASHBOARD_STYLES = `
+  :root { color-scheme: dark; --bg:#080b1b; --card:#121735; --border:#252f5d; --cyan:#2be4ff; --mag:#ff48c4; --em:#29f2a3; --amb:#ffbe3b; --txt:#edf2ff; --sub:#98a4d4; }
+  * { box-sizing: border-box; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+  body { margin: 0; background: var(--bg); color: var(--txt); padding: 20px; }
+  .wrap { max-width: 1180px; margin: 0 auto; }
+  header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
+  h1 { margin: 0; font-size: 22px; }
+  .tag { color: var(--mag); font-size: 11px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; }
+  .sub { color: var(--sub); font-size: 12px; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+  .tabs a { color: var(--cyan); text-decoration: none; padding: 8px 14px; border: 1px solid var(--border); border-radius: 10px; font-size: 13px; font-weight: 600; }
+  .tabs a.active { background: var(--cyan); color: var(--bg); }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 18px; }
+  .kpi { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px; }
+  .kpi .label { color: var(--sub); font-size: 11px; text-transform: uppercase; }
+  .kpi .val { font-size: 26px; font-weight: 800; color: var(--cyan); margin-top: 4px; }
+  .kpi.em .val { color: var(--em); }
+  .kpi.mag .val { color: var(--mag); }
+  .kpi.amb .val { color: var(--amb); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px; overflow-x: auto; margin-bottom: 14px; }
+  .grid .card { margin-bottom: 0; }
+  .card h2 { margin: 0 0 10px; font-size: 14px; color: var(--cyan); text-transform: uppercase; letter-spacing: .6px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 7px 6px; border-bottom: 1px solid rgba(255,255,255,0.06); vertical-align: top; }
+  th { color: var(--sub); font-size: 11px; text-transform: uppercase; }
+  .badge { display: inline-block; padding: 2px 7px; border-radius: 6px; background: rgba(43,228,255,0.14); color: var(--cyan); font-size: 11px; font-weight: 600; }
+  .badge.em { background: rgba(41,242,163,0.14); color: var(--em); }
+  .badge.amb { background: rgba(255,190,59,0.14); color: var(--amb); }
+  .badge.mag { background: rgba(255,72,196,0.14); color: var(--mag); }
+  .empty { color: var(--sub); text-align: center; padding: 16px; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+`;
+
+function renderTabs(active, query) {
+  return `<nav class="tabs">${[
+    ["/dashboard", "Resumen de uso"], ["/dashboard/users", "Usuarios"], ["/dashboard/bugs", "Reportes de errores"]
+  ].map(([path, label]) =>
+    `<a ${path === active ? 'class="active" ' : ""}href="${path}${query.replace(/&/g, "&amp;")}">${label}</a>`
+  ).join("")}</nav>`;
+}
+
+function renderUsersHtml({ accounts, trials, truncated }, query, view) {
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]));
+  const date = ms => new Date(ms).toISOString().slice(0, 10);
+  const remaining = expiresAt => {
+    const days = Math.ceil(Math.abs(expiresAt - Date.now()) / 86400000);
+    return `${expiresAt > Date.now() ? "quedan" : "hace"} ${days} ${days === 1 ? "día" : "días"}`;
+  };
+  const category = user => user.status !== "vigente" ? "vencidos" : user.free ? "gratis" : "vigentes";
+  const badge = (tone, text) => `<span class="badge ${tone}">${text}</span>`;
+  const accountBadge = account => account.status === "suspendida" ? badge("mag", "Suspendida")
+    : account.status === "vencida" ? badge("amb", account.free ? "Vencida · era gratis" : "Vencida")
+      : account.free ? badge("", "Gratis") : badge("em", "Vigente");
+  const trialUsers = trials.map(trial => ({ ...trial, free: true }));
+  const count = (items, name) => items.filter(user => category(user) === name).length;
+  const shown = items => view === "todos" ? items : items.filter(user => category(user) === view);
+  const filterHref = name => {
+    const params = new URLSearchParams(query);
+    params.set("ver", name);
+    return `/dashboard/users?${esc(params)}`;
+  };
+  const shownAccounts = shown(accounts);
+  const shownTrials = shown(trialUsers);
+
+  return `<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>VickymianBox · Usuarios</title>
+<style>${DASHBOARD_STYLES}</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <div class="tag">VickymianBox · Cuentas y pruebas</div>
+      <h1>Usuarios</h1>
+      <div class="sub">Datos personales: no compartas esta página ni su enlace.</div>
+    </div>
+  </header>
+  ${renderTabs("/dashboard/users", query)}
+
+  <section class="kpis">
+    <div class="kpi em"><div class="label">Cuentas vigentes</div><div class="val">${count(accounts, "vigentes")}</div></div>
+    <div class="kpi"><div class="label">Cuentas gratis</div><div class="val">${count(accounts, "gratis")}</div></div>
+    <div class="kpi mag"><div class="label">Pruebas sin registro activas</div><div class="val">${count(trialUsers, "gratis")}</div></div>
+    <div class="kpi amb"><div class="label">Cuentas vencidas o suspendidas</div><div class="val">${count(accounts, "vencidos")}</div></div>
+    <div class="kpi amb"><div class="label">Pruebas terminadas</div><div class="val">${count(trialUsers, "vencidos")}</div></div>
+  </section>
+  <p class="sub">"Gratis": la cuenta solo tiene sus 3 días iniciales. "Vigente": se le agregaron días desde el administrador (no se registran pagos). Tu cuenta de propietario no aparece. Fechas en UTC.</p>
+  ${truncated ? '<p class="sub">⚠ La lista está recortada; los totales solo incluyen lo mostrado.</p>' : ""}
+
+  <nav class="tabs">${[["todos", "Todos"], ["vigentes", "Vigentes"], ["gratis", "Gratuitos"], ["vencidos", "Vencidos"]]
+    .map(([name, label]) => `<a ${name === view ? 'class="active" ' : ""}href="${filterHref(name)}">${label}</a>`).join("")}</nav>
+
+  <div class="card">
+    <h2>Cuentas registradas</h2>
+    <table>
+      <thead><tr><th>Correo</th><th>Estado</th><th>Registro</th><th>Vencimiento</th><th>Dispositivos · último uso</th></tr></thead>
+      <tbody>
+        ${shownAccounts.length ? shownAccounts.map(account => `<tr>
+          <td>${esc(account.email)}</td>
+          <td>${accountBadge(account)}</td>
+          <td>${date(account.createdAt)}</td>
+          <td>${date(account.expiresAt)}<div class="sub">${remaining(account.expiresAt)}</div></td>
+          <td><div class="sub">${account.devices.length} de ${Number(account.deviceLimit)}</div>${account.devices
+            .map(device => `<div>${esc(device.label)} · ${date(device.lastSeenAt)}</div>`).join("")}</td>
+        </tr>`).join("") : '<tr><td colspan="5" class="empty">No hay cuentas en esta vista</td></tr>'}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>Pruebas sin registro (un equipo por fila)</h2>
+    <table>
+      <thead><tr><th>Equipo (código)</th><th>Plataforma</th><th>Estado</th><th>Inicio</th><th>Vencimiento</th></tr></thead>
+      <tbody>
+        ${shownTrials.length ? shownTrials.map(trial => `<tr>
+          <td>${esc(trial.id)}</td>
+          <td>${trial.platform === "android" ? "Android" : "Windows"}</td>
+          <td>${trial.status === "vigente" ? badge("", "Prueba activa") : badge("amb", "Terminada")}</td>
+          <td>${date(trial.startedAt)}</td>
+          <td>${date(trial.expiresAt)}<div class="sub">${remaining(trial.expiresAt)}</div></td>
+        </tr>`).join("") : '<tr><td colspan="5" class="empty">No hay pruebas en esta vista</td></tr>'}
+      </tbody>
+    </table>
+  </div>
+</div>
+</body>
+</html>`;
 }
 
 function renderDashboardHtml(stats) {
@@ -378,32 +536,7 @@ function renderDashboardHtml(stats) {
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <title>VickymianBox · Analítica Anónima</title>
-<style>
-  :root { color-scheme: dark; --bg:#080b1b; --card:#121735; --border:#252f5d; --cyan:#2be4ff; --mag:#ff48c4; --em:#29f2a3; --amb:#ffbe3b; --txt:#edf2ff; --sub:#98a4d4; }
-  * { box-sizing: border-box; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
-  body { margin: 0; background: var(--bg); color: var(--txt); padding: 20px; }
-  .wrap { max-width: 1180px; margin: 0 auto; }
-  header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
-  h1 { margin: 0; font-size: 22px; }
-  .tag { color: var(--mag); font-size: 11px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; }
-  .sub { color: var(--sub); font-size: 12px; }
-  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 18px; }
-  .kpi { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px; }
-  .kpi .label { color: var(--sub); font-size: 11px; text-transform: uppercase; }
-  .kpi .val { font-size: 26px; font-weight: 800; color: var(--cyan); margin-top: 4px; }
-  .kpi.em .val { color: var(--em); }
-  .kpi.mag .val { color: var(--mag); }
-  .kpi.amb .val { color: var(--amb); }
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; }
-  .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px; overflow-x: auto; }
-  .card h2 { margin: 0 0 10px; font-size: 14px; color: var(--cyan); text-transform: uppercase; letter-spacing: .6px; }
-  table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  th, td { text-align: left; padding: 7px 6px; border-bottom: 1px solid rgba(255,255,255,0.06); }
-  th { color: var(--sub); font-size: 11px; text-transform: uppercase; }
-  .badge { display: inline-block; padding: 2px 7px; border-radius: 6px; background: rgba(43,228,255,0.14); color: var(--cyan); font-size: 11px; font-weight: 600; }
-  .empty { color: var(--sub); text-align: center; padding: 16px; }
-  .num { text-align: right; font-variant-numeric: tabular-nums; }
-</style>
+<style>${DASHBOARD_STYLES}</style>
 </head>
 <body>
 <div class="wrap">
@@ -412,11 +545,13 @@ function renderDashboardHtml(stats) {
       <div class="tag">VickymianBox · Estadísticas de uso (Cloudflare D1)</div>
       <h1>Panel de Uso y Descargas</h1>
       <div class="sub">Últimos ${stats.days} días (desde ${esc(stats.sinceDay)}) · Sin IP ni identificadores personales</div>
-      <p><a style="color:#2be4ff" href="/dashboard/bugs${esc(stats.dashboardQuery)}">Ver reportes de errores →</a></p>
     </div>
   </header>
+  ${renderTabs("/dashboard", stats.dashboardQuery)}
 
   <section class="kpis">
+    <div class="kpi em"><div class="label">Cuentas vigentes</div><div class="val">${stats.summary.activeAccounts}</div></div>
+    <div class="kpi"><div class="label">Dispositivos en prueba vigente</div><div class="val">${stats.summary.activeTrials}</div></div>
     <div class="kpi"><div class="label">Sesiones</div><div class="val">${stats.summary.uniqueSessions}</div></div>
     <div class="kpi"><div class="label">Aperturas</div><div class="val">${stats.summary.appOpens}</div></div>
     <div class="kpi em"><div class="label">Descargas OK</div><div class="val">${stats.summary.downloadsCompleted}</div></div>
@@ -424,6 +559,7 @@ function renderDashboardHtml(stats) {
     <div class="kpi amb"><div class="label">Cambios de core</div><div class="val">${stats.summary.coreSwitches}</div></div>
     <div class="kpi"><div class="label">Fallos descarga</div><div class="val">${stats.summary.downloadsFailed}</div></div>
   </section>
+  <p class="sub">Cuentas no suspendidas y vigentes, sin incluir al propietario. Las pruebas son dispositivos con plazo vigente; pueden coincidir con una cuenta. Estos conteos no dependen de la analítica opcional y no representan usuarios únicos.</p>
 
   <section class="grid">
     <div class="card">
@@ -548,6 +684,18 @@ export default {
       const rows = reports.results || [];
       const token = url.searchParams.get("token") || "";
       return new Response(renderBugReportsHtml(rows.slice(0, 100), token, rows.length > 100), {
+        headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" }
+      });
+    }
+
+    if (url.pathname === "/dashboard/users" && request.method === "GET") {
+      if (!isAuthorizedDashboard(request, env)) {
+        return new Response("Acceso restringido.", { status: 401 });
+      }
+      const query = url.searchParams.has("token") ? `?token=${encodeURIComponent(url.searchParams.get("token"))}` : "";
+      const requested = url.searchParams.get("ver");
+      const view = ["vigentes", "gratis", "vencidos"].includes(requested) ? requested : "todos";
+      return new Response(renderUsersHtml(await queryUsers(env), query, view), {
         headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" }
       });
     }

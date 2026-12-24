@@ -21,6 +21,8 @@ const {
 } = require("./emulator-runtime.cjs");
 const { LibretroRunner } = require("./libretro-runner.cjs");
 const { StandaloneEmulatorManager } = require("./standalone-emulator-manager.cjs");
+const { AccountsClient, isConsoleLocked } = require("./accounts.cjs");
+const accountsConfig = require("../config/accounts-public.json");
 
 const appDataDirectory = app.getPath("appData");
 const legacyUserDataDirectory = path.join(appDataDirectory, "pixel-vault-snes");
@@ -69,6 +71,8 @@ let emulatorStorageLayout = null;
 let localLibraryStore = null;
 let libretroRunner = null;
 let standaloneEmulatorManager = null;
+const startupWarnings = [];
+const accountsClient = new AccountsClient({ directory: userDataDirectory, safeStorage, config: accountsConfig });
 
 async function fileExists(targetPath) {
   try {
@@ -441,16 +445,43 @@ app.on("child-process-gone", (_event, details) => {
   }
 });
 
-ipcMain.handle("catalog:download", (event, downloadId, target, filename, name, options) =>
+function assertConsoleUnlocked(consoleId) {
+  if (isConsoleLocked(accountsClient.access, consoleId)) {
+    throw new Error("Esta consola está bloqueada en la prueba gratuita. Crea una cuenta para desbloquearla.");
+  }
+}
+
+function registerAppHandler(channel, handler) {
+  ipcMain.handle(channel, async (...args) => {
+    if (!channel.startsWith("update:")) await accountsClient.assertAccess();
+    return handler(...args);
+  });
+}
+
+ipcMain.handle("app:take-startup-warnings", () => startupWarnings.splice(0));
+ipcMain.handle("accounts:restore", () => accountsClient.restore());
+ipcMain.handle("accounts:prepare", () => accountsClient.prepareSession());
+ipcMain.handle("accounts:continue", () => accountsClient.continueRemembered());
+ipcMain.handle("accounts:trial", () => accountsClient.startTrial());
+ipcMain.handle("accounts:sign-in", (_event, email, password, remember) => accountsClient.signIn(email, password, remember));
+ipcMain.handle("accounts:register", (_event, email, password) => accountsClient.register(email, password));
+ipcMain.handle("accounts:complete-registration", (_event, name) => accountsClient.completeRegistration(name));
+ipcMain.handle("accounts:verify-email", (_event, remember) => accountsClient.activateAndRemember(remember));
+ipcMain.handle("accounts:send-verification", () => accountsClient.sendVerification());
+ipcMain.handle("accounts:reset-password", (_event, email) => accountsClient.resetPassword(email));
+ipcMain.handle("accounts:access", () => accountsClient.assertAccess());
+ipcMain.handle("accounts:sign-out", () => accountsClient.signOut());
+
+registerAppHandler("catalog:download", (event, downloadId, target, filename, name, options) =>
   downloadFile(event, downloadId, target, filename, name, options));
-ipcMain.handle("catalog:list-downloads", () => getDownloadManager().list());
-ipcMain.handle("catalog:pause-download", async (event, downloadId) => {
+registerAppHandler("catalog:list-downloads", () => getDownloadManager().list());
+registerAppHandler("catalog:pause-download", async (event, downloadId) => {
   const manager = getDownloadManager();
   const record = manager.getPrivate(downloadId);
   if (!record) throw new Error("No se encontró la descarga guardada.");
   return manager.pause(downloadId, getDownloadCallbacks(event, record));
 });
-ipcMain.handle("catalog:resume-download", (event, downloadId) => {
+registerAppHandler("catalog:resume-download", (event, downloadId) => {
   const manager = getDownloadManager();
   const record = manager.getPrivate(downloadId);
   if (!record) throw new Error("No se encontró la descarga guardada.");
@@ -472,55 +503,56 @@ ipcMain.handle("catalog:resume-download", (event, downloadId) => {
   });
   return manager.get(downloadId);
 });
-ipcMain.handle("catalog:cancel-download", async (event, downloadId) => {
+registerAppHandler("catalog:cancel-download", async (event, downloadId) => {
   const manager = getDownloadManager();
   const record = manager.getPrivate(downloadId);
   if (!record) throw new Error("No se encontró la descarga guardada.");
   return manager.cancel(downloadId, getDownloadCallbacks(event, record));
 });
-ipcMain.handle("catalog:remove-download", (_event, downloadId) => getDownloadManager().remove(downloadId));
-ipcMain.handle("catalog:list-consoles", (_event, options) => listAvailableConsoles({
+registerAppHandler("catalog:remove-download", (_event, downloadId) => getDownloadManager().remove(downloadId));
+registerAppHandler("catalog:list-consoles", (_event, options) => listAvailableConsoles({
   force: options?.force === true
 }));
-ipcMain.handle("catalog:load-console", (_event, consoleId, options) => loadSingleConsoleCatalog(consoleId, {
-  force: options?.force === true
-}));
-ipcMain.handle("artwork:api-status", () => ({
+registerAppHandler("catalog:load-console", (_event, consoleId, options) => {
+  assertConsoleUnlocked(consoleId);
+  return loadSingleConsoleCatalog(consoleId, { force: options?.force === true });
+});
+registerAppHandler("artwork:api-status", () => ({
   configured: Boolean(theGamesDBApiKey),
   secureStorageAvailable: safeStorage.isEncryptionAvailable()
 }));
-ipcMain.handle("archive-org:status", () => ({
+registerAppHandler("archive-org:status", () => ({
   configured: Boolean(archiveCredentials),
   email: archiveCredentials?.email || "",
   secureStorageAvailable: safeStorage.isEncryptionAvailable()
 }));
-ipcMain.handle("archive-org:save-credentials", async (_event, email, password) => {
+registerAppHandler("archive-org:save-credentials", async (_event, email, password) => {
   await saveArchiveCredentials(email, password);
   return { configured: true };
 });
-ipcMain.handle("archive-org:clear-credentials", async () => {
+registerAppHandler("archive-org:clear-credentials", async () => {
   await clearArchiveCredentials();
   return { configured: false };
 });
-ipcMain.handle("screenscraper:status", () => ({
+registerAppHandler("screenscraper:status", () => ({
   configured: Boolean(screenScraperCredentials),
   devId: screenScraperCredentials?.devId || "",
   username: screenScraperCredentials?.username || "",
   secureStorageAvailable: safeStorage.isEncryptionAvailable()
 }));
-ipcMain.handle("screenscraper:save-credentials", async (_event, credentials) => {
+registerAppHandler("screenscraper:save-credentials", async (_event, credentials) => {
   await saveScreenScraperCredentials(credentials);
   return { configured: true };
 });
-ipcMain.handle("screenscraper:clear-credentials", async () => {
+registerAppHandler("screenscraper:clear-credentials", async () => {
   await clearScreenScraperCredentials();
   return { configured: false };
 });
-ipcMain.handle("artwork:save-api-key", async (_event, apiKey) => {
+registerAppHandler("artwork:save-api-key", async (_event, apiKey) => {
   await saveTheGamesDBApiKey(apiKey);
   return { configured: true };
 });
-ipcMain.handle("artwork:search", async (_event, gameId, query, provider, refresh) => {
+registerAppHandler("artwork:search", async (_event, gameId, query, provider, refresh) => {
   const game = getCatalogGame(gameId);
   if (provider === "libretro") return artworkStore.searchLibretro(game, query, { refresh: refresh === true });
   if (provider === "screenscraper") {
@@ -529,13 +561,13 @@ ipcMain.handle("artwork:search", async (_event, gameId, query, provider, refresh
   if (provider === "thegamesdb") return artworkStore.search(game, query, theGamesDBApiKey, { refresh: refresh === true });
   throw new TypeError("El origen de búsqueda no es válido.");
 });
-ipcMain.handle("artwork:save-cover", async (_event, gameId, query, resultId, provider) => {
+registerAppHandler("artwork:save-cover", async (_event, gameId, query, resultId, provider) => {
   return artworkStore.saveCover(getCatalogGame(gameId), query, resultId, provider);
 });
-ipcMain.handle("artwork:load-for-game", (_event, gameId) => artworkStore.loadAutoCover(getCatalogGame(gameId), {
+registerAppHandler("artwork:load-for-game", (_event, gameId) => artworkStore.loadAutoCover(getCatalogGame(gameId), {
   screenScraperCredentials
 }));
-ipcMain.handle("catalog:open-download-folder", async (_event, downloadId) => {
+registerAppHandler("catalog:open-download-folder", async (_event, downloadId) => {
   const record = getDownloadManager().getPrivate(downloadId);
   if (!record || record.status !== "completed") throw new Error("No se encontró la descarga para abrir su carpeta.");
 
@@ -605,17 +637,17 @@ ipcMain.handle("update:apply", async () => {
   return { restarting: false, filePath: result.filePath };
 });
 
-ipcMain.handle("emulator:list-local", async () => {
+registerAppHandler("emulator:list-local", async () => {
   if (!localLibraryStore) return [];
   return localLibraryStore.entries;
 });
 
-ipcMain.handle("emulator:scan-local", async (_event, extraRoots = []) => {
+registerAppHandler("emulator:scan-local", async (_event, extraRoots = []) => {
   if (!localLibraryStore) throw new Error("Biblioteca local no inicializada.");
   return localLibraryStore.scanLocalFolders(Array.isArray(extraRoots) ? extraRoots : []);
 });
 
-ipcMain.handle("emulator:check-bios", async (_event, consoleId) => {
+registerAppHandler("emulator:check-bios", async (_event, consoleId) => {
   if (!systemRuntimeRegistry || !emulatorStorageLayout) return [];
   if (consoleId) {
     const runtime = systemRuntimeRegistry.resolve(consoleId);
@@ -634,12 +666,14 @@ ipcMain.handle("emulator:check-bios", async (_event, consoleId) => {
   return all;
 });
 
-ipcMain.handle("emulator:launch", async (_event, { consoleId, romPath, fullscreen = false } = {}) => {
+registerAppHandler("emulator:launch", async (_event, { consoleId, romPath, fullscreen = false } = {}) => {
   if (!systemRuntimeRegistry || !libretroRunner || !standaloneEmulatorManager) {
     throw new Error("Sistema de emulación no inicializado.");
   }
   const runtime = systemRuntimeRegistry.resolve(consoleId);
   if (!runtime) throw new Error(`Consola no reconocida en systems-runtime.json: ${consoleId}`);
+  assertConsoleUnlocked(consoleId);
+  assertConsoleUnlocked(runtime.canonicalId);
   const winSpec = runtime.windows || {};
   if (winSpec.engine === "libretro") {
     return libretroRunner.launch({ runtime, romPath, fullscreen });
@@ -666,17 +700,17 @@ app.whenReady().then(async () => {
     try {
       theGamesDBApiKey = await loadTheGamesDBApiKey();
     } catch (error) {
-      dialog.showErrorBox("TheGamesDB", `No se pudo leer la API key cifrada. Puedes volver a configurarla desde la app.\n\n${error.message}`);
+      startupWarnings.push({ title: "TheGamesDB", message: `No se pudo leer la API key cifrada. Puedes volver a configurarla desde la app.\n\n${error.message}` });
     }
     try {
       await loadArchiveCredentials();
     } catch (error) {
-      dialog.showErrorBox("Archive.org", `No se pudieron leer las credenciales cifradas. Configura de nuevo tu cuenta desde la app.\n\n${error.message}`);
+      startupWarnings.push({ title: "Archive.org", message: `No se pudieron leer las credenciales cifradas. Configura de nuevo tu cuenta desde la app.\n\n${error.message}` });
     }
     try {
       await loadScreenScraperCredentials();
     } catch (error) {
-      dialog.showErrorBox("ScreenScraper", `No se pudieron leer las credenciales cifradas. Configura de nuevo ScreenScraper desde la app.\n\n${error.message}`);
+      startupWarnings.push({ title: "ScreenScraper", message: `No se pudieron leer las credenciales cifradas. Configura de nuevo ScreenScraper desde la app.\n\n${error.message}` });
     }
     try {
       const manager = new DownloadManager(downloadStatePath, safeStorage, { torrentCacheDir: torrentCacheDirectory });
@@ -684,7 +718,7 @@ app.whenReady().then(async () => {
       downloadManager = manager;
     } catch (error) {
       downloadStorageError = `No se pudieron recuperar las descargas guardadas. No se iniciarán descargas para evitar sobrescribir esa cola.\n\n${error.message}`;
-      dialog.showErrorBox("Descargas guardadas", downloadStorageError);
+      startupWarnings.push({ title: "Descargas guardadas", message: downloadStorageError });
     }
     protocol.handle("vickymianbox-cover", async request => {
       try {

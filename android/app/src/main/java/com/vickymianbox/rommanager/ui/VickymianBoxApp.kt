@@ -29,7 +29,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.VideogameAsset
-import androidx.compose.material3.AlertDialog
+import com.vickymianbox.rommanager.ui.theme.RetroAlertDialog as AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
@@ -86,10 +86,16 @@ import com.vickymianbox.rommanager.ui.theme.NeonEmerald
 import com.vickymianbox.rommanager.ui.theme.NeonMagenta
 import com.vickymianbox.rommanager.ui.theme.TextPrimary
 import com.vickymianbox.rommanager.ui.theme.TextSecondary
+import com.vickymianbox.rommanager.accounts.AccountsClient
+import com.vickymianbox.rommanager.accounts.LicenseAccess
+import com.vickymianbox.rommanager.accounts.PremiumDialog
 
 @Composable
 fun VickymianBoxApp(
     viewModel: MainViewModel,
+    accountsClient: AccountsClient,
+    accountAccess: LicenseAccess,
+    onSignOut: () -> Unit,
     onPickDownloadFolder: () -> Unit,
     onPickLocalRomsFolder: () -> Unit,
     onPickBiosFile: () -> Unit,
@@ -110,6 +116,21 @@ fun VickymianBoxApp(
     val useRail = config.screenWidthDp >= 700
     val activeDownloadCount = downloads.count { it.isActive }
     val localGamesCount = state.localRoms.size
+
+    LaunchedEffect(accountAccess.trial) {
+        viewModel.setTrialRestrictions(accountAccess.trial)
+    }
+
+    state.premiumConsole?.let { consoleName ->
+        PremiumDialog(
+            consoleName = consoleName,
+            onRegister = {
+                viewModel.dismissPremiumPrompt()
+                onSignOut()
+            },
+            onDismiss = viewModel::dismissPremiumPrompt
+        )
+    }
 
     LaunchedEffect(Unit) {
         viewModel.messages.collect { message ->
@@ -357,6 +378,9 @@ fun VickymianBoxApp(
 
                         AppTab.SETTINGS -> SettingsScreen(
                             state = state,
+                            accountsClient = accountsClient,
+                            accountAccess = accountAccess,
+                            onSignOut = onSignOut,
                             onCheckForUpdate = { viewModel.checkForAppUpdate(silent = false) },
                             onOpenUpdateDialog = viewModel::openUpdateDialog,
                             onPickDownloadFolder = onPickDownloadFolder,

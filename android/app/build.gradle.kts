@@ -132,6 +132,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.6")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.6")
     implementation("androidx.activity:activity-compose:1.9.3")
+    implementation("androidx.fragment:fragment:1.8.5")
     implementation("androidx.documentfile:documentfile:1.0.1")
 
     implementation("androidx.compose.ui:ui")
@@ -144,6 +145,9 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
 
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.google.firebase:firebase-auth:23.2.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
+    implementation("com.nimbusds:nimbus-jose-jwt:9.40")
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("org.brotli:dec:0.1.2")
 

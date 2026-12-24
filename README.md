@@ -90,7 +90,51 @@ npm.cmd run dist:all
 
 ---
 
-## Cuentas opcionales (cifradas localmente)
+## Acceso y suscripciones
+
+En Android y Windows, elige **Prueba gratuita de 3 días** para acceder sin cuenta. La primera activación necesita Internet; después puede continuarse sin conexión hasta el vencimiento, y la app la retoma al reiniciarse sin pedir inicio de sesión, con un aviso para crear una cuenta. La prueba solo incluye las consolas retro: las de `config/trial-locked-consoles.json` (PS2, GameCube, Dreamcast y superiores, arcades 3D y Windows) aparecen con candado y solo se habilitan con una cuenta registrada. Al terminar, es necesario crear una cuenta e iniciar sesión con el correo verificado. La cuenta nueva conserva sus propios tres días iniciales, adicionales a la prueba anónima. Desde los ajustes de cuenta de la prueba se puede volver al inicio de sesión.
+
+Al activar **Recuérdame** en una cuenta se puede continuar en ese dispositivo sin volver a escribir la contraseña, incluso sin conexión mientras la licencia sea válida. Sin esa opción, se requiere volver a iniciar sesión con conexión al abrir de nuevo. El administrador puede ampliar el vencimiento o el límite de dispositivos, suspender cuentas y liberar dispositivos desde **Ajustes → Configuración de la cuenta → Administrar usuarios** en Android.
+
+Para registrarse, elige **Crear cuenta** e introduce nombre de usuario, correo y contraseña dos veces. Una vez enviado el correo de verificación, la aplicación muestra una confirmación y vuelve al inicio de sesión con el correo rellenado; verifica el correo antes de iniciar sesión. Si la cuenta se crea pero falla el guardado del nombre o el envío del correo, puedes reintentar sin crear otra cuenta.
+
+Los correos de verificación y recuperación se solicitan en español. Ambos pueden enviarse mediante Brevo si está configurado; de lo contrario se usa Firebase. Si el correo no aparece, revisa la carpeta de spam; su entrega depende del proveedor de correo.
+
+Las cuentas normales pueden usar la última licencia válida sin conexión durante un máximo de tres días, sin superar el vencimiento de la suscripción. Una suspensión o eliminación de dispositivo no invalida inmediatamente una licencia ya guardada sin conexión. La comprobación de vencimiento depende del reloj del equipo y no es una protección infalible contra su manipulación. La cuenta propietaria requiere una primera validación en línea; después no tiene límite de dispositivos ni vencimiento sin conexión. Para administrar cuentas sigue necesitando conexión.
+
+El correo y el identificador de Firebase se guardan en la base de cuentas junto con el vencimiento y los identificadores y nombres de los dispositivos. En Windows, el token de renovación y la clave del dispositivo se cifran mediante `safeStorage`/DPAPI; en Android Firebase gestiona la sesión y la clave del dispositivo se guarda en Android Keystore. Las contraseñas no se almacenan en la aplicación.
+
+Para evitar reiniciar la prueba al reinstalar, la aplicación envía un resumen del identificador de Android (`ANDROID_ID`, asociado a firma, usuario y dispositivo) o del `MachineGuid` de Windows. El servicio guarda únicamente un identificador seudónimo calculado con una clave secreta, la plataforma y las fechas de inicio y vencimiento, independientemente de las estadísticas opcionales. Estos registros se conservan para impedir que una prueba ya vencida se reinicie; son identificadores persistentes, no datos anónimos. Tras reinstalar se necesita conexión para recuperar el plazo restante. La identificación puede cambiar al restablecer el dispositivo, reinstalar Windows, cambiar la firma de Android o manipular el sistema; las máquinas clonadas pueden compartir identidad. No es una protección infalible contra alteraciones del reloj, identificadores o máquinas virtuales. La aplicación comprueba el vencimiento periódicamente y al realizar operaciones protegidas; no puede detener necesariamente un emulador externo ya iniciado.
+
+El panel de administración muestra como máximo 500 cuentas y 2000 dispositivos; no pagina. Si se elimina y recrea una cuenta de Firebase con el mismo correo, su suscripción anterior no se reasigna automáticamente: debe intervenir el administrador.
+
+### Operación del servicio de cuentas
+
+El Worker `workers/accounts` usa una base D1 independiente de estadísticas y los secretos `OWNER_UID` y `LICENSE_PRIVATE_KEY`. La clave pública y los identificadores públicos de Firebase se incluyen en `config/accounts-public.json`. Conserva una copia segura externa de la clave privada de licencias: perderla o cambiarla invalida las licencias emitidas y requiere actualizar la clave pública de la aplicación y volver a validar los dispositivos. No incorpores secretos ni la clave privada al repositorio.
+
+En cada solicitud autenticada, el Worker consulta Firebase Authentication para comprobar la cuenta y la vigencia de la sesión; si Firebase no está disponible, responde con error de servicio y no concede nuevas licencias ni acceso administrativo. Una licencia previamente guardada sigue funcionando sin conexión según sus propias condiciones, incluso después de revocar la sesión. La configuración pública `FIREBASE_WEB_API_KEY` del Worker debe corresponder al mismo proyecto Firebase que las aplicaciones.
+
+El esquema de la base está en `workers/accounts/schema.sql`; los cambios de esquema requieren una migración antes de publicar el Worker. La cuenta propietaria se identifica por el UID configurado como secreto, no por el correo visible.
+
+Para las pruebas, configura `TRIAL_ID_KEY` como secreto aleatorio independiente (al menos 32 bytes) y conserva una copia segura: cambiarlo o perderlo hace que los identificadores anteriores dejen de reconocerse y permitiría reiniciar pruebas. Antes de desplegar, aplica `workers/accounts/migrations/0003_anonymous_trials.sql` a la base existente. El Worker limita aproximadamente a 30 por minuto y dirección de conexión las solicitudes de activación, por ubicación de Cloudflare; es una protección contra abuso, no una garantía de unicidad del dispositivo.
+
+El resumen del panel privado de analítica consulta únicamente los conteos agregados del Worker de cuentas mediante el enlace `ACCOUNTS_METRICS`; su pestaña **Usuarios** consulta por el mismo enlace el detalle de cuentas, dispositivos y pruebas (consulta `docs/ANALITICA_ANONIMA.md`). Configura el mismo secreto aleatorio independiente `ACCOUNTS_METRICS_TOKEN` en ambos Workers y despliega primero cuentas y después analítica. Los conteos de cuentas vigentes excluyen al propietario y a las cuentas suspendidas; las pruebas vigentes cuentan dispositivos, no personas, y pueden incluir dispositivos cuyos propietarios también tengan una cuenta. No es posible reconstruir las pruebas anónimas anteriores a esta función.
+
+### Correos de verificación con Brevo
+
+El Worker puede generar enlaces de Firebase para verificación y recuperación, y enviarlos mediante la API transaccional de Brevo. Para verificar una cuenta se requiere una sesión Firebase vigente de esa cuenta sin verificar; el destinatario siempre es el correo de la sesión. La recuperación no requiere sesión y devuelve el mismo mensaje para cuentas existentes y no existentes. Cada intento cuenta incluso si falla el proveedor: se admiten hasta tres verificaciones por cuenta por hora, tres recuperaciones por correo por hora y diez recuperaciones por IP por hora, con un máximo compartido de 250 solicitudes por día UTC. Los identificadores de correo e IP para estos límites se guardan como HMAC durante un máximo de 24 horas desde su registro (se eliminan en la siguiente solicitud de correo). Los límites solo se aplican al envío personalizado, no a las licencias. El plan de Brevo y Firebase puede imponer otras cuotas. El Worker sirve el logo de `assets/` como recurso público; los correos incluyen texto alternativo.
+
+Para configurarlo:
+
+1. Verifica el remitente en Brevo y asegúrate de que los envíos transaccionales estén habilitados. Desactiva el seguimiento de aperturas y clics de los correos transaccionales en Brevo para no reescribir los enlaces de verificación.
+2. En Google Cloud crea una cuenta de servicio dedicada al proyecto Firebase y asígnale un rol personalizado con el permiso `firebaseauth.users.sendEmail`. No uses una cuenta de servicio con permisos de administrador generales. Si las políticas de la organización impiden crear la clave, consulta al administrador.
+3. En Cloudflare, en **Workers & Pages → vickymianbox-accounts → Settings → Variables and Secrets**, guarda como secretos `BREVO_API_KEY`, `BREVO_SENDER_EMAIL` (el remitente verificado), `FIREBASE_SERVICE_ACCOUNT` (el contenido completo del JSON de la cuenta de servicio) y `EMAIL_RATE_LIMIT_KEY` (una clave aleatoria independiente de al menos 32 bytes). No pegues claves en el código, el chat ni los registros. Guarda o elimina de forma segura la copia local de la clave de Firebase; si se expone, revócala y sustitúyela. Cambiar `EMAIL_RATE_LIMIT_KEY` reinicia los límites por dirección y conexión de solicitudes anteriores.
+4. Aplica primero el esquema actualizado de D1 y despliega el Worker con `CUSTOM_EMAIL_ENABLED` en `false`. En ese estado las aplicaciones nuevas usan el envío normal de Firebase. Despliega este Worker antes de distribuir versiones de la aplicación que lo consulten.
+5. Una vez configurados los secretos, cambia `CUSTOM_EMAIL_ENABLED` a `true` en `workers/accounts/wrangler.jsonc` y despliega el Worker. Prueba el registro y la confirmación con una cuenta real propia. Si Brevo o Firebase falla, se informa el error y no se cambia silenciosamente a Firebase; vuelve a poner el indicador en `false` para desactivarlo.
+
+Las versiones anteriores de la aplicación pueden seguir enviando correos directamente con Firebase. Gmail u otro dominio gratuito puede provocar que Brevo cambie el remitente visible; incluso con un dominio propio autenticado no se garantiza la entrega fuera de spam.
+
+## Cuentas de servicios opcionales
 
 Todas las credenciales se almacenan cifradas en el equipo/dispositivo (`safeStorage`/DPAPI en Windows y Android Keystore en Android) y nunca se incluyen en el repositorio ni en los ejecutables:
 

@@ -12,6 +12,7 @@ import com.vickymianbox.rommanager.artwork.LocalRomCatalogMatcher
 import com.vickymianbox.rommanager.data.ArchiveCredentials
 import com.vickymianbox.rommanager.data.ArtworkCandidate
 import com.vickymianbox.rommanager.data.ArtworkProvider
+import com.vickymianbox.rommanager.accounts.loadTrialLockedConsoles
 import com.vickymianbox.rommanager.data.ConsoleSummary
 import com.vickymianbox.rommanager.data.DownloadRecord
 import com.vickymianbox.rommanager.data.GameEntry
@@ -241,7 +242,9 @@ data class MainUiState(
     val wiiuAutoSetup: WiiUAutoSetupUiState = WiiUAutoSetupUiState(),
     val wiiuDiagnostic: WiiUDiagnosticUiState = WiiUDiagnosticUiState(),
     val settingsBusy: Boolean = false,
-    val update: UpdateUiState = UpdateUiState()
+    val update: UpdateUiState = UpdateUiState(),
+    val lockedConsoles: Set<String> = emptySet(),
+    val premiumConsole: String? = null
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -280,6 +283,36 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val messages: SharedFlow<String> = _messages.asSharedFlow()
+
+    private val trialLockedConsoles by lazy { loadTrialLockedConsoles(app) }
+
+    fun setTrialRestrictions(trial: Boolean) {
+        val locked = if (trial) trialLockedConsoles else emptySet()
+        _uiState.update { state ->
+            val closing = state.activeConsole?.id in locked
+            state.copy(
+                lockedConsoles = locked,
+                premiumConsole = null,
+                activeConsole = if (closing) null else state.activeConsole,
+                currentTab = if (closing && state.currentTab == AppTab.LIBRARY) AppTab.CONSOLES else state.currentTab
+            )
+        }
+    }
+
+    fun dismissPremiumPrompt() {
+        _uiState.update { it.copy(premiumConsole = null) }
+    }
+
+    private fun blockedByTrial(consoleId: String): Boolean {
+        val locked = _uiState.value.lockedConsoles
+        if (locked.isEmpty()) return false
+        val runtime = runtimeRegistry.resolve(consoleId)
+        if (consoleId.lowercase() !in locked && runtime?.canonicalId !in locked) return false
+        _uiState.update {
+            it.copy(premiumConsole = runtime?.name ?: consoleId.uppercase(), detailGroup = null, versionPickerGroup = null)
+        }
+        return true
+    }
 
     fun submitBugReport(console: String, game: String, description: String, onComplete: (Boolean) -> Unit) {
         viewModelScope.launch {
@@ -462,6 +495,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openInstalledPs2ExternalEmulator() {
+        if (blockedByTrial("ps2")) return
         val installed = detectPs2ExternalEmulator()
         if (installed == null || !StandaloneEmulatorLauncher.openEmulatorApp(app, installed.packageName)) {
             _messages.tryEmit("No se pudo abrir ${prefs.getPs2Emulator().label}. Comprueba que esté instalado.")
@@ -472,6 +506,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         onOpenInBrowser: (String) -> Unit,
         onDownloadApk: (String, String) -> Unit
     ) {
+        if (blockedByTrial("ps2")) return
         val emulator = prefs.getPs2Emulator()
         val spec = runtimeRegistry.resolve("ps2")?.let { emulator.resolve(it) }?.spec?.android
         val url = spec?.r2ApkUrl
@@ -625,6 +660,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openInstalledSwitchEmulator() {
+        if (blockedByTrial("switch")) return
         val installed = detectSwitchEmulator()
         _uiState.update {
             it.copy(
@@ -643,6 +679,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openSwitchEmulatorDownload(onOpenUrl: (String) -> Unit) {
+        if (blockedByTrial("switch")) return
         val spec = runtimeRegistry.resolve("switch")?.spec?.android ?: return
         awaitingSwitchInstallReturn = true
         viewModelScope.launch {
@@ -657,6 +694,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun startSwitchAutoSetupDialog(forceReconfigure: Boolean = false) {
+        if (blockedByTrial("switch")) return
         val installed = detectSwitchEmulator()
         if (installed == null) {
             _messages.tryEmit("Primero instala Eden desde Ajustes → Nintendo Switch.")
@@ -913,6 +951,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openInstalledWiiUEmulator() {
+        if (blockedByTrial("wiiu")) return
         val installed = detectWiiUEmulator()
         _uiState.update {
             it.copy(
@@ -931,6 +970,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openWiiUEmulatorDownload(onOpenUrl: (String) -> Unit) {
+        if (blockedByTrial("wiiu")) return
         val spec = runtimeRegistry.resolve("wiiu")?.spec?.android ?: return
         awaitingWiiUInstallReturn = true
         viewModelScope.launch {
@@ -945,6 +985,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun startWiiUAutoSetupDialog(forceReconfigure: Boolean = false) {
+        if (blockedByTrial("wiiu")) return
         val installed = detectWiiUEmulator()
         if (installed == null) {
             _messages.tryEmit("Primero instala Cemu desde Ajustes → Nintendo Wii U.")
@@ -1243,6 +1284,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openConsole(console: ConsoleSummary, force: Boolean = false) {
+        if (blockedByTrial(console.id)) return
         val token = ++consoleLoadCounter
         attemptedAutoCoverIds.clear()
         analytics.track(AnalyticsClient.EVENT_CONSOLE_OPEN, consoleId = console.id)
@@ -1612,6 +1654,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun playLocalRom(entry: LocalRomEntry) {
+        if (blockedByTrial(entry.consoleId)) return
         _uiState.update {
             it.copy(
                 detailGroup = null,
@@ -2166,6 +2209,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun startDownload(game: GameEntry) {
+        if (blockedByTrial(game.consoleId)) return
         _uiState.update { it.copy(versionPickerGroup = null, detailGroup = null) }
         pendingDownloadGame = game
         val lastUri = prefs.getDownloadTreeUri()?.takeIf { it.isNotBlank() }?.let { runCatching { Uri.parse(it) }.getOrNull() }
@@ -2202,7 +2246,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun pauseDownload(id: String) = downloadRepo.pauseDownload(id)
-    fun resumeDownload(id: String) = downloadRepo.resumeDownload(id)
+    fun resumeDownload(id: String) {
+        val record = downloads.value.firstOrNull { it.id == id }
+        if (record != null && blockedByTrial(record.consoleId)) return
+        downloadRepo.resumeDownload(id)
+    }
     fun cancelDownload(id: String) = downloadRepo.cancelDownload(id)
     fun clearFinishedDownloads() = downloadRepo.clearFinishedDownloads()
 

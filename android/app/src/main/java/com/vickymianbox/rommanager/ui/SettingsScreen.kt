@@ -1,6 +1,7 @@
 package com.vickymianbox.rommanager.ui
 
 import android.content.res.Configuration
+import android.os.Build
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -16,7 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import com.vickymianbox.rommanager.ui.theme.RetroAlertDialog as AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
@@ -40,6 +41,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vickymianbox.rommanager.BuildConfig
+import com.vickymianbox.rommanager.accounts.AccountsAdminDialog
+import com.vickymianbox.rommanager.accounts.AccountsClient
+import com.vickymianbox.rommanager.accounts.LicenseAccess
 import com.vickymianbox.rommanager.data.ScreenScraperCredentials
 import com.vickymianbox.rommanager.emulator.ARMSX2_SOURCE_URL
 import com.vickymianbox.rommanager.emulator.ARMSX2_LIBRETRO_SOURCE_URL
@@ -53,10 +57,15 @@ import com.vickymianbox.rommanager.ui.theme.NeonEmerald
 import com.vickymianbox.rommanager.ui.theme.NeonMagenta
 import com.vickymianbox.rommanager.ui.theme.TextPrimary
 import com.vickymianbox.rommanager.ui.theme.TextSecondary
+import java.text.DateFormat
+import java.util.Date
 
 @Composable
 fun SettingsScreen(
     state: MainUiState,
+    accountsClient: AccountsClient,
+    accountAccess: LicenseAccess,
+    onSignOut: () -> Unit,
     onCheckForUpdate: () -> Unit,
     onOpenUpdateDialog: () -> Unit,
     onPickDownloadFolder: () -> Unit,
@@ -98,6 +107,8 @@ fun SettingsScreen(
     var showWiiUSetupDialog by remember { mutableStateOf(false) }
     var showPs2EmulatorDialog by remember { mutableStateOf(false) }
     var showBugReportDialog by remember { mutableStateOf(false) }
+    var showAccountDetails by remember { mutableStateOf(false) }
+    var showAccountsAdmin by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -146,6 +157,14 @@ fun SettingsScreen(
             onPrimary = {
                 if (state.update.available) onOpenUpdateDialog() else onCheckForUpdate()
             }
+        )
+
+        SettingsCard(
+            title = "Configuración de la cuenta",
+            subtitle = accountsClient.currentUser?.email.orEmpty(),
+            description = "Consulta los datos de tu cuenta y la sesión de este dispositivo.",
+            primaryLabel = "Ver cuenta",
+            onPrimary = { showAccountDetails = true }
         )
 
         SettingsCard(
@@ -463,6 +482,20 @@ fun SettingsScreen(
         )
     }
 
+    if (showAccountDetails) {
+        AccountDetailsDialog(
+            client = accountsClient,
+            access = accountAccess,
+            onDismiss = { showAccountDetails = false },
+            onSignOut = { showAccountDetails = false; onSignOut() },
+            onAdmin = { showAccountDetails = false; showAccountsAdmin = true }
+        )
+    }
+
+    if (showAccountsAdmin) {
+        AccountsAdminDialog(accountsClient) { showAccountsAdmin = false }
+    }
+
     if (showBugReportDialog) {
         BugReportDialog(
             onDismiss = { showBugReportDialog = false },
@@ -724,6 +757,45 @@ private fun BugReportDialog(
         dismissButton = {
             if (!sent) TextButton(onClick = onDismiss, enabled = !sending) { Text("Cancelar") }
         }
+    )
+}
+
+@Composable
+private fun AccountDetailsDialog(
+    client: AccountsClient,
+    access: LicenseAccess,
+    onDismiss: () -> Unit,
+    onSignOut: () -> Unit,
+    onAdmin: () -> Unit
+) {
+    val user = client.currentUser
+    val name = if (access.owner) "Vickymian" else user?.displayName?.takeIf { it.isNotBlank() } ?: "No configurado"
+    val device = "${Build.MANUFACTURER.orEmpty()} ${Build.MODEL.orEmpty()}".trim().ifBlank { "Android" }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = BgCard,
+        title = { Text(if (access.trial) "Prueba gratuita" else "Mi cuenta", color = TextPrimary, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (!access.trial) {
+                    Text("Usuario: $name", color = TextPrimary)
+                    Text("Correo: ${user?.email.orEmpty()}", color = TextPrimary)
+                    Text("Correo verificado: ${if (user?.isEmailVerified == true) "Sí" else "No"}", color = TextSecondary)
+                }
+                Text("Dispositivo: $device", color = TextSecondary)
+                if (!access.trial) Text("Recuérdame: ${if (client.isSessionRemembered) "Activado" else "Desactivado"}", color = TextSecondary)
+                Text(
+                    if (access.owner) "Propietario · acceso sin límite de dispositivos ni vencimiento sin conexión."
+                    else "Acceso sin conexión hasta: ${access.expiresAt?.let { DateFormat.getDateTimeInstance().format(Date(it)) } ?: "No disponible"}",
+                    color = NeonCyan
+                )
+                if (access.owner) TextButton(onClick = onAdmin) { Text("Administrar usuarios") }
+                TextButton(onClick = onSignOut) {
+                    Text(if (access.trial) "Iniciar sesión o crear cuenta" else "Cerrar sesión", color = ErrorCoral)
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Cerrar") } }
     )
 }
 

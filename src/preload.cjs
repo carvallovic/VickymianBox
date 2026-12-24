@@ -1,6 +1,19 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("pixelVault", {
+  takeStartupWarnings: () => ipcRenderer.invoke("app:take-startup-warnings"),
+  accountsRestore: () => ipcRenderer.invoke("accounts:restore"),
+  accountsPrepare: () => ipcRenderer.invoke("accounts:prepare"),
+  accountsContinue: () => ipcRenderer.invoke("accounts:continue"),
+  accountsTrial: () => ipcRenderer.invoke("accounts:trial"),
+  accountsSignIn: (email, password, remember) => ipcRenderer.invoke("accounts:sign-in", email, password, remember),
+  accountsRegister: (email, password) => ipcRenderer.invoke("accounts:register", email, password),
+  accountsCompleteRegistration: name => ipcRenderer.invoke("accounts:complete-registration", name),
+  accountsVerifyEmail: remember => ipcRenderer.invoke("accounts:verify-email", remember),
+  accountsSendVerification: () => ipcRenderer.invoke("accounts:send-verification"),
+  accountsResetPassword: email => ipcRenderer.invoke("accounts:reset-password", email),
+  accountsAccess: () => ipcRenderer.invoke("accounts:access"),
+  accountsSignOut: () => ipcRenderer.invoke("accounts:sign-out"),
   download: (downloadId, url, filename, name, options) => ipcRenderer.invoke("catalog:download", downloadId, url, filename, name, options),
   listDownloads: () => ipcRenderer.invoke("catalog:list-downloads"),
   pauseDownload: downloadId => ipcRenderer.invoke("catalog:pause-download", downloadId),
